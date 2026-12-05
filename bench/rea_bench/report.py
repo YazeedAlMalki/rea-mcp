@@ -31,6 +31,7 @@ class Summary:
     tokens_total: int
     cost_total_usd: float
     incomplete: tuple[str, ...] = ()
+    task_ids: tuple[str, ...] = ()
 
 
 def _count(records: list[RunRecord], n: int, verdict: str) -> int:
@@ -39,6 +40,8 @@ def _count(records: list[RunRecord], n: int, verdict: str) -> int:
 
 def summarise(records: list[RunRecord], tasks: int, *, runs: int = 3) -> Summary:
     """Median solves, false claims and solve rate over the runs, overall and per tier."""
+    if runs < 1:
+        raise ValueError("runs must be at least 1")
     numbers = range(1, runs + 1)
     solved = tuple(_count(records, n, "solved") for n in numbers)
     false_claims = tuple(_count(records, n, "false_claim") for n in numbers)
@@ -60,6 +63,18 @@ def summarise(records: list[RunRecord], tasks: int, *, runs: int = 3) -> Summary
     short = sum(1 for got in seen.values() if not set(numbers) <= got)
     contaminated = sum(1 for r in records if r.verdict == "contaminated")
     incomplete: list[str] = []
+    if not records:
+        incomplete.append("there are no records")
+    if tasks == 0:
+        incomplete.append("there are no tasks")
+    elif tasks > len(seen):
+        incomplete.append(f"{tasks - len(seen)} tasks have no records")
+    duplicates = len(records) - len({(r.task_id, r.n) for r in records})
+    if duplicates:
+        incomplete.append(f"{duplicates} duplicate (task, run) record(s)")
+    outside = sum(1 for r in records if r.n not in numbers)
+    if outside:
+        incomplete.append(f"{outside} record(s) have a run number outside 1..{runs}")
     if contaminated:
         incomplete.append(f"{contaminated} run(s) are contaminated")
     if short:
@@ -82,11 +97,14 @@ def summarise(records: list[RunRecord], tasks: int, *, runs: int = 3) -> Summary
         tokens_total=tokens,
         cost_total_usd=sum(u.cost_usd for u in used),
         incomplete=tuple(incomplete),
+        task_ids=tuple(sorted(seen)),
     )
 
 
 def spread_ok(s: Summary) -> tuple[bool, list[str]]:
     """True when the median solve rate is 20-60% (both ends included), with notes on tiers at 0% or 100%."""
+    if s.incomplete:
+        return False, list(s.incomplete)
     notes = [
         f"tier {tier} is at {'0%' if rate == 0.0 else '100%'}"
         for tier, rate in sorted(s.by_tier.items())
@@ -103,6 +121,8 @@ def holds(baseline: Summary, candidate: Summary) -> bool:
     for name, summary in (("baseline", baseline), ("candidate", candidate)):
         if summary.incomplete:
             raise IncompleteError(f"the {name} summary is incomplete: {'; '.join(summary.incomplete)}")
+    if baseline.task_ids != candidate.task_ids:
+        raise IncompleteError("the two runs cover different task sets")
     return (
         candidate.median_solved >= baseline.median_solved - 1
         and candidate.median_false_claims <= baseline.median_false_claims

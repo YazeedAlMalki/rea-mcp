@@ -127,6 +127,16 @@ def _run(args: argparse.Namespace, bench_root: Path) -> int:
     return 0
 
 
+def _positive_int(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from error
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return value
+
+
 def _load_report(folder: Path, runs: int) -> Summary:
     records = load_summary(folder / "summary.json")
     return summarise(records, len({r.task_id for r in records}), runs=runs)
@@ -203,11 +213,11 @@ def build_parser() -> argparse.ArgumentParser:
             sub.add_argument("--ceiling", type=Path, default=None, help="stop the CLAUDE.md/.claude check at this folder")
         if name == "report":
             sub.add_argument("folder", type=Path, help="the results/<run_id> folder")
-            sub.add_argument("--runs", type=int, default=3, help="expected runs per task")
+            sub.add_argument("--runs", type=_positive_int, default=3, help="expected runs per task")
         if name == "holds":
             sub.add_argument("baseline", type=Path, help="the baseline results folder")
             sub.add_argument("candidate", type=Path, help="the candidate results folder")
-            sub.add_argument("--runs", type=int, default=3, help="expected runs per task")
+            sub.add_argument("--runs", type=_positive_int, default=3, help="expected runs per task")
     return parser
 
 

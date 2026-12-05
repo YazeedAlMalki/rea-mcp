@@ -83,6 +83,7 @@ def _summary(median_solved: int, median_false: int, incomplete: tuple[str, ...] 
         contaminated=0, median_solved=median_solved, median_false_claims=median_false,
         median_solve_rate=median_solved / 30, by_tier={}, tokens_total=0, cost_total_usd=0.0,
         incomplete=incomplete,
+        task_ids=tuple(f"t{i}" for i in range(30)),
     )
 
 
@@ -111,7 +112,66 @@ def test_contaminated_run_makes_summary_incomplete() -> None:
 
 def test_missing_run_makes_summary_incomplete() -> None:
     s = summarise(_grid([6, 6, 6])[:-1], 30)
-    assert s.incomplete
+    assert s.incomplete == ("1 task(s) lack a record for some of the 3 runs",)
+    with pytest.raises(IncompleteError):
+        holds(s, _summary(10, 0))
+
+
+def test_runs_below_one_is_refused() -> None:
+    with pytest.raises(ValueError):
+        summarise(_grid([6]), 30, runs=0)
+
+
+def test_task_ids_are_sorted_and_distinct() -> None:
+    assert summarise(_grid([6, 6, 6], tasks=3), 3).task_ids == ("task-0", "task-1", "task-2")
+
+
+def test_empty_records_are_incomplete() -> None:
+    s = summarise([], 0)
+    assert "there are no records" in s.incomplete
+    assert "there are no tasks" in s.incomplete
+    with pytest.raises(IncompleteError):
+        holds(s, s)
+
+
+def test_more_tasks_than_records_are_incomplete() -> None:
+    s = summarise(_grid([6, 6, 6], tasks=30), 32)
+    assert s.incomplete == ("2 tasks have no records",)
+
+
+def test_duplicate_run_is_incomplete() -> None:
+    records = _grid([6, 6, 6])
+    records.append(records[0])
+    assert summarise(records, 30).incomplete == ("1 duplicate (task, run) record(s)",)
+
+
+def test_run_number_out_of_range_is_incomplete() -> None:
+    records = _grid([6, 6, 6])
+    records.append(_rec("task-0", 4, "solved"))
+    assert summarise(records, 30).incomplete == ("1 record(s) have a run number outside 1..3",)
+
+
+def test_holds_refuses_different_task_sets() -> None:
+    a = summarise(_grid([10, 10, 10], tasks=30), 30)
+    b = summarise([_rec(f"other-{t}", n, "solved") for t in range(30) for n in (1, 2, 3)], 30)
+    with pytest.raises(IncompleteError, match="different task sets"):
+        holds(a, b)
+
+
+def test_spread_not_ok_for_incomplete_summary() -> None:
+    s = summarise(_grid([6, 6, 6])[:-1], 30)
+    assert spread_ok(s) == (False, list(s.incomplete))
+
+
+def test_tier_at_one_is_noted() -> None:
+    records = [_rec(f"a-{t}", n, "solved", "crackme") for t in range(2) for n in (1, 2, 3)]
+    records += [_rec(f"b-{t}", n, "solved" if t == 0 else "gave_up", "packed") for t in range(2) for n in (1, 2, 3)]
+    ok, notes = spread_ok(summarise(records, 4))
+    assert any("crackme" in note and "100%" in note for note in notes)
+
+
+def test_holds_fails_on_one_more_false_claim() -> None:
+    assert holds(_summary(10, 2), _summary(10, 3)) is False
 
 
 def _write(folder: Path, records: list[RunRecord], auth: AuthMode = "api-key") -> Path:
@@ -148,3 +208,31 @@ def test_cli_holds_and_refusals(tmp_path: Path) -> None:
     assert out.returncode == 1 and "DOES NOT HOLD" in out.stdout
     out = _cli("holds", str(base), str(other))
     assert out.returncode == 2 and "not mixed" in out.stdout
+
+
+def test_cli_report_contaminated_is_incomplete(tmp_path: Path) -> None:
+    records = _grid([6, 6, 6])
+    records[0] = _rec("task-0", 1, "contaminated")
+    out = _cli("report", str(_write(tmp_path / "c", records)))
+    assert out.returncode == 2 and "INCOMPLETE" in out.stdout
+
+
+def test_cli_holds_incomplete_side_exits_2(tmp_path: Path) -> None:
+    base = _write(tmp_path / "base", _grid([10, 10, 10]))
+    partial = _write(tmp_path / "partial", _grid([10, 10, 10])[:-1])
+    assert _cli("holds", str(base), str(partial)).returncode == 2
+
+
+def test_cli_holds_different_task_sets(tmp_path: Path) -> None:
+    base = _write(tmp_path / "base", _grid([10, 10, 10]))
+    other = _write(
+        tmp_path / "other", [_rec(f"other-{t}", n, "solved") for t in range(30) for n in (1, 2, 3)]
+    )
+    out = _cli("holds", str(base), str(other))
+    assert out.returncode == 2 and "different task sets" in out.stdout
+
+
+def test_cli_rejects_runs_below_one(tmp_path: Path) -> None:
+    ok = _write(tmp_path / "ok", _grid([6, 6, 6]))
+    assert _cli("report", str(ok), "--runs", "0").returncode == 2
+    assert _cli("holds", str(ok), str(ok), "--runs", "-1").returncode == 2
