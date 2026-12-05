@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
 import tomllib
 from pathlib import Path
 
 from pydantic import ValidationError
 
-from rea_bench.models import AnswerKey, TaskCard
+from rea_bench.models import AnswerKey, TaskCard, Tier
+from rea_bench.pe import pe_facts
+from rea_bench.strings_scan import strings
 
 
 class CardError(ValueError):
@@ -43,3 +46,81 @@ def check_key_matches_card(card: TaskCard, key: AnswerKey) -> None:
     for example in key.wrong_examples:
         if set(example) != set(card.fields):
             raise CardError(f"task {card.id}: a wrong example does not use exactly the card's fields")
+
+
+REQUIRED_COUNTS: dict[Tier, int] = {"crackme": 10, "crypto_id": 8, "real_app": 6, "packed": 6}
+
+_FORBIDDEN_TEXT: tuple[tuple[str, str], ...] = (
+    ("yazz9", "a user name"),
+    ("rea-data", "a private-store path"),
+    ("bench-private", "a private-store path"),
+    ("c:" + chr(92) + "users","a user-profile path"),
+)
+_FORBIDDEN_ENDINGS = (".pdb", ".c", ".cpp", ".h", ".cs")
+
+
+def _text_problem(text: str) -> str | None:
+    """Name the rule a string breaks, or None. The string itself is never returned."""
+    lowered = text.lower()
+    for needle, rule in _FORBIDDEN_TEXT:
+        if needle in lowered:
+            return rule
+    if lowered.endswith(_FORBIDDEN_ENDINGS):
+        return "a source or symbol file name"
+    return None
+
+
+def _check_file(card: TaskCard, name: str, folder: Path) -> tuple[list[str], bool, tuple[str, ...]]:
+    """Check one listed file. Returns its problems, whether it is a PE, and its section names."""
+    path = folder / name
+    if not path.is_file():
+        return [f"{card.id}: file {name} is missing"], False, ()
+    data = path.read_bytes()
+    problems: list[str] = []
+    if hashlib.sha256(data).hexdigest() != card.sha256[name]:
+        problems.append(f"{card.id}: file {name} does not match its sha256")
+    facts = pe_facts(data)
+    if facts.is_pe:
+        if facts.has_debug_directory:
+            problems.append(f"{card.id}: file {name} has a debug directory")
+        if facts.pdb_path is not None:
+            problems.append(f"{card.id}: file {name} names a PDB path")
+        rules = sorted({rule for rule in map(_text_problem, strings(data)) if rule})
+        problems.extend(f"{card.id}: file {name} contains text that looks like {rule}" for rule in rules)
+    return problems, facts.is_pe, facts.section_names
+
+
+def _check_card(card: TaskCard, folder: Path) -> list[str]:
+    problems: list[str] = []
+    main_sections: tuple[str, ...] | None = None
+    for name in card.files:
+        found, is_pe, sections = _check_file(card, name, folder)
+        problems.extend(found)
+        if is_pe and main_sections is None:
+            main_sections = sections
+    if card.packer is not None and card.tier != "packed":
+        problems.append(f"{card.id}: only a packed task may name a packer")
+    if card.tier == "packed" and card.packer != "custom":
+        if main_sections is None or not {"UPX0", "UPX1"} <= set(main_sections):
+            problems.append(f"{card.id}: a packed task needs UPX0/UPX1 sections or packer = \"custom\"")
+    return problems
+
+
+def validate_tree(bench_root: Path, *, complete: bool = False) -> list[str]:
+    """Check every public task under bench_root; return human-readable problems (empty means pass).
+
+    With complete=True the number of tasks per tier must also match the finished benchmark.
+    """
+    try:
+        cards = load_cards(bench_root)
+    except CardError as error:
+        return [f"tree: {error}"]
+    problems: list[str] = []
+    for card in cards:
+        problems.extend(_check_card(card, bench_root / "tasks" / card.id))
+    if complete:
+        for tier, wanted in REQUIRED_COUNTS.items():
+            have = sum(1 for card in cards if card.tier == tier)
+            if have != wanted:
+                problems.append(f"tree: expected {wanted} {tier} tasks, found {have}")
+    return problems

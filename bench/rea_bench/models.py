@@ -43,6 +43,7 @@ class TaskCard(_Frozen):
     files: list[str]
     sha256: dict[str, str]
     deterministic_build: bool
+    packer: Literal["upx", "custom"] | None = None
 
     @field_validator("id")
     @classmethod
