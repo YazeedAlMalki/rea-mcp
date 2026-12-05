@@ -1,0 +1,109 @@
+"""Summarise benchmark runs, check the useful spread and apply the "holds" rule."""
+
+from __future__ import annotations
+
+import statistics
+from dataclasses import dataclass
+
+from rea_bench.models import RunRecord
+
+SPREAD_LOW = 0.20
+SPREAD_HIGH = 0.60
+
+
+class IncompleteError(RuntimeError):
+    """A summary has contaminated or missing runs, so it cannot be compared."""
+
+
+@dataclass(frozen=True)
+class Summary:
+    """The headline numbers of one run id."""
+
+    tasks: int
+    runs: int
+    solved_per_run: tuple[int, ...]
+    false_claims_per_run: tuple[int, ...]
+    contaminated: int
+    median_solved: float
+    median_false_claims: float
+    median_solve_rate: float
+    by_tier: dict[str, float]
+    tokens_total: int
+    cost_total_usd: float
+    incomplete: tuple[str, ...] = ()
+
+
+def _count(records: list[RunRecord], n: int, verdict: str) -> int:
+    return sum(1 for r in records if r.n == n and r.verdict == verdict)
+
+
+def summarise(records: list[RunRecord], tasks: int, *, runs: int = 3) -> Summary:
+    """Median solves, false claims and solve rate over the runs, overall and per tier."""
+    numbers = range(1, runs + 1)
+    solved = tuple(_count(records, n, "solved") for n in numbers)
+    false_claims = tuple(_count(records, n, "false_claim") for n in numbers)
+    median_solved = float(statistics.median(solved)) if solved else 0.0
+    median_false = float(statistics.median(false_claims)) if false_claims else 0.0
+
+    tier_tasks: dict[str, set[str]] = {}
+    for r in records:
+        tier_tasks.setdefault(r.tier, set()).add(r.task_id)
+    by_tier: dict[str, float] = {}
+    for tier, ids in tier_tasks.items():
+        in_tier = [r for r in records if r.tier == tier]
+        rates = [_count(in_tier, n, "solved") / len(ids) for n in numbers]
+        by_tier[tier] = float(statistics.median(rates)) if rates else 0.0
+
+    seen: dict[str, set[int]] = {}
+    for r in records:
+        seen.setdefault(r.task_id, set()).add(r.n)
+    short = sum(1 for got in seen.values() if not set(numbers) <= got)
+    contaminated = sum(1 for r in records if r.verdict == "contaminated")
+    incomplete: list[str] = []
+    if contaminated:
+        incomplete.append(f"{contaminated} run(s) are contaminated")
+    if short:
+        incomplete.append(f"{short} task(s) lack a record for some of the {runs} runs")
+
+    used = [r.usage for r in records if r.usage is not None]
+    tokens = sum(
+        u.input_tokens + u.output_tokens + u.cache_creation_input_tokens + u.cache_read_input_tokens for u in used
+    )
+    return Summary(
+        tasks=tasks,
+        runs=runs,
+        solved_per_run=solved,
+        false_claims_per_run=false_claims,
+        contaminated=contaminated,
+        median_solved=median_solved,
+        median_false_claims=median_false,
+        median_solve_rate=median_solved / tasks if tasks else 0.0,
+        by_tier=by_tier,
+        tokens_total=tokens,
+        cost_total_usd=sum(u.cost_usd for u in used),
+        incomplete=tuple(incomplete),
+    )
+
+
+def spread_ok(s: Summary) -> tuple[bool, list[str]]:
+    """True when the median solve rate is 20-60% (both ends included), with notes on tiers at 0% or 100%."""
+    notes = [
+        f"tier {tier} is at {'0%' if rate == 0.0 else '100%'}"
+        for tier, rate in sorted(s.by_tier.items())
+        if rate in (0.0, 1.0)
+    ]
+    ok = SPREAD_LOW <= s.median_solve_rate <= SPREAD_HIGH
+    if not ok:
+        notes.append(f"median solve rate {s.median_solve_rate * 100:.1f}% is outside 20-60%")
+    return ok, notes
+
+
+def holds(baseline: Summary, candidate: Summary) -> bool:
+    """The candidate keeps within one solved task of the baseline and makes no more false claims."""
+    for name, summary in (("baseline", baseline), ("candidate", candidate)):
+        if summary.incomplete:
+            raise IncompleteError(f"the {name} summary is incomplete: {'; '.join(summary.incomplete)}")
+    return (
+        candidate.median_solved >= baseline.median_solved - 1
+        and candidate.median_false_claims <= baseline.median_false_claims
+    )

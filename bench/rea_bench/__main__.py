@@ -11,7 +11,8 @@ from rea_bench.agents.base import AuthError
 from rea_bench.agents.shell import ClaudeShellAgent
 from rea_bench.models import AuthMode, RunRecord
 from rea_bench.private import PrivateStore, StoreError, default_run_root
-from rea_bench.runner import SummaryError, run_benchmark
+from rea_bench.report import IncompleteError, Summary, holds, spread_ok, summarise
+from rea_bench.runner import SummaryError, load_summary, load_summary_auth, run_benchmark
 from rea_bench.selftest import run_selftest
 from rea_bench.tasks import load_cards, validate_tree
 from rea_bench.workdir import RunRootError
@@ -126,6 +127,54 @@ def _run(args: argparse.Namespace, bench_root: Path) -> int:
     return 0
 
 
+def _load_report(folder: Path, runs: int) -> Summary:
+    records = load_summary(folder / "summary.json")
+    return summarise(records, len({r.task_id for r in records}), runs=runs)
+
+
+def _report(folder: Path, runs: int) -> int:
+    try:
+        s = _load_report(folder, runs)
+    except SummaryError as error:
+        print(f"INCOMPLETE: {error}")
+        return 2
+    print(f"Tasks: {s.tasks}, runs per task: {s.runs}")
+    print(f"Solved per run: {', '.join(str(n) for n in s.solved_per_run)}")
+    print(f"Median solve rate: {s.median_solve_rate * 100:.1f}%")
+    for tier, rate in sorted(s.by_tier.items()):
+        print(f"  {tier}: {rate * 100:.1f}%")
+    print(f"False claims per run: {', '.join(str(n) for n in s.false_claims_per_run)}")
+    print(f"Contaminated runs: {s.contaminated}")
+    print(f"Total tokens: {s.tokens_total}; cost: ${s.cost_total_usd:.2f}")
+    if s.incomplete:
+        print("INCOMPLETE")
+        for reason in s.incomplete:
+            print(f"  {reason}")
+        return 2
+    ok, notes = spread_ok(s)
+    for note in notes:
+        print(f"  note: {note}")
+    print("SPREAD OK" if ok else "SPREAD OUT OF RANGE")
+    return 0 if ok else 1
+
+
+def _holds(baseline: Path, candidate: Path, runs: int) -> int:
+    try:
+        if load_summary_auth(baseline / "summary.json") != load_summary_auth(candidate / "summary.json"):
+            print("runs with different auth modes are reported, not mixed")
+            return 2
+        base = _load_report(baseline, runs)
+        cand = _load_report(candidate, runs)
+        verdict = holds(base, cand)
+    except (SummaryError, IncompleteError) as error:
+        print(f"holds: {error}")
+        return 2
+    print(f"Baseline: median solved {base.median_solved:g}, median false claims {base.median_false_claims:g}")
+    print(f"Candidate: median solved {cand.median_solved:g}, median false claims {cand.median_false_claims:g}")
+    print("HOLDS" if verdict else "DOES NOT HOLD")
+    return 0 if verdict else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rea_bench", description="The rea-mcp benchmark harness.")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -152,6 +201,13 @@ def build_parser() -> argparse.ArgumentParser:
             sub.add_argument("--tasks", default="", help="comma-separated task ids (default: all)")
             sub.add_argument("--run-id", required=True)
             sub.add_argument("--ceiling", type=Path, default=None, help="stop the CLAUDE.md/.claude check at this folder")
+        if name == "report":
+            sub.add_argument("folder", type=Path, help="the results/<run_id> folder")
+            sub.add_argument("--runs", type=int, default=3, help="expected runs per task")
+        if name == "holds":
+            sub.add_argument("baseline", type=Path, help="the baseline results folder")
+            sub.add_argument("candidate", type=Path, help="the candidate results folder")
+            sub.add_argument("--runs", type=int, default=3, help="expected runs per task")
     return parser
 
 
@@ -167,6 +223,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _selftest(bench_root, bench_root.parent if args.repo is None else Path(str(args.repo)))
     if command == "run":
         return _run(args, Path(str(args.bench_root)))
+    if command == "report":
+        return _report(Path(str(args.folder)), int(args.runs))
+    if command == "holds":
+        return _holds(Path(str(args.baseline)), Path(str(args.candidate)), int(args.runs))
     print(f"rea_bench {command}: not built yet", file=sys.stderr)
     return 2
 

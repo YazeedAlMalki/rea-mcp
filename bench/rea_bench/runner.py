@@ -66,6 +66,11 @@ def load_summary(path: Path) -> list[RunRecord]:
     return _read_summary(path).records
 
 
+def load_summary_auth(path: Path) -> AuthMode:
+    """The sign-in mode a summary.json was made with."""
+    return _read_summary(path).auth
+
+
 def _write_summary(path: Path, summary: _Summary) -> None:
     """Write the summary to a temporary file in the same folder, then swap it in."""
     path.parent.mkdir(parents=True, exist_ok=True)
