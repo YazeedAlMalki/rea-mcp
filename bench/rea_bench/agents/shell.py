@@ -1,0 +1,241 @@
+"""The plain-shell baseline: Claude Code run headless (`claude -p`), with no MCP servers and no web tools.
+
+The prompt goes in on stdin, never on the command line. The API key, when used, reaches the child only through the
+environment; nothing here writes it to a file, a log or argv.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from typing import IO
+
+from rea_bench.agents.base import AgentRun, AuthError
+from rea_bench.models import AuthMode, Usage
+from rea_bench.workdir import RunFolders
+
+TRANSCRIPT_NAME = "transcript.jsonl"
+STDERR_NAME = "stderr.txt"
+EMPTY_MCP_NAME = "empty-mcp.json"
+_KEY = "ANTHROPIC_API_KEY"
+_NOT_AUTH = frozenset({"bench-settings.json", EMPTY_MCP_NAME, TRANSCRIPT_NAME, STDERR_NAME})
+_TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+_READER_GRACE_S = 10.0
+
+
+@dataclass(frozen=True)
+class TranscriptFacts:
+    """What the stream-json transcript says about a run."""
+
+    usage: Usage | None
+    model: str | None
+    tools: tuple[str, ...]
+    mcp_servers: tuple[str, ...]
+
+
+def _events(transcript: Path) -> list[dict[str, object]]:
+    """The transcript's JSON-object lines; other lines are skipped."""
+    events: list[dict[str, object]] = []
+    try:
+        text = transcript.read_bytes().decode("utf-8", errors="replace")
+    except FileNotFoundError:
+        return events
+    for line in text.splitlines():
+        try:
+            loaded: object = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(loaded, dict):
+            events.append({str(key): value for key, value in loaded.items()})
+    return events
+
+
+def _whole(value: object) -> int | None:
+    """value as an int, or None when it is not a whole number (booleans are not numbers here)."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _usage(event: dict[str, object]) -> Usage | None:
+    """Usage from a result event, or None when the event is malformed."""
+    usage = event.get("usage")
+    cost = event.get("total_cost_usd")
+    turns = _whole(event.get("num_turns"))
+    duration = _whole(event.get("duration_ms"))
+    if not isinstance(usage, dict) or turns is None or duration is None:
+        return None
+    if not isinstance(cost, int | float) or isinstance(cost, bool):
+        return None
+    counts: dict[str, int] = {}
+    for name in _TOKEN_FIELDS:
+        count = _whole(usage.get(name, 0))
+        if count is None:
+            return None
+        counts[name] = count
+    return Usage(
+        input_tokens=counts["input_tokens"],
+        output_tokens=counts["output_tokens"],
+        cache_creation_input_tokens=counts["cache_creation_input_tokens"],
+        cache_read_input_tokens=counts["cache_read_input_tokens"],
+        cost_usd=float(cost),
+        turns=turns,
+        duration_ms=duration,
+    )
+
+
+def parse_transcript(transcript: Path) -> TranscriptFacts:
+    """Read the first init event and the last result event of a stream-json transcript."""
+    model: str | None = None
+    tools: tuple[str, ...] = ()
+    servers: tuple[str, ...] = ()
+    usage: Usage | None = None
+    seen_init = False
+    for event in _events(transcript):
+        if event.get("type") == "system" and event.get("subtype") == "init" and not seen_init:
+            seen_init = True
+            raw_model = event.get("model")
+            model = raw_model if isinstance(raw_model, str) else None
+            raw_tools = event.get("tools")
+            if isinstance(raw_tools, list):
+                tools = tuple(tool for tool in raw_tools if isinstance(tool, str))
+            raw_servers = event.get("mcp_servers")
+            if isinstance(raw_servers, list):
+                names = (server.get("name") for server in raw_servers if isinstance(server, dict))
+                servers = tuple(name for name in names if isinstance(name, str))
+        elif event.get("type") == "result":
+            usage = _usage(event)
+    return TranscriptFacts(usage=usage, model=model, tools=tools, mcp_servers=servers)
+
+
+def _copy_lines(source: IO[bytes], target: IO[bytes]) -> None:
+    """Append each stdout line to the transcript as it arrives."""
+    try:
+        for line in source:
+            target.write(line)
+            target.flush()
+    except (OSError, ValueError):
+        return
+
+
+def _send_prompt(stdin: IO[bytes], prompt: str) -> None:
+    """Write the prompt and close stdin; a child that already exited is not an error here."""
+    try:
+        stdin.write(prompt.encode("utf-8"))
+        stdin.close()
+    except OSError:
+        return
+
+
+def _kill_tree(process: subprocess.Popen[bytes]) -> None:
+    """Kill the child and everything it started."""
+    if sys.platform == "win32":
+        subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    process.kill()
+
+
+class ClaudeShellAgent:
+    """Runs the Claude Code CLI headless in a prepared run folder."""
+
+    name = "shell"
+
+    def __init__(self, executable: Path, model: str, run_budget_usd: float, auth: AuthMode) -> None:
+        self.executable = executable
+        self.model = model
+        self.run_budget_usd = run_budget_usd
+        self.auth: AuthMode = auth
+
+    def command(self, folders: RunFolders) -> list[str]:
+        """The command line for one run. It holds only fixed flags, the model id and paths."""
+        return [
+            str(self.executable),
+            "-p",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--model",
+            self.model,
+            "--max-budget-usd",
+            str(self.run_budget_usd),
+            *(["--bare"] if self.auth == "api-key" else []),
+            "--settings",
+            str(folders.settings),
+            "--strict-mcp-config",
+            "--mcp-config",
+            str(folders.config / EMPTY_MCP_NAME),
+            "--disallowedTools",
+            "WebFetch",
+            "WebSearch",
+        ]
+
+    def _environment(self, folders: RunFolders) -> dict[str, str]:
+        """The child's environment; raises AuthError when the chosen sign-in cannot work."""
+        env = dict(os.environ)
+        env["CLAUDE_CONFIG_DIR"] = str(folders.config)
+        if self.auth == "api-key":
+            if not env.get(_KEY):
+                raise AuthError(f"api-key mode needs {_KEY} set in the environment")
+        else:
+            env.pop(_KEY, None)
+            if not any(p.is_file() and p.name not in _NOT_AUTH for p in folders.config.iterdir()):
+                raise AuthError(f"subscription mode needs a sign-in file in {folders.config}")
+        return env
+
+    def run(self, folders: RunFolders, prompt: str, timeout_s: int) -> AgentRun:
+        """Run claude once on the prompt and report what happened."""
+        env = self._environment(folders)
+        (folders.config / EMPTY_MCP_NAME).write_text(json.dumps({"mcpServers": {}}), encoding="utf-8")
+        transcript = folders.config / TRANSCRIPT_NAME
+        timed_out = False
+        exit_code: int | None = None
+        with open(folders.config / STDERR_NAME, "wb") as errors, open(transcript, "wb") as lines:
+            process = subprocess.Popen(
+                self.command(folders),
+                cwd=folders.work,
+                env=env,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=errors,
+                start_new_session=sys.platform != "win32",
+            )
+            try:
+                if process.stdin is None or process.stdout is None:
+                    raise RuntimeError("claude was started without pipes")
+                reader = threading.Thread(target=_copy_lines, args=(process.stdout, lines), daemon=True)
+                reader.start()
+                _send_prompt(process.stdin, prompt)
+                try:
+                    exit_code = process.wait(timeout=timeout_s)
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+                    _kill_tree(process)
+                    process.wait()
+                reader.join(timeout=_READER_GRACE_S)
+            finally:
+                if process.poll() is None:
+                    _kill_tree(process)
+                    process.wait()
+        facts = parse_transcript(transcript)
+        return AgentRun(
+            transcript=transcript,
+            usage=facts.usage,
+            model=facts.model,
+            tools=facts.tools,
+            mcp_servers=facts.mcp_servers,
+            timed_out=timed_out,
+            exit_code=exit_code,
+        )

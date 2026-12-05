@@ -1,0 +1,231 @@
+"""The shell agent starts claude headless, cut off from MCP and the web, and reads what it did from stream-json."""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import pytest
+
+from bench_fakes import FakeMode, write_fake_claude
+from rea_bench.agents.base import AgentRun, AuthError
+from rea_bench.agents.shell import ClaudeShellAgent, parse_transcript
+from rea_bench.models import AuthMode, Usage
+from rea_bench.workdir import RunFolders
+
+SENTINEL_KEY = "sk-ant-sentinel-0123456789abcdef"
+MODEL = "claude-test-model"
+
+
+def _folders(tmp_path: Path) -> RunFolders:
+    work = tmp_path / "run" / "work"
+    config = tmp_path / "run" / "config"
+    work.mkdir(parents=True)
+    config.mkdir()
+    settings = config / "bench-settings.json"
+    settings.write_text("{}", encoding="utf-8")
+    return RunFolders(work=work, config=config, settings=settings)
+
+
+def _agent(tmp_path: Path, mode: FakeMode, auth: AuthMode = "api-key") -> ClaudeShellAgent:
+    executable = write_fake_claude(tmp_path / "fake", mode)
+    return ClaudeShellAgent(executable, MODEL, 1.5, auth)
+
+
+def _record(tmp_path: Path) -> dict[str, object]:
+    loaded: object = json.loads((tmp_path / "fake" / "record.json").read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict)
+    return {str(key): value for key, value in loaded.items()}
+
+
+def _argv(tmp_path: Path) -> list[str]:
+    argv = _record(tmp_path)["argv"]
+    assert isinstance(argv, list)
+    return [str(item) for item in argv]
+
+
+@pytest.fixture(autouse=True)
+def _api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", SENTINEL_KEY)
+
+
+def test_prompt_is_sent_on_stdin_not_argv(tmp_path: Path) -> None:
+    prompt = 'Solve it: " % & ^ | and keep going\nسطر ثان'
+    run = _agent(tmp_path, "normal").run(_folders(tmp_path), prompt, 20)
+    assert run.exit_code == 0
+    assert _record(tmp_path)["stdin"] == prompt
+    argv = _argv(tmp_path)
+    assert prompt not in argv
+    assert not any(char in arg for arg in argv for char in '"%&^|')
+
+
+def test_usage_is_read_from_the_result_event(tmp_path: Path) -> None:
+    run = _agent(tmp_path, "normal").run(_folders(tmp_path), "go", 20)
+    assert run.usage == Usage(
+        input_tokens=10,
+        output_tokens=40,
+        cache_creation_input_tokens=20,
+        cache_read_input_tokens=30,
+        cost_usd=0.0125,
+        turns=3,
+        duration_ms=1234,
+    )
+    assert run.timed_out is False
+
+
+def test_missing_result_event_gives_no_usage(tmp_path: Path) -> None:
+    run = _agent(tmp_path, "no_result").run(_folders(tmp_path), "go", 20)
+    assert run.usage is None
+    assert run.model == "claude-fake-1"
+
+
+def test_init_event_tools_and_mcp_servers_are_recorded(tmp_path: Path) -> None:
+    folders = _folders(tmp_path)
+    run = _agent(tmp_path, "normal").run(folders, "go", 20)
+    assert run.transcript == folders.config / "transcript.jsonl"
+    assert run.transcript.read_text(encoding="utf-8").splitlines()[0].startswith("{")
+    assert run.tools == ("Bash", "Read", "Write", "Edit", "Glob", "Grep")
+    assert run.mcp_servers == ()
+    assert run.model == "claude-fake-1"
+
+
+def test_transcript_parsing_keeps_server_names_and_rejects_a_malformed_result(tmp_path: Path) -> None:
+    transcript = tmp_path / "transcript.jsonl"
+    lines = [
+        json.dumps({"type": "system", "subtype": "init", "tools": ["Bash", "mcp__x__y", 7],
+                    "mcp_servers": [{"name": "x", "status": "connected"}, {"status": "failed"}, "y"],
+                    "model": "m-1"}),
+        "{broken",
+        json.dumps({"type": "result", "usage": {"input_tokens": "ten"}, "total_cost_usd": 0.1,
+                    "num_turns": 1, "duration_ms": 5}),
+    ]
+    transcript.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    facts = parse_transcript(transcript)
+    assert facts.tools == ("Bash", "mcp__x__y")
+    assert facts.mcp_servers == ("x",)
+    assert facts.model == "m-1"
+    assert facts.usage is None
+
+
+def test_missing_token_counts_count_as_zero(tmp_path: Path) -> None:
+    transcript = tmp_path / "transcript.jsonl"
+    event = {"type": "result", "usage": {"output_tokens": 4}, "total_cost_usd": 1, "num_turns": 2, "duration_ms": 9}
+    transcript.write_text(json.dumps(event) + "\n", encoding="utf-8")
+    assert parse_transcript(transcript).usage == Usage(
+        input_tokens=0,
+        output_tokens=4,
+        cache_creation_input_tokens=0,
+        cache_read_input_tokens=0,
+        cost_usd=1.0,
+        turns=2,
+        duration_ms=9,
+    )
+
+
+def test_config_dir_is_set_for_the_child(tmp_path: Path) -> None:
+    folders = _folders(tmp_path)
+    _agent(tmp_path, "normal").run(folders, "go", 20)
+    record = _record(tmp_path)
+    assert record["config_dir_set"] is True
+    assert Path(str(record["cwd"])).resolve() == folders.work.resolve()
+
+
+def test_timeout_kills_the_process_tree(tmp_path: Path) -> None:
+    folders = _folders(tmp_path)
+    started = time.monotonic()
+    run = _agent(tmp_path, "hang").run(folders, "go", 3)
+    assert time.monotonic() - started < 20
+    assert run.timed_out is True
+    assert run.exit_code is None
+    assert run.usage is None
+    assert run.model == "claude-fake-1"
+    heartbeat = tmp_path / "fake" / "heartbeat.txt"
+    assert heartbeat.exists()
+    time.sleep(0.5)
+    size = heartbeat.stat().st_size
+    time.sleep(1.0)
+    assert heartbeat.stat().st_size == size
+
+
+def test_command_disallows_web_tools_and_mcp(tmp_path: Path) -> None:
+    folders = _folders(tmp_path)
+    agent = _agent(tmp_path, "normal")
+    command = agent.command(folders)
+    assert command == [
+        str(agent.executable),
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--model",
+        MODEL,
+        "--max-budget-usd",
+        "1.5",
+        "--bare",
+        "--settings",
+        str(folders.settings),
+        "--strict-mcp-config",
+        "--mcp-config",
+        str(folders.config / "empty-mcp.json"),
+        "--disallowedTools",
+        "WebFetch",
+        "WebSearch",
+    ]
+    agent.run(folders, "go", 20)
+    assert _argv(tmp_path) == command[1:]
+    empty: object = json.loads((folders.config / "empty-mcp.json").read_text(encoding="utf-8"))
+    assert empty == {"mcpServers": {}}
+
+
+def test_api_key_mode_adds_bare_and_needs_the_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folders = _folders(tmp_path)
+    agent = _agent(tmp_path, "normal", "api-key")
+    assert "--bare" in agent.command(folders)
+    for value in (None, ""):
+        if value is None:
+            monkeypatch.delenv("ANTHROPIC_API_KEY")
+        else:
+            monkeypatch.setenv("ANTHROPIC_API_KEY", value)
+        with pytest.raises(AuthError):
+            agent.run(folders, "go", 20)
+        assert not (tmp_path / "fake" / "record.json").exists()
+    monkeypatch.setenv("ANTHROPIC_API_KEY", SENTINEL_KEY)
+    run = agent.run(folders, "go", 20)
+    assert run.exit_code == 0
+    assert _record(tmp_path)["api_key_present"] is True
+
+
+def test_subscription_mode_has_no_bare_and_needs_an_auth_file(tmp_path: Path) -> None:
+    folders = _folders(tmp_path)
+    agent = _agent(tmp_path, "normal", "subscription")
+    assert "--bare" not in agent.command(folders)
+    (folders.config / "empty-mcp.json").write_text('{"mcpServers": {}}', encoding="utf-8")
+    with pytest.raises(AuthError):
+        agent.run(folders, "go", 20)
+    assert not (tmp_path / "fake" / "record.json").exists()
+    (folders.config / ".credentials.json").write_text("{}", encoding="utf-8")
+    run = agent.run(folders, "go", 20)
+    assert run.exit_code == 0
+    assert "--bare" not in _argv(tmp_path)
+
+
+def test_subscription_mode_strips_the_api_key(tmp_path: Path) -> None:
+    folders = _folders(tmp_path)
+    (folders.config / ".credentials.json").write_text("{}", encoding="utf-8")
+    _agent(tmp_path, "normal", "subscription").run(folders, "go", 20)
+    record = _record(tmp_path)
+    assert record["api_key_present"] is False
+    assert record["config_dir_set"] is True
+
+
+def test_api_key_never_appears_in_argv_or_transcript_folder(tmp_path: Path) -> None:
+    folders = _folders(tmp_path)
+    run: AgentRun = _agent(tmp_path, "normal", "api-key").run(folders, "go", 20)
+    assert run.exit_code == 0
+    assert SENTINEL_KEY not in (tmp_path / "fake" / "record.json").read_text(encoding="utf-8")
+    assert not any(SENTINEL_KEY in arg for arg in _argv(tmp_path))
+    files = [path for path in folders.config.rglob("*") if path.is_file()]
+    assert {path.name for path in files} >= {"transcript.jsonl", "stderr.txt", "empty-mcp.json"}
+    for path in files:
+        assert SENTINEL_KEY.encode() not in path.read_bytes(), path.name
