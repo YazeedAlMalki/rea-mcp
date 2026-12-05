@@ -72,22 +72,58 @@ def _read_objects(repo: Path, oids: list[str]) -> list[bytes | None] | None:
     return contents
 
 
+def _working_copy(repo: Path, name: str) -> bytes | None:
+    """A file's bytes in the working tree, or None when it is absent, a link or unreadable."""
+    path = repo / name
+    if path.is_symlink():
+        return None
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
 def scan_public_tree(repo: Path, secrets: list[str]) -> list[str]:
-    """Search the staged content of every file git tracks in repo, text or binary, case-insensitively."""
+    """Search what is, or could next be, committed in repo, text or binary, case-insensitively.
+
+    That is the staged content of every tracked file, its working-tree content when that is
+    readable and differs, and every untracked file that is not ignored.
+    """
     listed = _git(repo, "ls-files", "-s", "-z")
     if listed.returncode != 0:
         return [f"public tree: git ls-files failed (exit {listed.returncode})"]
+    others = _git(repo, "ls-files", "--others", "--exclude-standard", "-z")
+    if others.returncode != 0:
+        return [f"public tree: git ls-files --others failed (exit {others.returncode})"]
     entries = _index_entries(listed.stdout)
     contents = _read_objects(repo, [oid for _, oid in entries])
     if contents is None:
         return ["public tree: git cat-file failed"]
     needles = _needles(secrets)
-    reports: list[str] = []
-    for (name, _), data in sorted(zip(entries, contents, strict=True), key=lambda pair: pair[0][0]):
-        if data is None:
-            reports.append(f"{name}: cannot be read")
+    hits: dict[str, set[int]] = {}
+    unreadable: set[str] = set()
+    for (name, _), staged in zip(entries, contents, strict=True):
+        if staged is None:
+            unreadable.add(name)
+        else:
+            hits.setdefault(name, set()).update(_hits(staged, needles))
+        working = _working_copy(repo, name)
+        if working is not None and working != staged:
+            hits.setdefault(name, set()).update(_hits(working, needles))
+    for raw in others.stdout.split(b"\x00"):
+        if not raw:
             continue
-        reports.extend(f"{name}: secret #{index}" for index in _hits(data, needles))
+        name = os.fsdecode(raw)
+        data = _working_copy(repo, name)
+        if data is None:
+            unreadable.add(name)
+        else:
+            hits.setdefault(name, set()).update(_hits(data, needles))
+    reports: list[str] = []
+    for name in sorted(hits.keys() | unreadable):
+        if name in unreadable:
+            reports.append(f"{name}: cannot be read")
+        reports.extend(f"{name}: secret #{index}" for index in sorted(hits.get(name, set())))
     return reports
 
 

@@ -174,9 +174,26 @@ def test_secret_in_tracked_file_is_found(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     (repo / "notes.txt").write_text(f"look: {SECRET.upper()}\n", encoding="utf-8")
     (repo / "wide.bin").write_bytes(b"\x00\x01" + SECRET.lower().encode("utf-16-le"))
-    (repo / "untracked.txt").write_text(SECRET, encoding="utf-8")
-    _git(repo, "add", "notes.txt", "wide.bin", "README.md")
+    (repo / ".gitignore").write_text("ignored.txt\n", encoding="utf-8")
+    (repo / "ignored.txt").write_text(SECRET, encoding="utf-8")
+    _git(repo, "add", "notes.txt", "wide.bin", "README.md", ".gitignore")
     assert scan_public_tree(repo, ["other-secret", SECRET]) == ["notes.txt: secret #1", "wide.bin: secret #1"]
+
+
+def test_secret_only_in_an_unstaged_edit_is_found(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "notes.txt").write_text("clean\n", encoding="utf-8")
+    _commit(repo)
+    (repo / "notes.txt").write_text(f"edited {SECRET}\n", encoding="utf-8")
+    assert scan_public_tree(repo, [SECRET]) == ["notes.txt: secret #0"]
+
+
+def test_secret_only_in_an_untracked_file_is_found(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _commit(repo)
+    (repo / "sub").mkdir()
+    (repo / "sub" / "new.txt").write_text(SECRET, encoding="utf-8")
+    assert scan_public_tree(repo, [SECRET]) == ["sub/new.txt: secret #0"]
 
 
 def test_secret_in_git_history_only_is_found(tmp_path: Path) -> None:
