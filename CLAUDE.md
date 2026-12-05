@@ -59,7 +59,7 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   imports/strings, decompile all worked) as of 2026-11-09.
 - Not yet done: git history for this repo (none existed until 2026-11-11 — this handoff), GitHub remote (being
   created now), confirming/provisioning the `yamal` deployment, Ghidra pass on SelfCAD's native `renderer.exe`.
-- **Phase 7 (2026-12-05, branch `phase-7`, not merged):** CI on Ubuntu + Windows × Python 3.12/3.13, all green.
+- **Phase 7 (2026-12-05, merged into `master` the same day):** CI on Ubuntu + Windows × Python 3.12/3.13, all green.
   Windows: private files are owner-only DACLs (`fsafe.make_private`/`is_private`), tests use junctions where a
   symlink needs admin (`tests/platform_support.py`). Podman via `podman machine` on Windows. README capability
   table checked by `tests/test_capability_table.py`. IDA adapters are **frozen** (Yazeed): keep the code, don't
