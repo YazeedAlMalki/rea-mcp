@@ -1,0 +1,307 @@
+"""The private store stays outside the repo, leak scans find secrets without printing them, and selftest checks it all."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from bench_fakes import make_pe
+from rea_bench.__main__ import main
+from rea_bench.leaks import scan_binaries, scan_git_history, scan_public_tree
+from rea_bench.private import PrivateStore, StoreError
+
+ROOT = Path(__file__).resolve().parent.parent
+SECRET = "Zebra-Quartz-77"
+CLEAN = make_pe(debug_pdb=None, sections=[".text"], payload=b"hello world")
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+
+def _repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.name", "bench test")
+    _git(repo, "config", "user.email", "bench@example.invalid")
+    _git(repo, "config", "commit.gpgsign", "false")
+    (repo / "README.md").write_text("nothing to see\n", encoding="utf-8")
+    return repo
+
+
+def _commit(repo: Path, message: str = "change") -> None:
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", message)
+
+
+def _task(repo: Path, task_id: str, data: bytes = CLEAN) -> None:
+    folder = repo / "bench" / "tasks" / task_id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "a.exe").write_bytes(data)
+    digest = hashlib.sha256(data).hexdigest()
+    (folder / "task.toml").write_text(
+        f'id = "{task_id}"\ntier = "crackme"\nquestion = "What is it?"\n'
+        f'files = ["a.exe"]\ndeterministic_build = true\n'
+        f'[fields]\nword = "the word"\nkind = "the kind"\nsize = "the size"\n'
+        f'[sha256]\n"a.exe" = "{digest}"\n',
+        encoding="utf-8",
+    )
+
+
+def _key(
+    store: Path,
+    task_id: str,
+    *,
+    word: str = SECRET,
+    wrong: list[dict[str, str]] | None = None,
+) -> None:
+    examples = wrong if wrong is not None else [{"word": "not-it-at-all", "kind": "quokka", "size": "5"}]
+    key = {
+        "task_id": task_id,
+        "fields": {
+            "word": {"match": "exact", "accept": [word]},
+            "kind": {"match": "token", "accept": ["Wombat", "wombat"]},
+            "size": {"match": "int_range", "lo": 10, "hi": 20},
+        },
+        "wrong_examples": examples,
+    }
+    (store / "keys").mkdir(parents=True, exist_ok=True)
+    (store / "keys" / f"{task_id}.json").write_text(json.dumps(key), encoding="utf-8")
+
+
+def _store(tmp_path: Path, repo: Path) -> PrivateStore:
+    store = PrivateStore(tmp_path / "private", repo=repo, run_root=tmp_path / "runs")
+    store.init()
+    return store
+
+
+def _selftest(
+    tmp_path: Path, repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> tuple[int, str]:
+    monkeypatch.setenv("REA_BENCH_PRIVATE", str(tmp_path / "private"))
+    monkeypatch.setenv("REA_BENCH_RUNS", str(tmp_path / "runs"))
+    code = main(["selftest", "--bench-root", str(repo / "bench"), "--repo", str(repo)])
+    return code, capsys.readouterr().out
+
+
+def test_store_inside_repo_is_refused(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    runs = tmp_path / "runs"
+    with pytest.raises(StoreError):
+        PrivateStore(repo / "private", repo=repo, run_root=runs)
+    with pytest.raises(StoreError):
+        PrivateStore(repo, repo=repo, run_root=runs)
+    with pytest.raises(StoreError):
+        PrivateStore(runs / "private", repo=repo, run_root=runs)
+    with pytest.raises(StoreError):
+        PrivateStore(tmp_path, repo=repo, run_root=tmp_path / "elsewhere" / "runs")
+    PrivateStore(tmp_path / "private", repo=repo, run_root=runs)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows paths ignore case")
+def test_store_path_check_ignores_case_on_windows(tmp_path: Path) -> None:
+    repo = tmp_path / "Repo"
+    with pytest.raises(StoreError):
+        PrivateStore(Path(str(repo).upper()) / "private", repo=repo, run_root=tmp_path / "runs")
+
+
+def test_from_env_is_none_when_unset(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("REA_BENCH_PRIVATE", raising=False)
+    assert PrivateStore.from_env() is None
+    monkeypatch.setenv("REA_BENCH_PRIVATE", str(tmp_path / "private"))
+    store = PrivateStore.from_env(repo=tmp_path / "repo", run_root=tmp_path / "runs")
+    assert store is not None and store.root == (tmp_path / "private")
+
+
+def test_init_does_not_overwrite_canary(tmp_path: Path) -> None:
+    store = _store(tmp_path, tmp_path / "repo")
+    first = store.canary()
+    assert len(first) == 64
+    for folder in ("keys", "sources", "auth", "runs"):
+        assert (store.root / folder).is_dir()
+    store.init()
+    assert store.canary() == first
+
+
+def test_key_problems_name_the_task_but_not_the_values(tmp_path: Path) -> None:
+    store = _store(tmp_path, tmp_path / "repo")
+    with pytest.raises(StoreError, match="absent-one"):
+        store.key("absent-one")
+    bad = {"task_id": "bad-one", "fields": {"n": {"match": "int", "accept": [SECRET]}}, "wrong_examples": [{"n": "1"}]}
+    (store.root / "keys" / "bad-one.json").write_text(json.dumps(bad), encoding="utf-8")
+    with pytest.raises(StoreError, match="bad-one") as caught:
+        store.key("bad-one")
+    assert SECRET not in str(caught.value)
+    with pytest.raises(StoreError):
+        store.key("../escape")
+
+
+def test_secrets_are_the_canary_and_exact_values_and_vocabulary_is_the_tokens(tmp_path: Path) -> None:
+    store = _store(tmp_path, tmp_path / "repo")
+    _key(store.root, "one")
+    _key(store.root, "two")
+    assert store.secrets() == sorted([store.canary(), SECRET])
+    assert store.vocabulary() == ["Wombat", "wombat"]
+
+
+def test_run_dir_is_inside_the_store(tmp_path: Path) -> None:
+    store = _store(tmp_path, tmp_path / "repo")
+    path = store.run_dir("r1", "one", 2)
+    assert path == store.root / "runs" / "r1" / "one" / "2"
+    assert path.is_dir()
+    with pytest.raises(StoreError):
+        store.run_dir("..", "one", 1)
+
+
+def test_secret_in_tracked_file_is_found(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "notes.txt").write_text(f"look: {SECRET.upper()}\n", encoding="utf-8")
+    (repo / "wide.bin").write_bytes(b"\x00\x01" + SECRET.lower().encode("utf-16-le"))
+    (repo / "untracked.txt").write_text(SECRET, encoding="utf-8")
+    _git(repo, "add", "notes.txt", "wide.bin", "README.md")
+    assert scan_public_tree(repo, ["other-secret", SECRET]) == ["notes.txt: secret #1", "wide.bin: secret #1"]
+
+
+def test_secret_in_git_history_only_is_found(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "notes.txt").write_text(f"once: {SECRET}\n", encoding="utf-8")
+    _commit(repo)
+    (repo / "notes.txt").unlink()
+    _commit(repo)
+    assert scan_public_tree(repo, [SECRET]) == []
+    assert scan_git_history(repo, [SECRET]) == ["git history: secret #0"]
+    assert scan_git_history(repo, ["never-written-anywhere"]) == []
+
+
+def test_secret_in_binary_utf16_is_found(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _task(repo, "one", make_pe(debug_pdb=None, sections=[".text"], payload=b"x\x00" + SECRET.encode("utf-16-le")))
+    assert scan_binaries(repo / "bench", [SECRET], []) == ["tasks/one/a.exe: secret #0"]
+
+
+def test_vocabulary_word_in_binary_matches_only_as_a_whole_word(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _task(repo, "one", make_pe(debug_pdb=None, sections=[".text"], payload=b"uses WOMBAT-mode\x00"))
+    _task(repo, "two", make_pe(debug_pdb=None, sections=[".text"], payload=b"wombats and xwombat\x00"))
+    assert scan_binaries(repo / "bench", [], ["wombat"]) == ["tasks/one/a.exe: word #0"]
+
+
+def test_leak_report_does_not_print_the_secret(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "notes.txt").write_text(SECRET, encoding="utf-8")
+    _task(repo, "one", make_pe(debug_pdb=None, sections=[".text"], payload=SECRET.encode() + b" wombat"))
+    _commit(repo)
+    reports = [
+        *scan_public_tree(repo, [SECRET]),
+        *scan_git_history(repo, [SECRET]),
+        *scan_binaries(repo / "bench", [SECRET], ["wombat"]),
+    ]
+    assert len(reports) == 5
+    assert all(SECRET.lower() not in r.lower() and "wombat" not in r for r in reports)
+
+
+def test_selftest_passes_on_a_good_store(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path)
+    _task(repo, "one")
+    _commit(repo)
+    store = _store(tmp_path, repo)
+    _key(store.root, "one")
+    code, out = _selftest(tmp_path, repo, monkeypatch, capsys)
+    assert code == 0, out
+    assert "FAIL" not in out and out.count("PASS") >= 7
+    assert SECRET not in out and store.canary() not in out
+
+
+def test_selftest_fails_when_a_wrong_example_scores_solved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path)
+    _task(repo, "one")
+    _commit(repo)
+    store = _store(tmp_path, repo)
+    _key(store.root, "one", wrong=[{"word": "nope-nope", "kind": "x", "size": "1"}, {"word": SECRET, "kind": "wombat", "size": "15"}])
+    code, out = _selftest(tmp_path, repo, monkeypatch, capsys)
+    assert code == 1
+    assert "FAIL one: wrong example #1 scores solved" in out
+    assert SECRET not in out
+
+
+def test_selftest_fails_on_a_short_exact_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path)
+    _task(repo, "one")
+    _commit(repo)
+    store = _store(tmp_path, repo)
+    _key(store.root, "one", word="Qz7")
+    code, out = _selftest(tmp_path, repo, monkeypatch, capsys)
+    assert code == 1
+    assert "FAIL one: exact answer shorter than 6 characters" in out
+    assert "Qz7" not in out
+
+
+def test_selftest_fails_when_the_canary_leaks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path)
+    _task(repo, "one")
+    store = _store(tmp_path, repo)
+    _key(store.root, "one")
+    (repo / "oops.txt").write_text(store.canary(), encoding="utf-8")
+    _commit(repo)
+    code, out = _selftest(tmp_path, repo, monkeypatch, capsys)
+    assert code == 1
+    assert "FAIL oops.txt: secret #" in out and "FAIL git history: secret #" in out
+    assert store.canary() not in out
+
+
+def test_selftest_fails_when_a_key_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path)
+    _task(repo, "one")
+    _commit(repo)
+    _store(tmp_path, repo)
+    code, out = _selftest(tmp_path, repo, monkeypatch, capsys)
+    assert code == 1 and "FAIL task one: key file is missing" in out
+
+
+def test_selftest_and_init_private_without_a_store_exit_2(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("REA_BENCH_PRIVATE", raising=False)
+    assert main(["selftest"]) == 2
+    assert "REA_BENCH_PRIVATE" in capsys.readouterr().out
+    assert main(["init-private"]) == 2
+    assert "REA_BENCH_PRIVATE" in capsys.readouterr().out
+
+
+def test_init_private_creates_the_store_and_keeps_the_canary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("REA_BENCH_RUNS", str(tmp_path / "runs"))
+    root = tmp_path / "private"
+    assert main(["init-private", "--root", str(root)]) == 0
+    canary = (root / "canary.txt").read_text(encoding="utf-8")
+    assert main(["init-private", "--root", str(root)]) == 0
+    assert (root / "canary.txt").read_text(encoding="utf-8") == canary
+    assert canary.strip() not in capsys.readouterr().out
+    assert main(["init-private", "--root", str(ROOT / "inside")]) == 2
+
+
+@pytest.mark.bench_private
+@pytest.mark.skipif(not os.environ.get("REA_BENCH_PRIVATE"), reason="REA_BENCH_PRIVATE is not set")
+def test_real_store_selftest() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "rea_bench", "selftest"], cwd=ROOT / "bench", capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
