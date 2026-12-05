@@ -45,6 +45,8 @@ if sys.platform == "win32":
     _ADVAPI.GetTokenInformation.restype = wintypes.BOOL
     _ADVAPI.ConvertSidToStringSidW.argtypes = (ctypes.c_void_p, _VOID_OUT)
     _ADVAPI.ConvertSidToStringSidW.restype = wintypes.BOOL
+    _ADVAPI.ConvertStringSidToSidW.argtypes = (wintypes.LPCWSTR, _VOID_OUT)
+    _ADVAPI.ConvertStringSidToSidW.restype = wintypes.BOOL
     _ADVAPI.GetFileSecurityW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, _DWORD_OUT)
     _ADVAPI.GetFileSecurityW.restype = wintypes.BOOL
     _ADVAPI.SetFileSecurityW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p)
@@ -83,15 +85,27 @@ if sys.platform == "win32":
             _ADVAPI.GetTokenInformation(token, _TOKEN_USER, None, 0, ctypes.byref(size))  # asks for the size
             buffer = ctypes.create_string_buffer(size.value)
             _check(_ADVAPI.GetTokenInformation(token, _TOKEN_USER, buffer, size, ctypes.byref(size)), "GetTokenInformation")
-            sid = ctypes.c_void_p.from_buffer(buffer)  # TOKEN_USER starts with the SID pointer
-            text = ctypes.c_void_p()
-            _check(_ADVAPI.ConvertSidToStringSidW(sid, ctypes.byref(text)), "ConvertSidToStringSidW")
-            try:
-                return ctypes.wstring_at(text)
-            finally:
-                _KERNEL.LocalFree(text)
+            return _sid_text(ctypes.c_void_p.from_buffer(buffer))  # TOKEN_USER starts with the SID pointer
         finally:
             _KERNEL.CloseHandle(token)
+
+    def _sid_text(sid: ctypes.c_void_p) -> str:
+        text = ctypes.c_void_p()
+        _check(_ADVAPI.ConvertSidToStringSidW(sid, ctypes.byref(text)), "ConvertSidToStringSidW")
+        try:
+            return ctypes.wstring_at(text)
+        finally:
+            _KERNEL.LocalFree(text)
+
+    @functools.cache
+    def canonical_sid(text: str) -> str:
+        """``S-1-...`` form of an SDDL SID, which may be an alias: the built-in Administrator reads back as ``LA``."""
+        sid = ctypes.c_void_p()
+        _check(_ADVAPI.ConvertStringSidToSidW(text, ctypes.byref(sid)), f"ConvertStringSidToSidW {text}")
+        try:
+            return _sid_text(sid)
+        finally:
+            _KERNEL.LocalFree(sid)
 
     def windows_dacl(path: Path) -> str:
         """The DACL of ``path`` in SDDL form, for example ``D:P(A;OICI;FA;;;S-1-5-21-...)``."""
@@ -143,7 +157,7 @@ def is_private(path: Path) -> bool:
     """True when only the owner can reach ``path`` (POSIX: no group/other bits; Windows: every ACE allows the current user only)."""
     if sys.platform == "win32":
         entries = _ACE.findall(windows_dacl(path))
-        return bool(entries) and all(kind == "A" and sid == current_user_sid() for kind, _, _, _, _, sid in entries)
+        return bool(entries) and all(kind == "A" and canonical_sid(sid) == current_user_sid() for kind, _, _, _, _, sid in entries)
     return stat.S_IMODE(path.lstat().st_mode) & 0o077 == 0
 
 

@@ -52,8 +52,9 @@ def test_a_windows_config_keeps_a_custom_access_list(tmp_path: Path) -> None:
     config.write_text("{}", encoding="utf-8")
     shared = f"D:P(A;;FA;;;{fsafe.current_user_sid()})(A;;FR;;;BU)"  # the owner, plus read for local users
     fsafe.set_windows_dacl(config, shared)
+    before = fsafe.windows_dacl(config)  # read back: Windows may spell the SID as an alias (LA for Administrator)
     register(host_config(tmp_path), config)
-    assert fsafe.windows_dacl(config) == shared
+    assert fsafe.windows_dacl(config) == before and "(A;;FR;;;BU)" in before
 
 
 def test_creates_the_config_when_there_is_none(tmp_path: Path) -> None:

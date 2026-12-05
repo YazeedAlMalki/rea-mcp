@@ -248,6 +248,15 @@ def test_copy_access_carries_a_dacl_over(tmp_path: Path) -> None:
     assert is_private(destination)
 
 
+def test_sddl_aliases_resolve_to_full_sids() -> None:
+    if sys.platform != "win32":  # an explicit check, so mypy on Linux skips the Windows-only names below
+        pytest.skip("SIDs exist on Windows only")
+    # the CI runner account is the built-in Administrator, whose SID an ACL reads back as "LA"
+    assert fsafe.canonical_sid("BU") == "S-1-5-32-545"
+    assert fsafe.canonical_sid("LA").startswith("S-1-5-21-") and fsafe.canonical_sid("LA").endswith("-500")
+    assert fsafe.canonical_sid(fsafe.current_user_sid()) == fsafe.current_user_sid()
+
+
 def test_make_private_on_posix_sets_owner_only_modes(tmp_path: Path) -> None:
     folder, file = tmp_path / "d", tmp_path / "f"
     folder.mkdir(mode=0o755)
@@ -301,7 +310,7 @@ def test_rmtree_force_retries_after_making_the_path_writable(
 
 def test_corpus_and_source_readers_still_refuse_symlinks_on_windows(tmp_path: Path, windows_like: None) -> None:
     real = tmp_path / "real.c"
-    real.write_text("int a;\n")
+    real.write_bytes(b"int a;\n")  # bytes: write_text would store \r\n on Windows
     link = tmp_path / "link.c"
     file_symlink(link, real)
     with pytest.raises(SourceSkipped):
@@ -311,7 +320,7 @@ def test_corpus_and_source_readers_still_refuse_symlinks_on_windows(tmp_path: Pa
         read_text_strict(link)
     assert read_text_strict(real) == "int a;\n"
     notes = tmp_path / "n.md"
-    notes.write_text("# hi\n")
+    notes.write_bytes(b"# hi\n")
     note_link = tmp_path / "nl.md"
     file_symlink(note_link, notes)
     assert _read_bounded(notes, tmp_path.resolve(), 1000) == b"# hi\n"
