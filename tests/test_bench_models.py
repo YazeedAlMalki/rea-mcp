@@ -218,3 +218,15 @@ def test_unreadable_card_names_the_folder(tmp_path: Path) -> None:
     (tmp_path / "tasks" / "binary-card" / "task.toml").write_bytes(b"id = \"\xff\xfe\"")
     with pytest.raises(CardError, match="binary-card"):
         load_cards(tmp_path)
+
+
+def test_key_rejects_empty_fields() -> None:
+    with pytest.raises(ValidationError):
+        make_key(fields={})
+
+
+def test_card_rejects_empty_fields_and_files() -> None:
+    with pytest.raises(ValidationError):
+        make_card(fields={})
+    with pytest.raises(ValidationError):
+        make_card(files=[], sha256={})

@@ -51,9 +51,18 @@ class TaskCard(_Frozen):
             raise ValueError(f"id {value!r} must be lowercase words joined by single hyphens")
         return value
 
+    @field_validator("fields")
+    @classmethod
+    def _has_fields(cls, value: dict[str, str]) -> dict[str, str]:
+        if not value:
+            raise ValueError("a card needs at least one answer field")
+        return value
+
     @field_validator("files")
     @classmethod
     def _files_are_plain_relative(cls, value: list[str]) -> list[str]:
+        if not value:
+            raise ValueError("a card needs at least one file")
         for name in value:
             parts = re.split(r"[/\\]", name)
             if not name or any(not part.strip(". ") or part[-1] in ". " for part in parts):
@@ -110,6 +119,13 @@ class AnswerKey(_Frozen):
     task_id: str
     fields: dict[str, FieldRule]
     wrong_examples: list[dict[str, str]]
+
+    @field_validator("fields")
+    @classmethod
+    def _has_rules(cls, value: dict[str, FieldRule]) -> dict[str, FieldRule]:
+        if not value:
+            raise ValueError("a key needs at least one field rule")
+        return value
 
     @field_validator("wrong_examples")
     @classmethod
