@@ -33,6 +33,7 @@ from rea_mcp.adapters.base import LoopbackHttp, McpHttpClient
 from rea_mcp.adapters.ghidra import GhidraBackend
 from rea_mcp.adapters.ida_free import IdaFreeBackend
 from rea_mcp.adapters.ida_pro import IdaProBackend
+from rea_mcp.adapters.podman_runner import PodmanScriptRunner
 from rea_mcp.bootstrap import CommandResult, RepoSpec
 from rea_mcp.core.models import BackendItem, BackendResult
 from rea_mcp.core.router import BackendError, ScriptFile
@@ -593,13 +594,20 @@ def factories(
     return doctor.Factories(ida_pro, ida_free, ghidra, ghidra_catch_all)
 
 
-def no_sandbox() -> Sequence[Check]:
+async def no_sandbox() -> Sequence[Check]:
     raise AssertionError("the sandbox check must only run with --sandbox")
+
+
+def sandbox_reporting(*checks: Check) -> doctor.SandboxCheck:
+    async def report() -> Sequence[Check]:
+        return checks
+
+    return report
 
 
 def run_doctor(
     tmp_path: Path, *args: str, env: Mapping[str, str] | None = None, fx: doctor.Factories | None = None,
-    sandbox: Callable[[], Sequence[Check]] = no_sandbox, knowledge: bool = False,
+    sandbox: doctor.SandboxCheck = no_sandbox, knowledge: bool = False,
 ) -> tuple[int, str]:
     lines: list[str] = []
     base: dict[str, str] = {"REA_ALLOWED_ROOTS": str(tmp_path), "REA_LEDGER_DIR": str(tmp_path / "ledger")}
@@ -844,11 +852,24 @@ def test_host_config_feeds_the_doctor(tmp_path: Path) -> None:
 
 
 def test_sandbox_flag_runs_the_live_check_and_gates_health(tmp_path: Path) -> None:
-    code, out = run_doctor(tmp_path, "--sandbox", sandbox=lambda: (Check("sandbox starts", True, "probe ran"),))
+    code, out = run_doctor(tmp_path, "--sandbox", sandbox=sandbox_reporting(Check("sandbox starts", True, "probe ran")))
     assert code == 0 and "[ok] sandbox: sandbox starts" in out and "NOT ISOLATED" not in out
-    code, out = run_doctor(tmp_path, "--sandbox", sandbox=lambda: (Check("no network", False, "outbound reachable"),))
+    code, out = run_doctor(tmp_path, "--sandbox", sandbox=sandbox_reporting(Check("no network", False, "outbound reachable")))
     assert code == 1 and "[FAIL] sandbox: no network" in out
     assert "SANDBOX NOT ISOLATED (no network): keep script_eval disabled" in out and "UNHEALTHY" in out
+
+
+def test_the_real_sandbox_check_runs_inside_the_doctors_event_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # the default (live) check once called asyncio.run from inside the doctor's own loop and crashed
+    runners: list[PodmanScriptRunner] = []
+
+    async def probe(runner: PodmanScriptRunner) -> Sequence[Check]:
+        runners.append(runner)
+        return (Check("sandbox starts", True, "probe ran"),)
+
+    monkeypatch.setattr(doctor, "verify_sandbox", probe)
+    code, out = run_doctor(tmp_path, "--sandbox", sandbox=doctor.live_sandbox)
+    assert code == 0 and "[ok] sandbox: sandbox starts" in out and len(runners) == 1
 
 
 def test_the_probe_reads_isolation_from_the_kernel_not_from_failed_writes() -> None:

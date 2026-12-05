@@ -490,11 +490,11 @@ def endpoints_from(env: Mapping[str, str]) -> tuple[Endpoint, ...]:
     return tuple(found)
 
 
-SandboxCheck = Callable[[], Sequence[Check]]
+SandboxCheck = Callable[[], Awaitable[Sequence[Check]]]
 
 
-def live_sandbox() -> Sequence[Check]:
-    return asyncio.run(verify_sandbox(PodmanScriptRunner(image=DEFAULT_IMAGE)))
+async def live_sandbox() -> Sequence[Check]:
+    return await verify_sandbox(PodmanScriptRunner(image=DEFAULT_IMAGE))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -549,7 +549,7 @@ async def run_checks(
 
     emit("Smoke test (read-only)")
     checks = list(await smoke_test(env))
-    isolation: list[Check] = list(sandbox()) if args.sandbox else []
+    isolation: list[Check] = list(await sandbox()) if args.sandbox else []
     checks += [Check(f"sandbox: {c.name}", c.ok, c.detail) for c in isolation]
     for check in checks:
         emit(f"  [{'ok' if check.ok else 'FAIL'}] {check.name}: {check.detail}")

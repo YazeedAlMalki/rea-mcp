@@ -59,17 +59,14 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   imports/strings, decompile all worked) as of 2026-11-09.
 - Not yet done: git history for this repo (none existed until 2026-11-11 — this handoff), GitHub remote (being
   created now), confirming/provisioning the `yamal` deployment, Ghidra pass on SelfCAD's native `renderer.exe`.
-- **Test suite on native Windows (verified 2026-11-11): 268 passed, 46 failed, 1 skipped, 8 errors** (not the
-  322/322 the 2026-11-09 handover reported — that run was presumably on Linux/WSL, this one is native Windows).
-  Every failure traces to the same root cause: tests written assuming POSIX semantics the README already flags
-  as Windows gaps — `os.O_NOFOLLOW` doesn't exist on Windows (`AttributeError` in the `windows_like` fixture),
-  file-mode assertions expect `0o600`/`0o700` but Windows has no POSIX mode bits (`stat.S_IMODE` returns
-  `0o666`/`0o777`-shaped values instead), and `Path.symlink_to` needs an elevated privilege Windows denies by
-  default (`WinError 1314`). This is almost certainly a real, not-yet-addressed platform gap in the test suite
-  itself (the Windows-portability code paths work; the *tests asserting POSIX-specific behavior* don't adapt to
-  running on Windows) — not a regression in rea-mcp's logic. Confirm this diagnosis and either skip/adapt the
-  POSIX-only assertions on Windows (`sys.platform == "win32"`) or run the suite on Linux/WSL for full coverage,
-  before reporting test status to Yazeed as a pass/fail count.
+- **Phase 7 (2026-12-05, branch `phase-7`, not merged):** CI on Ubuntu + Windows × Python 3.12/3.13, all green.
+  Windows: private files are owner-only DACLs (`fsafe.make_private`/`is_private`), tests use junctions where a
+  symlink needs admin (`tests/platform_support.py`). Podman via `podman machine` on Windows. README capability
+  table checked by `tests/test_capability_table.py`. IDA adapters are **frozen** (Yazeed): keep the code, don't
+  test or document them as supported. Deps locked with hashes in `requirements-dev.lock`; version only in
+  `pyproject.toml`; changes in `CHANGELOG.md`. Open: `rea-mcp-doctor --sandbox` cannot pass on `ym-dell` until
+  WSL2 can start a VM there (Virtual Machine Platform / CPU virtualization) and Podman is installed — both need
+  Yazeed's OK (admin). Phase 8 not started.
 - Side project spun out of this one: using rea-mcp to reverse-engineer SelfCAD led to a decision to recreate
   its AI Image-to-3D feature as an independent, model-agnostic app — that became **modelsmith**
   (`C:\Users\yazz9\workspace\modelsmith`, separate repo, its own CLAUDE.md/README). Don't conflate the two:

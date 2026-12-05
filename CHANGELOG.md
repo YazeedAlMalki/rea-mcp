@@ -26,6 +26,8 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 - The server reads its version from the installed package instead of repeating it in `server.py`.
 
 ### Fixed
+- `rea-mcp-doctor --sandbox` crashed (`asyncio.run() cannot be called from a running event loop`) instead of
+  running the live check; the tests had only ever used a stand-in.
 - The corpus audit no longer walks into a directory junction under `knowledge/`; it reports it as stray.
 - A Markdown file whose name differs only in case (`NOTE.MD`) is renamed on case-insensitive filesystems
   instead of failing.
