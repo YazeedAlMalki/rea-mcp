@@ -22,14 +22,17 @@ where = ["src"]
 [tool.mypy]
 strict = true
 python_version = "3.12"
-mypy_path = "src"
+mypy_path = "src,bench"
 plugins = ["pydantic.mypy"]
 disallow_any_explicit = true
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "bench"]
 testpaths = ["tests"]
-markers = ["frozen_ida: tests of the frozen IDA adapters; left out of normal runs and CI (run with -m frozen_ida)"]
+markers = [
+    "frozen_ida: tests of the frozen IDA adapters; left out of normal runs and CI (run with -m frozen_ida)",
+    "bench_private: tests that need the private benchmark store (REA_BENCH_PRIVATE); skipped when it is unset",
+]
 addopts = "-m 'not frozen_ida'"
 
 [tool.pydantic-mypy]

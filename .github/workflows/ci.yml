@@ -31,4 +31,4 @@ jobs:
       - name: pytest
         run: python -m pytest -q
       - name: mypy
-        run: python -m mypy src tests scripts
+        run: python -m mypy src tests scripts bench
