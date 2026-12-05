@@ -202,7 +202,7 @@ def test_rule_rejects_fields_of_another_kind() -> None:
 
 
 @pytest.mark.parametrize(
-    "bad", ["..\\x.exe", "../x.exe", "a/../x.exe", "a//x.exe", "/x.exe", "\\x.exe", "C:x.exe", "C:\\x.exe", ""]
+    "bad", ["..\\x.exe", "../x.exe", "a/../x.exe", "a//x.exe", "/x.exe", "\\x.exe", "C:x.exe", "C:\\x.exe", "", "a/.. /x.exe", "...\\x.exe", "a/./x.exe", "dir./x.exe"]
 )
 def test_card_files_must_be_plain_relative_paths(bad: str) -> None:
     with pytest.raises(ValidationError):

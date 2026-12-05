@@ -56,8 +56,8 @@ class TaskCard(_Frozen):
     def _files_are_plain_relative(cls, value: list[str]) -> list[str]:
         for name in value:
             parts = re.split(r"[/\\]", name)
-            if not name or any(part in ("", "..") for part in parts):
-                raise ValueError(f"file {name!r} must be a relative path with no empty or '..' part")
+            if not name or any(not part.strip(". ") or part[-1] in ". " for part in parts):
+                raise ValueError(f"file {name!r} must be a relative path with no empty, dot-only or dot/space-ending part")
             for path in (PurePosixPath(name), PureWindowsPath(name)):
                 if path.is_absolute() or path.drive or path.root:
                     raise ValueError(f"file {name!r} must not have a drive or root")
