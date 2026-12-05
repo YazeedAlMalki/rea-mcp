@@ -26,7 +26,7 @@ def load_cards(bench_root: Path) -> list[TaskCard]:
             continue
         try:
             card = TaskCard.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
-        except (tomllib.TOMLDecodeError, ValidationError) as error:
+        except (tomllib.TOMLDecodeError, ValidationError, OSError, UnicodeDecodeError) as error:
             raise CardError(f"task folder {folder.name}: {error}") from error
         if card.id != folder.name:
             raise CardError(f"task folder {folder.name}: id {card.id!r} must equal the folder name")

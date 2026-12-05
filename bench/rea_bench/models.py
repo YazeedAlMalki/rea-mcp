@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import PurePosixPath, PureWindowsPath
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
@@ -50,6 +51,18 @@ class TaskCard(_Frozen):
             raise ValueError(f"id {value!r} must be lowercase words joined by single hyphens")
         return value
 
+    @field_validator("files")
+    @classmethod
+    def _files_are_plain_relative(cls, value: list[str]) -> list[str]:
+        for name in value:
+            parts = re.split(r"[/\\]", name)
+            if not name or any(part in ("", "..") for part in parts):
+                raise ValueError(f"file {name!r} must be a relative path with no empty or '..' part")
+            for path in (PurePosixPath(name), PureWindowsPath(name)):
+                if path.is_absolute() or path.drive or path.root:
+                    raise ValueError(f"file {name!r} must not have a drive or root")
+        return value
+
     @model_validator(mode="after")
     def _hashes_match_files(self) -> TaskCard:
         if set(self.sha256) != set(self.files):
@@ -75,8 +88,19 @@ class FieldRule(_Frozen):
                 raise ValueError("an int_range rule needs both lo and hi")
             if self.lo > self.hi:
                 raise ValueError("an int_range rule needs lo <= hi")
-        elif not self.accept:
+            if self.accept:
+                raise ValueError("an int_range rule must not have an accept list")
+            return self
+        if self.lo is not None or self.hi is not None:
+            raise ValueError(f"a {self.match} rule must not have lo or hi")
+        if not self.accept:
             raise ValueError(f"a {self.match} rule needs a non-empty accept list")
+        if self.match == "int":
+            for entry in self.accept:
+                try:
+                    int(entry, 0)
+                except ValueError:
+                    raise ValueError(f"int rule entry {entry!r} is not an integer") from None
         return self
 
 

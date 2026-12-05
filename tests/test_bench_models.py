@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from rea_bench.models import AgentAnswer, AnswerKey, FieldRule, TaskCard
+from rea_bench.models import AgentAnswer, AnswerKey, FieldRule, TaskCard, Usage
 from rea_bench.tasks import CardError, check_key_matches_card, load_cards
 
 BENCH = Path(__file__).resolve().parents[1] / "bench"
@@ -167,5 +167,54 @@ def test_answer_rejects_unknown_status() -> None:
         AgentAnswer.model_validate({"status": "maybe"})
 
 
-def test_usage_and_auth_mode_import() -> None:
-    from rea_bench.models import AuthMode, Usage  # noqa: F401
+def test_usage_is_frozen_and_strict() -> None:
+    fields = {
+        "input_tokens": 1,
+        "output_tokens": 2,
+        "cache_creation_input_tokens": 3,
+        "cache_read_input_tokens": 4,
+        "cost_usd": 0.5,
+        "turns": 6,
+        "duration_ms": 7,
+    }
+    usage = Usage.model_validate(fields)
+    assert usage.turns == 6
+    with pytest.raises(ValidationError):
+        setattr(usage, "turns", 9)
+    with pytest.raises(ValidationError):
+        Usage.model_validate({**fields, "extra": 1})
+
+
+def test_int_rule_entries_must_parse_as_integers() -> None:
+    assert FieldRule(match="int", accept=["10", "0x1f"]).accept == ["10", "0x1f"]
+    with pytest.raises(ValidationError, match="twelve"):
+        FieldRule(match="int", accept=["10", "twelve"])
+
+
+def test_rule_rejects_fields_of_another_kind() -> None:
+    for kind in ("exact", "token", "int"):
+        with pytest.raises(ValidationError):
+            FieldRule.model_validate({"match": kind, "accept": ["1"], "lo": 1})
+        with pytest.raises(ValidationError):
+            FieldRule.model_validate({"match": kind, "accept": ["1"], "hi": 1})
+    with pytest.raises(ValidationError):
+        FieldRule(match="int_range", lo=1, hi=2, accept=["1"])
+
+
+@pytest.mark.parametrize(
+    "bad", ["..\\x.exe", "../x.exe", "a/../x.exe", "a//x.exe", "/x.exe", "\\x.exe", "C:x.exe", "C:\\x.exe", ""]
+)
+def test_card_files_must_be_plain_relative_paths(bad: str) -> None:
+    with pytest.raises(ValidationError):
+        make_card(files=[bad], sha256={bad: HEX})
+
+
+def test_card_accepts_nested_relative_file() -> None:
+    assert make_card(files=["sub/prog.exe"], sha256={"sub/prog.exe": HEX}).files == ["sub/prog.exe"]
+
+
+def test_unreadable_card_names_the_folder(tmp_path: Path) -> None:
+    (tmp_path / "tasks" / "binary-card").mkdir(parents=True)
+    (tmp_path / "tasks" / "binary-card" / "task.toml").write_bytes(b"id = \"\xff\xfe\"")
+    with pytest.raises(CardError, match="binary-card"):
+        load_cards(tmp_path)
