@@ -22,6 +22,8 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 
 ### Changed
 - IDA Pro and IDA Free adapters are frozen: kept in the code, no longer documented or tested as supported.
+  Their tests are kept but marked `frozen_ida` and left out of normal runs and CI (`pytest -m frozen_ida`
+  runs them on purpose).
 - Capabilities that no adapter implements are documented as "planned" (they were already reported as disabled).
 - The server reads its version from the installed package instead of repeating it in `server.py`.
 
