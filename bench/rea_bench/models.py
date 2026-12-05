@@ -1,0 +1,102 @@
+"""The data shapes of the benchmark: task cards, answer keys, agent answers and token usage."""
+
+from __future__ import annotations
+
+import re
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+
+Tier = Literal["crackme", "crypto_id", "real_app", "packed"]
+MatchKind = Literal["exact", "token", "int", "int_range"]
+VerdictKind = Literal["solved", "false_claim", "gave_up", "no_answer", "contaminated"]
+AuthMode = Literal["api-key", "subscription"]
+
+_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+class _Frozen(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class Usage(_Frozen):
+    """What one agent run consumed."""
+
+    input_tokens: int
+    output_tokens: int
+    cache_creation_input_tokens: int
+    cache_read_input_tokens: int
+    cost_usd: float
+    turns: int
+    duration_ms: int
+
+
+class TaskCard(_Frozen):
+    """The public part of a task (bench/tasks/<id>/task.toml): what the agent is asked and given."""
+
+    id: str
+    tier: Tier
+    question: str
+    fields: dict[str, str]
+    files: list[str]
+    sha256: dict[str, str]
+    deterministic_build: bool
+
+    @field_validator("id")
+    @classmethod
+    def _id_shape(cls, value: str) -> str:
+        if not _ID.fullmatch(value):
+            raise ValueError(f"id {value!r} must be lowercase words joined by single hyphens")
+        return value
+
+    @model_validator(mode="after")
+    def _hashes_match_files(self) -> TaskCard:
+        if set(self.sha256) != set(self.files):
+            raise ValueError("sha256 must have exactly one entry per file")
+        for name, digest in self.sha256.items():
+            if not _SHA256.fullmatch(digest):
+                raise ValueError(f"sha256 for {name!r} must be 64 lowercase hex characters")
+        return self
+
+
+class FieldRule(_Frozen):
+    """How one answer field is judged."""
+
+    match: MatchKind
+    accept: list[str] = []
+    lo: int | None = None
+    hi: int | None = None
+
+    @model_validator(mode="after")
+    def _complete(self) -> FieldRule:
+        if self.match == "int_range":
+            if self.lo is None or self.hi is None:
+                raise ValueError("an int_range rule needs both lo and hi")
+            if self.lo > self.hi:
+                raise ValueError("an int_range rule needs lo <= hi")
+        elif not self.accept:
+            raise ValueError(f"a {self.match} rule needs a non-empty accept list")
+        return self
+
+
+class AnswerKey(_Frozen):
+    """The private key for one task. Never shipped to the agent."""
+
+    task_id: str
+    fields: dict[str, FieldRule]
+    wrong_examples: list[dict[str, str]]
+
+    @field_validator("wrong_examples")
+    @classmethod
+    def _has_example(cls, value: list[dict[str, str]]) -> list[dict[str, str]]:
+        if not value:
+            raise ValueError("wrong_examples needs at least one entry")
+        return value
+
+
+class AgentAnswer(_Frozen):
+    """The answer.json an agent writes."""
+
+    status: Literal["solved", "gave_up"]
+    fields: dict[str, str] = {}
