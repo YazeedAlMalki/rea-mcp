@@ -624,6 +624,7 @@ def run_doctor(
     return code, "\n".join(lines)
 
 
+@pytest.mark.frozen_ida
 def test_ida_pro_profile_is_negotiated_with_unsupported_reasons(tmp_path: Path) -> None:
     fake = FakeMcp(SPEC_TOOLS)
     fake.replies["list_funcs"] = "[]"
@@ -647,6 +648,7 @@ def test_doctor_only_issues_a_single_paged_read_call(tmp_path: Path) -> None:
     assert len(fake.calls) == 1 and fake.calls[0][1]["offset"] == 0  # the single winning profile, first page only
 
 
+@pytest.mark.frozen_ida
 def test_ida_free_profile_is_negotiated(tmp_path: Path) -> None:
     fake = FakeMcp(README_TOOLS)
     fxs = factories(ida_pro=ida_pro_factory(fake), ida_free=ida_free_factory(fake), ghidra=dead_ghidra)
@@ -880,6 +882,7 @@ def test_the_probe_reads_isolation_from_the_kernel_not_from_failed_writes() -> N
     compile(PROBE_SCRIPT, "probe", "exec")
 
 
+@pytest.mark.frozen_ida
 def test_endpoints_from_environment_groups_ida_roles() -> None:
     same = doctor.endpoints_from({"REA_IDA_PRO_URL": "http://127.0.0.1:13337/", "REA_IDA_FREE_URL": "http://127.0.0.1:13337"})
     assert len(same) == 1 and same[0].roles == ("ida-pro", "ida-free")

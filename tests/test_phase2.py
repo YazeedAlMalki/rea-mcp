@@ -284,6 +284,7 @@ def test_redirects_oversize_headers_paths_and_deadline() -> None:
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.frozen_ida
 def test_ida_pro_spec_names_hex_normalization_and_dangerous_tools_unreachable(tmp_path: Path) -> None:
     fake = FakeMcp(SPEC_TOOLS)
     fake.replies["decompile_function"] = "int main(void) { return 0; }"
@@ -330,6 +331,7 @@ def test_blocked_tools_cannot_be_named_by_a_profile_or_called() -> None:
     asyncio.run(scenario())
 
 
+@pytest.mark.frozen_ida
 def test_ida_paging_asks_for_limit_plus_one_and_cursor_walks_all_pages(tmp_path: Path) -> None:
     fake = FakeMcp(SPEC_TOOLS)
     asked: list[tuple[int, int]] = []
@@ -414,6 +416,7 @@ def test_schema_gating_fails_closed_and_reports_why() -> None:
     asyncio.run(scenario())
 
 
+@pytest.mark.frozen_ida
 def test_ida_free_uses_readme_names_resolves_argument_shapes_and_has_no_sessions() -> None:
     fake = FakeMcp(README_TOOLS)
     fake.replies["decompile"] = "int sub(void){}"
@@ -1001,6 +1004,7 @@ BATCH_TOOLS: dict[str, dict[str, str]] = {
 }
 
 
+@pytest.mark.frozen_ida
 def test_ida_free_batch_writers_send_the_operator_supplied_item_shapes() -> None:
     from rea_mcp.core.models import RenameSymbolArgs, RenameVariableArgs, SetCommentArgs, SetTypeArgs
 
@@ -1037,6 +1041,7 @@ def test_ida_free_batch_writers_send_the_operator_supplied_item_shapes() -> None
     asyncio.run(scenario())
 
 
+@pytest.mark.frozen_ida
 def test_ida_pro_prefers_spec_names_and_falls_back_to_batch_writers() -> None:
     from rea_mcp.core.models import RenameSymbolArgs
 

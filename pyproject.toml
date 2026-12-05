@@ -29,6 +29,8 @@ disallow_any_explicit = true
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = ["frozen_ida: tests of the frozen IDA adapters; left out of normal runs and CI (run with -m frozen_ida)"]
+addopts = "-m 'not frozen_ida'"
 
 [tool.pydantic-mypy]
 init_forbid_extra = true
