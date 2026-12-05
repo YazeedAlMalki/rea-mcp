@@ -64,9 +64,10 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   symlink needs admin (`tests/platform_support.py`). Podman via `podman machine` on Windows. README capability
   table checked by `tests/test_capability_table.py`. IDA adapters are **frozen** (Yazeed): keep the code, don't
   test or document them as supported. Deps locked with hashes in `requirements-dev.lock`; version only in
-  `pyproject.toml`; changes in `CHANGELOG.md`. Open: `rea-mcp-doctor --sandbox` cannot pass on `ym-dell` until
-  WSL2 can start a VM there (Virtual Machine Platform / CPU virtualization) and Podman is installed — both need
-  Yazeed's OK (admin). Phase 8 not started.
+  `pyproject.toml`; changes in `CHANGELOG.md`. `rea-mcp-doctor --sandbox` passes on `ym-dell` (2026-12-05): Virtual
+  Machine Platform enabled, Podman 5.8.10, rootless `podman-machine-default` (WSL), image
+  `python:3.12-slim` pulled. The machine must be running (`podman machine start`) for the sandbox to work.
+  Phase 8 not started.
 - Side project spun out of this one: using rea-mcp to reverse-engineer SelfCAD led to a decision to recreate
   its AI Image-to-3D feature as an independent, model-agnostic app — that became **modelsmith**
   (`C:\Users\yazz9\workspace\modelsmith`, separate repo, its own CLAUDE.md/README). Don't conflate the two:
