@@ -14,12 +14,16 @@ def _pad(data: bytes, size: int) -> bytes:
     return data + b"\x00" * (size - len(data))
 
 
-def make_pe(*, debug_pdb: str | None, sections: list[str], payload: bytes) -> bytes:
-    """Build a minimal PE32+ image.
+def make_pe(
+    *, debug_pdb: str | None, sections: list[str], payload: bytes, pe32: bool = False
+) -> bytes:
+    """Build a minimal PE32+ image (PE32 when pe32 is true).
 
     The payload goes into the first section. When debug_pdb is given, one more
     section holds a CodeView debug directory entry and its RSDS record.
     """
+    if not sections:
+        raise ValueError("a PE image needs at least one section")
     names = list(sections)
     datas = [payload]
     datas += [b""] * (len(names) - 1)
@@ -27,8 +31,6 @@ def make_pe(*, debug_pdb: str | None, sections: list[str], payload: bytes) -> by
         names.append(".rdata")
         datas.append(b"")
     count = len(names)
-    if count == 0:
-        raise ValueError("a PE image needs at least one section")
 
     sizes = [max(_FILE_ALIGN, (len(d) + _FILE_ALIGN - 1) // _FILE_ALIGN * _FILE_ALIGN) for d in datas]
     raw_ptrs: list[int] = []
@@ -55,17 +57,26 @@ def make_pe(*, debug_pdb: str | None, sections: list[str], payload: bytes) -> by
 
     e_lfanew = 0x80
     dos = _pad(b"MZ" + b"\x00" * 58 + struct.pack("<I", e_lfanew), e_lfanew)
-    opt_size = 112 + 16 * 8
+    fixed = 96 if pe32 else 112
+    opt_size = fixed + 16 * 8
     coff = struct.pack("<HHIIIHH", 0x8664, count, 0, 0, 0, opt_size, 0x22)
     dirs = [(0, 0)] * 16
     dirs[6] = (debug_rva, debug_size)
     image_size = _SECTION_ALIGN * (count + 1)
-    optional = struct.pack(
-        "<HBBIIIIIQIIHHHHHHIIIIHHQQQQII",
-        0x20B, 14, 0, 0, 0, 0, 0, 0, 0x140000000, _SECTION_ALIGN, _FILE_ALIGN,
-        6, 0, 0, 0, 6, 0, 0, image_size, _HEADERS_SIZE, 0, 3, 0,
-        0x100000, 0x1000, 0x100000, 0x1000, 0, 16,
-    )
+    if pe32:
+        optional = struct.pack(
+            "<HBBIIIIIIIIIHHHHHHIIIIHHIIIIII",
+            0x10B, 14, 0, 0, 0, 0, 0, 0, 0, 0x400000, _SECTION_ALIGN, _FILE_ALIGN,
+            6, 0, 0, 0, 6, 0, 0, image_size, _HEADERS_SIZE, 0, 3, 0,
+            0x100000, 0x1000, 0x100000, 0x1000, 0, 16,
+        )
+    else:
+        optional = struct.pack(
+            "<HBBIIIIIQIIHHHHHHIIIIHHQQQQII",
+            0x20B, 14, 0, 0, 0, 0, 0, 0, 0x140000000, _SECTION_ALIGN, _FILE_ALIGN,
+            6, 0, 0, 0, 6, 0, 0, image_size, _HEADERS_SIZE, 0, 3, 0,
+            0x100000, 0x1000, 0x100000, 0x1000, 0, 16,
+        )
     optional += b"".join(struct.pack("<II", rva, size) for rva, size in dirs)
 
     table = b""
@@ -77,6 +88,6 @@ def make_pe(*, debug_pdb: str | None, sections: list[str], payload: bytes) -> by
         )
     headers = dos + b"PE\x00\x00" + coff + optional + table
     out = _pad(headers, _HEADERS_SIZE)
-    for data, size in zip(datas, sizes):
+    for data, size in zip(datas, sizes, strict=True):
         out += _pad(data, size)
     return out

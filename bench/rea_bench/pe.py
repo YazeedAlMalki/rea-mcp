@@ -22,9 +22,9 @@ class PeFacts:
 _NOT_PE = PeFacts(is_pe=False, has_debug_directory=False, pdb_path=None, section_names=())
 
 
-def _rva_to_offset(rva: int, sections: list[tuple[int, int, int]]) -> int | None:
-    for virtual_address, virtual_size, raw_pointer in sections:
-        if virtual_address <= rva < virtual_address + max(virtual_size, 1):
+def _rva_to_offset(rva: int, sections: list[tuple[int, int, int, int]]) -> int | None:
+    for virtual_address, virtual_size, raw_size, raw_pointer in sections:
+        if virtual_address <= rva < virtual_address + max(virtual_size, raw_size, 1):
             return raw_pointer + (rva - virtual_address)
     return None
 
@@ -42,19 +42,24 @@ def _parse(data: bytes) -> PeFacts:
     opt = coff + 20
     (magic,) = struct.unpack_from("<H", data, opt)
     if magic == 0x10B:
-        dirs_at = opt + 96
+        fixed = 96
     elif magic == 0x20B:
-        dirs_at = opt + 112
+        fixed = 112
     else:
         return _NOT_PE
+    dirs_at = opt + fixed
+    if opt_size < fixed:
+        return _NOT_PE
     (dir_count,) = struct.unpack_from("<I", data, dirs_at - 4)
+    if dir_count * 8 > opt_size - fixed:
+        return _NOT_PE
     table = opt + opt_size
     names: list[str] = []
-    spans: list[tuple[int, int, int]] = []
+    spans: list[tuple[int, int, int, int]] = []
     for index in range(section_count):
         raw = struct.unpack_from("<8sIIIIIIHHI", data, table + 40 * index)
         names.append(raw[0].rstrip(b"\x00").decode("latin-1"))
-        spans.append((raw[2], raw[1], raw[4]))
+        spans.append((raw[2], raw[1], raw[3], raw[4]))
 
     debug_rva = debug_size = 0
     if dir_count > _DEBUG_INDEX:
@@ -75,7 +80,7 @@ def _parse(data: bytes) -> PeFacts:
             record = data[record_at : record_at + record_size]
             if record[:4] == b"RSDS":
                 path = record[24:].split(b"\x00", 1)[0]
-                pdb = path.decode("utf-8", errors="replace")
+                pdb = path.decode("utf-8", errors="replace") or None
     return PeFacts(is_pe=True, has_debug_directory=has_debug, pdb_path=pdb, section_names=tuple(names))
 
 

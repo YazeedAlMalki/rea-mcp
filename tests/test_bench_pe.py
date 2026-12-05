@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import struct
+
+import pytest
 from bench_fakes import make_pe
 from rea_bench.pe import pe_facts
 from rea_bench.strings_scan import strings
@@ -51,3 +54,94 @@ def test_strings_respect_min_len() -> None:
     data = b"ab\x00abcd\x01" + "xy".encode("utf-16-le") + b"\x00"
     assert strings(data, min_len=4) == {"abcd"}
     assert {"ab", "abcd", "xy"} <= strings(data, min_len=2)
+
+
+def test_wide_run_after_ascii_terminator_still_yields_the_word() -> None:
+    data = b"abc\x00" + "hello".encode("utf-16-le") + b"\x01"
+    assert "hello" in strings(data)
+
+
+def test_pe32_stripped_image() -> None:
+    facts = pe_facts(make_pe(debug_pdb=None, sections=[".text"], payload=b"abc", pe32=True))
+    assert facts.is_pe
+    assert not facts.has_debug_directory
+    assert facts.section_names == (".text",)
+
+
+def test_pe32_pdb_path_is_read_from_rsds() -> None:
+    image = make_pe(debug_pdb="C:\\x\\demo.pdb", sections=[".text"], payload=b"abc", pe32=True)
+    facts = pe_facts(image)
+    assert facts.has_debug_directory
+    assert facts.pdb_path == "C:\\x\\demo.pdb"
+
+
+def _good() -> bytearray:
+    return bytearray(make_pe(debug_pdb="a.pdb", sections=[".text"], payload=b"abc"))
+
+
+def test_sanity_of_patch_offsets() -> None:
+    assert pe_facts(bytes(_good())).pdb_path == "a.pdb"
+
+
+def test_unmapped_debug_rva_is_not_pe() -> None:
+    image = _good()
+    struct.pack_into("<I", image, 0x138, 0x90000)
+    assert not pe_facts(bytes(image)).is_pe
+
+
+def test_out_of_range_codeview_pointer_is_not_pe() -> None:
+    image = _good()
+    struct.pack_into("<I", image, 0x600 + 24, 0xFFFFFF)
+    assert not pe_facts(bytes(image)).is_pe
+
+
+def test_non_rsds_codeview_record_has_no_pdb_path() -> None:
+    image = _good()
+    image[0x600 + 28 : 0x600 + 32] = b"NB10"
+    facts = pe_facts(bytes(image))
+    assert facts.is_pe
+    assert facts.has_debug_directory
+    assert facts.pdb_path is None
+
+
+def test_unknown_optional_header_magic_is_not_pe() -> None:
+    image = _good()
+    struct.pack_into("<H", image, 0x98, 0x1234)
+    assert not pe_facts(bytes(image)).is_pe
+
+
+def test_e_lfanew_past_the_end_is_not_pe() -> None:
+    image = _good()
+    struct.pack_into("<I", image, 0x3C, 0xFFFFFF)
+    assert not pe_facts(bytes(image)).is_pe
+
+
+def test_optional_header_too_small_for_directories_is_not_pe() -> None:
+    image = _good()
+    struct.pack_into("<H", image, 0x84 + 16, 112 + 8 * 3)
+    assert not pe_facts(bytes(image)).is_pe
+
+
+def test_empty_rsds_path_gives_no_pdb_path() -> None:
+    facts = pe_facts(make_pe(debug_pdb="", sections=[".text"], payload=b"abc"))
+    assert facts.has_debug_directory
+    assert facts.pdb_path is None
+
+
+def test_section_span_uses_the_larger_of_virtual_and_raw_size() -> None:
+    image = _good()
+    # debug directory RVA lies past the section's virtual size but inside its raw size
+    struct.pack_into("<I", image, 0x188 + 40 + 8, 4)
+    struct.pack_into("<I", image, 0x138, 0x2000 + 0x100)
+    assert pe_facts(bytes(image)).is_pe
+
+
+def test_truncation_at_every_offset_never_raises() -> None:
+    image = bytes(_good())
+    for cut in range(len(image)):
+        pe_facts(image[:cut])
+
+
+def test_make_pe_needs_a_section() -> None:
+    with pytest.raises(ValueError):
+        make_pe(debug_pdb=None, sections=[], payload=b"")
