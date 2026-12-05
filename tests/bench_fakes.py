@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import signal
 import struct
 import sys
 from pathlib import Path
@@ -96,7 +98,13 @@ def make_pe(
     return out
 
 
-FakeMode = Literal["normal", "no_result", "hang"]
+FakeMode = Literal["normal", "no_result", "hang", "orphan", "deaf"]
+"""What a fake claude does after its init event.
+
+normal: prints a result event and exits 0. no_result: exits 0 without one. hang: starts a heartbeat grandchild and
+sleeps. orphan: starts a heartbeat grandchild, prints a result event and exits 0, leaving the grandchild behind.
+deaf: never reads stdin and sleeps.
+"""
 
 _FAKE_CLAUDE = '''\
 """A stand-in for the claude CLI: records how it was started and prints stream-json lines."""
@@ -110,20 +118,31 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MODE = {mode!r}
+WATCHED = ("CLAUDE", "ANTHROPIC", "MCP_")
 
-prompt = sys.stdin.buffer.read().decode("utf-8")
+(HERE / "fake.pid").write_text(str(os.getpid()), encoding="utf-8")
+prompt = None if MODE == "deaf" else sys.stdin.buffer.read().decode("utf-8")
 record = {{
     "argv": sys.argv[1:],
     "stdin": prompt,
     "cwd": os.getcwd(),
     "config_dir_set": "CLAUDE_CONFIG_DIR" in os.environ,
     "api_key_present": "ANTHROPIC_API_KEY" in os.environ,
+    "path_set": "PATH" in os.environ,
+    "watched_names": sorted(name for name in os.environ if name.upper().startswith(WATCHED)),
 }}
 (HERE / "record.json").write_text(json.dumps(record), encoding="utf-8")
 
 
 def emit(event):
     print(json.dumps(event), flush=True)
+
+
+def start_heartbeat():
+    subprocess.Popen([sys.executable, str(HERE / "heartbeat.py"), str(HERE / "heartbeat.txt")])
+    deadline = time.monotonic() + 10
+    while not (HERE / "heartbeat.txt").exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
 
 
 emit({{
@@ -138,10 +157,11 @@ emit({{
 print("not a json line", flush=True)
 print("[1, 2, 3]", flush=True)
 emit({{"type": "assistant", "message": {{"role": "assistant", "content": [{{"type": "text", "text": "working"}}]}}}})
-if MODE == "hang":
-    subprocess.Popen([sys.executable, str(HERE / "heartbeat.py"), str(HERE / "heartbeat.txt")])
+if MODE in ("hang", "orphan"):
+    start_heartbeat()
+if MODE in ("hang", "deaf"):
     time.sleep(3600)
-if MODE == "normal":
+if MODE in ("normal", "orphan"):
     emit({{
         "type": "result",
         "subtype": "success",
@@ -159,11 +179,15 @@ if MODE == "normal":
     }})
 '''
 
-_HEARTBEAT = '''import sys
+_HEARTBEAT = '''import os
+import sys
 import time
+from pathlib import Path
 
+beat_file = Path(sys.argv[1])
+beat_file.with_suffix(".pid").write_text(str(os.getpid()), encoding="utf-8")
 while True:
-    with open(sys.argv[1], "a", encoding="utf-8") as beat:
+    with open(beat_file, "a", encoding="utf-8") as beat:
         beat.write("x")
     time.sleep(0.1)
 '''
@@ -172,9 +196,11 @@ while True:
 def write_fake_claude(directory: Path, mode: FakeMode) -> Path:
     """Write a fake claude program into directory and return the path to start it with.
 
-    It records its argv, its stdin, its working folder and whether CLAUDE_CONFIG_DIR and ANTHROPIC_API_KEY are set
-    (true or false only) to directory/record.json. On Windows the returned path is a .cmd wrapper, like the
-    npm-installed CLI; elsewhere it is a small sh launcher.
+    It records its argv, its stdin, its working folder, whether CLAUDE_CONFIG_DIR, ANTHROPIC_API_KEY and PATH are
+    set (true or false only) and the names (never the values) of any CLAUDE*, ANTHROPIC* or MCP_* variables to
+    directory/record.json. It writes its own PID to fake.pid and a heartbeat grandchild's PID to heartbeat.pid, so
+    a test can clean up after a failure. On Windows the returned path is a .cmd wrapper, like the npm-installed
+    CLI; elsewhere it is a small sh launcher.
     """
     directory.mkdir(parents=True, exist_ok=True)
     script = directory / "fake_claude.py"
@@ -188,3 +214,12 @@ def write_fake_claude(directory: Path, mode: FakeMode) -> Path:
     launcher.write_text(f"#!/bin/sh\nexec '{sys.executable}' '{script}' \"$@\"\n", encoding="utf-8")
     launcher.chmod(0o755)
     return launcher
+
+
+def kill_recorded_pids(directory: Path) -> None:
+    """Kill every process whose PID a fake recorded under directory (fake.pid, heartbeat.pid); gone ones are fine."""
+    for pid_file in directory.rglob("*.pid"):
+        try:
+            os.kill(int(pid_file.read_text(encoding="utf-8").strip()), signal.SIGTERM)
+        except (OSError, ValueError):
+            continue

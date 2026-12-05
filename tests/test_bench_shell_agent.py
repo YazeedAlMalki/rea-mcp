@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from bench_fakes import FakeMode, write_fake_claude
+from bench_fakes import FakeMode, kill_recorded_pids, write_fake_claude
 from rea_bench.agents.base import AgentRun, AuthError
 from rea_bench.agents.shell import ClaudeShellAgent, parse_transcript
 from rea_bench.models import AuthMode, Usage
@@ -18,9 +20,9 @@ SENTINEL_KEY = "sk-ant-sentinel-0123456789abcdef"
 MODEL = "claude-test-model"
 
 
-def _folders(tmp_path: Path) -> RunFolders:
-    work = tmp_path / "run" / "work"
-    config = tmp_path / "run" / "config"
+def _folders(tmp_path: Path, run_name: str = "run") -> RunFolders:
+    work = tmp_path / run_name / "work"
+    config = tmp_path / run_name / "config"
     work.mkdir(parents=True)
     config.mkdir()
     settings = config / "bench-settings.json"
@@ -48,6 +50,22 @@ def _argv(tmp_path: Path) -> list[str]:
 @pytest.fixture(autouse=True)
 def _api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", SENTINEL_KEY)
+
+
+@pytest.fixture(autouse=True)
+def _no_leftover_processes(tmp_path: Path) -> Iterator[None]:
+    """Whatever a test does, no fake or heartbeat process it started outlives it."""
+    yield
+    kill_recorded_pids(tmp_path)
+
+
+def _assert_heartbeat_stopped(tmp_path: Path) -> None:
+    heartbeat = tmp_path / "fake" / "heartbeat.txt"
+    assert heartbeat.exists()
+    time.sleep(0.5)
+    size = heartbeat.stat().st_size
+    time.sleep(1.0)
+    assert heartbeat.stat().st_size == size
 
 
 def test_prompt_is_sent_on_stdin_not_argv(tmp_path: Path) -> None:
@@ -140,12 +158,24 @@ def test_timeout_kills_the_process_tree(tmp_path: Path) -> None:
     assert run.exit_code is None
     assert run.usage is None
     assert run.model == "claude-fake-1"
-    heartbeat = tmp_path / "fake" / "heartbeat.txt"
-    assert heartbeat.exists()
-    time.sleep(0.5)
-    size = heartbeat.stat().st_size
-    time.sleep(1.0)
-    assert heartbeat.stat().st_size == size
+    _assert_heartbeat_stopped(tmp_path)
+
+
+def test_a_grandchild_left_behind_by_a_clean_exit_is_killed(tmp_path: Path) -> None:
+    run = _agent(tmp_path, "orphan").run(_folders(tmp_path), "go", 20)
+    assert run.exit_code == 0
+    assert run.timed_out is False
+    assert run.usage is not None
+    _assert_heartbeat_stopped(tmp_path)
+
+
+def test_a_child_that_never_reads_stdin_cannot_block_past_the_timeout(tmp_path: Path) -> None:
+    prompt = "x" * (512 * 1024)
+    started = time.monotonic()
+    run = _agent(tmp_path, "deaf").run(_folders(tmp_path), prompt, 2)
+    assert time.monotonic() - started < 20
+    assert run.timed_out is True
+    assert run.exit_code is None
 
 
 def test_command_disallows_web_tools_and_mcp(tmp_path: Path) -> None:
@@ -161,7 +191,7 @@ def test_command_disallows_web_tools_and_mcp(tmp_path: Path) -> None:
         "--model",
         MODEL,
         "--max-budget-usd",
-        "1.5",
+        "1.5000",
         "--bare",
         "--settings",
         str(folders.settings),
@@ -229,3 +259,35 @@ def test_api_key_never_appears_in_argv_or_transcript_folder(tmp_path: Path) -> N
     assert {path.name for path in files} >= {"transcript.jsonl", "stderr.txt", "empty-mcp.json"}
     for path in files:
         assert SENTINEL_KEY.encode() not in path.read_bytes(), path.name
+
+
+def test_a_non_finite_cost_gives_no_usage(tmp_path: Path) -> None:
+    transcript = tmp_path / "transcript.jsonl"
+    for cost in ("NaN", "Infinity", "-Infinity"):
+        line = '{"type": "result", "usage": {}, "total_cost_usd": %s, "num_turns": 1, "duration_ms": 5}' % cost
+        transcript.write_text(line + "\n", encoding="utf-8")
+        assert parse_transcript(transcript).usage is None
+
+
+@pytest.mark.parametrize("auth", ["api-key", "subscription"])
+def test_only_allowlisted_variables_reach_the_child(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, auth: AuthMode
+) -> None:
+    for name in ("ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "MCP_TIMEOUT"):
+        monkeypatch.setenv(name, "parent-only")
+    folders = _folders(tmp_path)
+    (folders.config / ".credentials.json").write_text("{}", encoding="utf-8")
+    assert _agent(tmp_path, "normal", auth).run(folders, "go", 20).exit_code == 0
+    record = _record(tmp_path)
+    expected = ["ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR"] if auth == "api-key" else ["CLAUDE_CONFIG_DIR"]
+    assert record["watched_names"] == expected
+    assert record["path_set"] is True
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="cmd.exe launchers exist only on Windows")
+@pytest.mark.parametrize("char", ["%", "&", "^"])
+def test_cmd_launcher_refuses_paths_cmd_exe_would_act_on(tmp_path: Path, char: str) -> None:
+    folders = _folders(tmp_path, f"run{char}x")
+    with pytest.raises(ValueError, match="cmd.exe"):
+        _agent(tmp_path, "normal").run(folders, "go", 20)
+    assert not (tmp_path / "fake" / "record.json").exists()

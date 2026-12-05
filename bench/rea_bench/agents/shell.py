@@ -1,22 +1,25 @@
 """The plain-shell baseline: Claude Code run headless (`claude -p`), with no MCP servers and no web tools.
 
-The prompt goes in on stdin, never on the command line. The API key, when used, reaches the child only through the
-environment; nothing here writes it to a file, a log or argv.
+The prompt goes in on stdin, never on the command line. The child's environment is built from an allowlist, so no
+CLAUDE*, ANTHROPIC* or MCP_* setting of the parent reaches it except CLAUDE_CONFIG_DIR and, in api-key mode, the
+API key. The key reaches the child only through the environment; nothing here writes it to a file, a log or argv.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
-import signal
 import subprocess
 import sys
 import threading
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
 from rea_bench.agents.base import AgentRun, AuthError
+from rea_bench.agents.proctree import ProcessTree
 from rea_bench.models import AuthMode, Usage
 from rea_bench.workdir import RunFolders
 
@@ -26,7 +29,17 @@ EMPTY_MCP_NAME = "empty-mcp.json"
 _KEY = "ANTHROPIC_API_KEY"
 _NOT_AUTH = frozenset({"bench-settings.json", EMPTY_MCP_NAME, TRANSCRIPT_NAME, STDERR_NAME})
 _TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
-_READER_GRACE_S = 10.0
+_THREAD_GRACE_S = 10.0
+_CMD_SUFFIXES = (".cmd", ".bat")
+_CMD_ACTIVE = "%&^"
+_ENV_ALLOWED = frozenset(
+    {
+        "PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP", "HOME", "USERPROFILE",
+        "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)",
+        "COMMONPROGRAMFILES", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "LANG", "TERM", "USER",
+        "USERNAME", "LOGNAME", "SHELL", "TZ",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -69,7 +82,7 @@ def _usage(event: dict[str, object]) -> Usage | None:
     duration = _whole(event.get("duration_ms"))
     if not isinstance(usage, dict) or turns is None or duration is None:
         return None
-    if not isinstance(cost, int | float) or isinstance(cost, bool):
+    if not isinstance(cost, int | float) or isinstance(cost, bool) or not math.isfinite(cost):
         return None
     counts: dict[str, int] = {}
     for name in _TOKEN_FIELDS:
@@ -123,29 +136,20 @@ def _copy_lines(source: IO[bytes], target: IO[bytes]) -> None:
 
 
 def _send_prompt(stdin: IO[bytes], prompt: str) -> None:
-    """Write the prompt and close stdin; a child that already exited is not an error here."""
+    """Write the prompt and close stdin; a child that exits or is killed first is not an error here."""
     try:
         stdin.write(prompt.encode("utf-8"))
-        stdin.close()
-    except OSError:
-        return
+    except (OSError, ValueError):
+        pass
+    finally:
+        with suppress(OSError, ValueError):
+            stdin.close()
 
 
-def _kill_tree(process: subprocess.Popen[bytes]) -> None:
-    """Kill the child and everything it started."""
-    if sys.platform == "win32":
-        subprocess.run(
-            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-    else:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-    process.kill()
+def _allowed(name: str) -> bool:
+    """Whether a parent environment variable may reach the child (names ignore case on Windows)."""
+    key = name.upper() if sys.platform == "win32" else name
+    return key in _ENV_ALLOWED or key.startswith("LC_")
 
 
 class ClaudeShellAgent:
@@ -160,7 +164,11 @@ class ClaudeShellAgent:
         self.auth: AuthMode = auth
 
     def command(self, folders: RunFolders) -> list[str]:
-        """The command line for one run. It holds only fixed flags, the model id and paths."""
+        """The command line for one run. It holds only fixed flags, the model id and paths.
+
+        On Windows the npm-installed CLI is a .cmd file, which cmd.exe parses; that is safe because every path here
+        comes from the harness, and run() refuses paths holding characters cmd.exe acts on.
+        """
         return [
             str(self.executable),
             "-p",
@@ -170,7 +178,7 @@ class ClaudeShellAgent:
             "--model",
             self.model,
             "--max-budget-usd",
-            str(self.run_budget_usd),
+            f"{self.run_budget_usd:.4f}",
             *(["--bare"] if self.auth == "api-key" else []),
             "--settings",
             str(folders.settings),
@@ -182,53 +190,68 @@ class ClaudeShellAgent:
             "WebSearch",
         ]
 
+    def _check_paths(self, folders: RunFolders) -> None:
+        """Refuse run paths that cmd.exe would expand or split when the launcher is a .cmd or .bat file."""
+        if sys.platform != "win32" or self.executable.suffix.lower() not in _CMD_SUFFIXES:
+            return
+        for path in (folders.settings, folders.config, folders.work):
+            found = "".join(char for char in _CMD_ACTIVE if char in str(path))
+            if found:
+                raise ValueError(f"run path {path} holds {found!r}, which cmd.exe would act on; use another run folder")
+
     def _environment(self, folders: RunFolders) -> dict[str, str]:
-        """The child's environment; raises AuthError when the chosen sign-in cannot work."""
-        env = dict(os.environ)
+        """The child's environment, from the allowlist; raises AuthError when the chosen sign-in cannot work."""
+        env = {name: value for name, value in os.environ.items() if _allowed(name)}
         env["CLAUDE_CONFIG_DIR"] = str(folders.config)
         if self.auth == "api-key":
-            if not env.get(_KEY):
+            key = os.environ.get(_KEY)
+            if not key:
                 raise AuthError(f"api-key mode needs {_KEY} set in the environment")
-        else:
-            env.pop(_KEY, None)
-            if not any(p.is_file() and p.name not in _NOT_AUTH for p in folders.config.iterdir()):
-                raise AuthError(f"subscription mode needs a sign-in file in {folders.config}")
+            env[_KEY] = key
+        elif not any(p.is_file() and p.name not in _NOT_AUTH for p in folders.config.iterdir()):
+            raise AuthError(f"subscription mode needs a sign-in file in {folders.config}")
         return env
 
     def run(self, folders: RunFolders, prompt: str, timeout_s: int) -> AgentRun:
         """Run claude once on the prompt and report what happened."""
+        self._check_paths(folders)
         env = self._environment(folders)
         (folders.config / EMPTY_MCP_NAME).write_text(json.dumps({"mcpServers": {}}), encoding="utf-8")
         transcript = folders.config / TRANSCRIPT_NAME
         timed_out = False
         exit_code: int | None = None
+        notes: list[str] = []
         with open(folders.config / STDERR_NAME, "wb") as errors, open(transcript, "wb") as lines:
-            process = subprocess.Popen(
-                self.command(folders),
-                cwd=folders.work,
-                env=env,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=errors,
-                start_new_session=sys.platform != "win32",
-            )
+            tree = ProcessTree(self.command(folders), cwd=folders.work, env=env, stderr=errors)
+            process = tree.process
+            threads: list[tuple[threading.Thread, IO[bytes]]] = []
             try:
                 if process.stdin is None or process.stdout is None:
                     raise RuntimeError("claude was started without pipes")
-                reader = threading.Thread(target=_copy_lines, args=(process.stdout, lines), daemon=True)
-                reader.start()
-                _send_prompt(process.stdin, prompt)
+                threads.append((threading.Thread(target=_send_prompt, args=(process.stdin, prompt), daemon=True),
+                                process.stdin))
+                threads.append((threading.Thread(target=_copy_lines, args=(process.stdout, lines), daemon=True),
+                                process.stdout))
+                for thread, _ in threads:
+                    thread.start()
                 try:
                     exit_code = process.wait(timeout=timeout_s)
                 except subprocess.TimeoutExpired:
                     timed_out = True
-                    _kill_tree(process)
-                    process.wait()
-                reader.join(timeout=_READER_GRACE_S)
+                    note = tree.kill_on_timeout()
+                    if note is not None:
+                        notes.append(note)
             finally:
-                if process.poll() is None:
-                    _kill_tree(process)
-                    process.wait()
+                tree.close()
+                process.wait()
+                for thread, pipe in threads:
+                    thread.join(timeout=_THREAD_GRACE_S)
+                    if not thread.is_alive():
+                        with suppress(OSError, ValueError):
+                            pipe.close()
+        if notes:
+            with open(folders.config / STDERR_NAME, "a", encoding="utf-8") as errors_text:
+                errors_text.writelines(f"[rea-bench] {note}\n" for note in notes)
         facts = parse_transcript(transcript)
         return AgentRun(
             transcript=transcript,
