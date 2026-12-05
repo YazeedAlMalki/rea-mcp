@@ -1,0 +1,159 @@
+"""Run folders hold only the task files, start fresh every run, and keep the agent away from forbidden places."""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+from pathlib import Path
+
+import pytest
+
+from rea_bench.models import TaskCard
+from rea_bench.workdir import RunRootError, check_run_root, clear_run, deny_rules, prepare_run
+
+DIGEST = "0" * 64
+
+
+def _card(*files: str) -> TaskCard:
+    return TaskCard(
+        id="demo-task",
+        tier="crackme",
+        question="What is the thing?",
+        fields={"answer": "the thing"},
+        files=list(files),
+        sha256={name: DIGEST for name in files},
+        deterministic_build=True,
+    )
+
+
+def _bench(tmp_path: Path, **contents: bytes) -> Path:
+    root = tmp_path / "bench"
+    folder = root / "tasks" / "demo-task"
+    for name, data in contents.items():
+        target = folder / name.replace("__", "/")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    return root
+
+
+def test_run_root_must_be_empty_before_a_run(tmp_path: Path) -> None:
+    root = tmp_path / "run"
+    root.mkdir()
+    assert check_run_root(root, [], ceiling=tmp_path) == []
+    (root / "leftover.txt").write_text("x", encoding="utf-8")
+    assert any("empty" in problem for problem in check_run_root(root, [], ceiling=tmp_path))
+    assert check_run_root(tmp_path / "missing", [], ceiling=tmp_path) == []
+
+
+def test_ancestor_claude_md_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "CLAUDE.md").write_text("rules", encoding="utf-8")
+    root = tmp_path / "a" / "run"
+    root.mkdir(parents=True)
+    assert any("CLAUDE.md" in problem for problem in check_run_root(root, [], ceiling=tmp_path))
+
+
+def test_ancestor_dot_claude_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "a" / ".claude").mkdir(parents=True)
+    root = tmp_path / "a" / "run"
+    root.mkdir()
+    assert any(".claude" in problem for problem in check_run_root(root, [], ceiling=tmp_path))
+    own = tmp_path / "b"
+    (own / ".claude").mkdir(parents=True)
+    assert any(".claude" in problem for problem in check_run_root(own, [], ceiling=tmp_path))
+
+
+def test_run_root_inside_private_store_is_refused(tmp_path: Path) -> None:
+    store = tmp_path / "store"
+    inside = store / "runs" / "one"
+    inside.mkdir(parents=True)
+    assert any("forbidden" in p for p in check_run_root(inside, [store], ceiling=tmp_path))
+    assert any("forbidden" in p for p in check_run_root(tmp_path, [store], ceiling=tmp_path))
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    assert check_run_root(outside, [store], ceiling=tmp_path) == []
+
+
+def test_work_folder_holds_only_task_files_and_task_md(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, **{"a.exe": b"MZ", "resources__app.asar": b"asar", "extra.txt": b"no"})
+    auth = tmp_path / "auth"
+    auth.mkdir()
+    (auth / "token.json").write_text('{"secret": "Zebra-77"}', encoding="utf-8")
+    (auth / "nested").mkdir()
+    (auth / "nested" / "deep.txt").write_text("deep", encoding="utf-8")
+    run = tmp_path / "run"
+    folders = prepare_run(run, _card("a.exe", "resources/app.asar"), bench, "Do the task.", [tmp_path / "store"], auth)
+    found = sorted(p.relative_to(folders.work).as_posix() for p in folders.work.rglob("*") if p.is_file())
+    assert found == ["TASK.md", "a.exe", "resources/app.asar"]
+    assert (folders.work / "TASK.md").read_text(encoding="utf-8") == "Do the task."
+    assert (folders.work / "a.exe").read_bytes() == b"MZ"
+    assert (folders.config / "token.json").exists()
+    assert not (folders.config / "nested").exists()
+    assert folders.settings == folders.config / "bench-settings.json"
+    assert "Zebra-77" not in folders.settings.read_text(encoding="utf-8")
+    assert "Zebra-77" not in (folders.work / "TASK.md").read_text(encoding="utf-8")
+    assert sorted(p.name for p in run.iterdir()) == ["config", "work"]
+
+
+def test_prepare_refuses_existing_folders_and_missing_files(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, **{"a.exe": b"MZ"})
+    run = tmp_path / "run"
+    (run / "work").mkdir(parents=True)
+    with pytest.raises(RunRootError):
+        prepare_run(run, _card("a.exe"), bench, "p", [], None)
+    other = tmp_path / "run2"
+    with pytest.raises(RunRootError):
+        prepare_run(other, _card("gone.exe"), bench, "p", [], None)
+
+
+def test_each_run_gets_a_new_config_folder(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, **{"a.exe": b"MZ"})
+    run = tmp_path / "run"
+    first = prepare_run(run, _card("a.exe"), bench, "p", [], None)
+    (first.config / "scratch.txt").write_text("from run one", encoding="utf-8")
+    clear_run(run)
+    second = prepare_run(run, _card("a.exe"), bench, "p", [], None)
+    assert not (second.config / "scratch.txt").exists()
+    assert second.settings.exists()
+
+
+def test_deny_rules_for_a_windows_path() -> None:
+    rules = deny_rules(Path("C:/Users/x/store"))
+    if os.name == "nt":
+        resolved = Path("C:/Users/x/store").resolve()
+        forward = str(resolved).replace("\\", "/")
+        drive_free = forward[0].lower() + forward[2:]
+        for tool in ("Read", "Edit", "Write", "Glob", "Grep"):
+            assert f"{tool}(//{forward}/**)" in rules
+            assert f"{tool}(//{drive_free}/**)" in rules
+        assert f"Bash(*{str(resolved)}*)" in rules
+        assert f"Bash(*{forward}*)" in rules
+        assert len(rules) == len(set(rules)) == 12
+    else:
+        assert all(rule.startswith(("Read(/", "Edit(/", "Write(/", "Glob(/", "Grep(/", "Bash(*")) for rule in rules)
+
+
+def test_settings_deny_every_forbidden_path(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, **{"a.exe": b"MZ"})
+    denied = [tmp_path / "store", tmp_path / "repo", tmp_path / "home" / ".claude"]
+    folders = prepare_run(tmp_path / "run", _card("a.exe"), bench, "p", denied, None)
+    data = json.loads(folders.settings.read_text(encoding="utf-8"))
+    assert data["permissions"]["allow"] == ["Bash", "Read", "Write", "Edit", "Glob", "Grep"]
+    deny = data["permissions"]["deny"]
+    assert isinstance(deny, list)
+    for path in denied:
+        for rule in deny_rules(path):
+            assert rule in deny
+    assert len(deny) == len(set(deny))
+
+
+def test_clear_run_leaves_root_empty(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, **{"a.exe": b"MZ"})
+    run = tmp_path / "run"
+    folders = prepare_run(run, _card("a.exe"), bench, "p", [], None)
+    os.chmod(folders.work / "a.exe", stat.S_IREAD)
+    clear_run(run)
+    assert run.exists()
+    assert list(run.iterdir()) == []
+    clear_run(run)
+    clear_run(tmp_path / "never-existed")
