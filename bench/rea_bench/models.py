@@ -141,3 +141,16 @@ class AgentAnswer(_Frozen):
 
     status: Literal["solved", "gave_up"]
     fields: dict[str, str] = {}
+
+
+class RunRecord(_Frozen):
+    """The public record of one run of one task (goes in results/<run_id>/summary.json). Never holds an answer."""
+
+    task_id: str
+    tier: Tier
+    n: int
+    verdict: VerdictKind
+    timed_out: bool
+    usage: Usage | None
+    model: str | None
+    auth: AuthMode

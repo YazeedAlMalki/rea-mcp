@@ -32,6 +32,11 @@ def _inside(child: Path, parent: Path) -> bool:
     return a == b or b in a.parents
 
 
+def default_run_root() -> Path:
+    """The folder runs happen in: REA_BENCH_RUNS, or the built-in default."""
+    return Path(os.environ.get("REA_BENCH_RUNS") or _DEFAULT_RUN_ROOT)
+
+
 def _check_name(kind: str, value: str) -> None:
     if not _NAME.fullmatch(value) or value.endswith("."):
         raise StoreError(f"{kind} {value!r} is not a plain name")
@@ -43,7 +48,7 @@ class PrivateStore:
     def __init__(self, root: Path, *, repo: Path | None = None, run_root: Path | None = None) -> None:
         repo = _REPO if repo is None else repo
         if run_root is None:
-            run_root = Path(os.environ.get("REA_BENCH_RUNS") or _DEFAULT_RUN_ROOT)
+            run_root = default_run_root()
         for name, other in (("the repo", repo), ("the run root", run_root)):
             if _inside(root, other) or _inside(other, root):
                 raise StoreError(f"the private store must not overlap {name}")

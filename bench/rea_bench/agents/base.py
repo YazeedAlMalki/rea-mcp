@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from rea_bench.models import Usage
+from rea_bench.models import AuthMode, Usage
 from rea_bench.workdir import RunFolders
 
 
@@ -31,5 +31,6 @@ class Agent(Protocol):
     """An agent under test."""
 
     name: str
+    auth: AuthMode
 
     def run(self, folders: RunFolders, prompt: str, timeout_s: int) -> AgentRun: ...

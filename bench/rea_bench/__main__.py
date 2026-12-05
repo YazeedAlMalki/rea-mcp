@@ -7,9 +7,14 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from rea_bench.private import PrivateStore, StoreError
+from rea_bench.agents.base import AuthError
+from rea_bench.agents.shell import ClaudeShellAgent
+from rea_bench.models import AuthMode, RunRecord
+from rea_bench.private import PrivateStore, StoreError, default_run_root
+from rea_bench.runner import SummaryError, run_benchmark
 from rea_bench.selftest import run_selftest
 from rea_bench.tasks import load_cards, validate_tree
+from rea_bench.workdir import RunRootError
 
 SUBCOMMANDS: dict[str, str] = {
     "validate": "check the public task cards and the private store agree",
@@ -66,6 +71,57 @@ def _selftest(bench_root: Path, repo: Path) -> int:
     return 0 if ok else 1
 
 
+def _print_progress(records: list[RunRecord], planned: int, unknown_cost_usd: float) -> None:
+    """After a run: the spend so far and what the whole plan would cost at the average so far."""
+    spend = sum(r.usage.cost_usd if r.usage is not None else unknown_cost_usd for r in records)
+    costs = [r.usage.cost_usd for r in records if r.usage is not None]
+    projection = sum(costs) / len(costs) * planned if costs else 0.0
+    last = records[-1]
+    print(
+        f"{last.task_id} run {last.n}: {last.verdict}. Spent so far ${spend:.2f}; "
+        f"projected for {planned} runs ${projection:.2f}."
+    )
+
+
+def _run(args: argparse.Namespace, bench_root: Path) -> int:
+    repo = bench_root.parent
+    try:
+        store = PrivateStore.from_env(repo=repo)
+    except StoreError as error:
+        print(f"run: {error}")
+        return 2
+    if store is None:
+        print(_NO_STORE)
+        return 2
+    auth: AuthMode = "subscription" if args.auth == "subscription" else "api-key"
+    run_budget = float(args.run_budget_usd)
+    cards = load_cards(bench_root)
+    only = {name for name in str(args.tasks).split(",") if name} if args.tasks else None
+    if only is not None and not only <= {card.id for card in cards}:
+        print(f"run: unknown task ids: {', '.join(sorted(only - {card.id for card in cards}))}")
+        return 2
+    runs = int(args.runs)
+    planned = len([card for card in cards if only is None or card.id in only]) * runs
+    agent = ClaudeShellAgent(Path(str(args.claude)), str(args.model), run_budget, auth)
+    budget = float(args.budget_usd)
+    try:
+        records = run_benchmark(
+            cards, store, agent, default_run_root(), str(args.run_id), runs, int(args.timeout), budget,
+            bench_root / "results", only,
+            bench_root=bench_root,
+            deny=[store.root, repo, Path.home() / ".claude"],
+            auth_dir=store.root / "auth" if auth == "subscription" else None,
+            unknown_cost_usd=run_budget,
+            on_record=lambda done: _print_progress(done, planned, run_budget),
+        )
+    except (AuthError, RunRootError, StoreError, SummaryError) as error:
+        print(f"run: {error}")
+        return 2
+    if len(records) < planned:
+        print(f"Spend cap of ${budget:.2f} reached; stopped after {len(records)} of {planned} runs. Run again to continue.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rea_bench", description="The rea-mcp benchmark harness.")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -79,6 +135,18 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "selftest":
             sub.add_argument("--bench-root", type=Path, default=_DEFAULT_ROOT, help="the bench folder to check")
             sub.add_argument("--repo", type=Path, default=None, help="the repo to scan (default: the bench folder's parent)")
+        if name == "run":
+            sub.add_argument("--bench-root", type=Path, default=_DEFAULT_ROOT, help="the bench folder")
+            sub.add_argument("--agent", choices=["shell"], default="shell", help="which agent to run")
+            sub.add_argument("--claude", type=Path, required=True, help="path to the claude executable")
+            sub.add_argument("--model", required=True, help="model id")
+            sub.add_argument("--auth", choices=["api-key", "subscription"], default="api-key")
+            sub.add_argument("--runs", type=int, default=3)
+            sub.add_argument("--timeout", type=int, default=1800, help="seconds per run")
+            sub.add_argument("--budget-usd", type=float, required=True, help="stop starting runs once this much is spent")
+            sub.add_argument("--run-budget-usd", type=float, default=2.0, help="cap for one run")
+            sub.add_argument("--tasks", default="", help="comma-separated task ids (default: all)")
+            sub.add_argument("--run-id", required=True)
     return parser
 
 
@@ -92,6 +160,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command == "selftest":
         bench_root = Path(str(args.bench_root))
         return _selftest(bench_root, bench_root.parent if args.repo is None else Path(str(args.repo)))
+    if command == "run":
+        return _run(args, Path(str(args.bench_root)))
     print(f"rea_bench {command}: not built yet", file=sys.stderr)
     return 2
 
