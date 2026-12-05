@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import pytest
+from platform_support import dir_link, try_file_symlink
 from pydantic import ValidationError
 
 from rea_mcp.core.models import (
@@ -273,11 +274,15 @@ def test_open_database_path_confined_to_roots(tmp_path: Path) -> None:
     root = tmp_path / "samples"; root.mkdir()
     (root / "a.bin").write_bytes(b"MZ")
     outside = tmp_path / "secret.bin"; outside.write_bytes(b"x")
-    (root / "link").symlink_to(outside)
+    escapes = [str(outside), "relative.bin", str(root / ".." / "secret.bin")]
+    dir_link(root / "linkdir", tmp_path)  # a directory link (a junction where symlinks are not allowed)
+    escapes.append(str(root / "linkdir" / "secret.bin"))
+    if try_file_symlink(root / "link", outside):
+        escapes.append(str(root / "link"))
     router, backend, _ = make({"REA_AUTO_GRANT_MUTATE": "1", "REA_ALLOWED_ROOTS": str(root)}, tmp_path / "w")
     ok = run(router, "rea_mutate", {"args": {"capability": "open_database", "input_path": str(root / "a.bin")}})
     assert ok.status == "ok"
-    for p in (str(root / "link"), str(outside), "relative.bin", str(root / ".." / "secret.bin")):
+    for p in escapes:
         assert cat(run(router, "rea_mutate", {"args": {"capability": "open_database", "input_path": p}})) is ErrorCategory.DENIED_PATH
 
 

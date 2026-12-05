@@ -501,7 +501,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rea-mcp-doctor", description="Live, read-only diagnostics for rea-mcp.")
     parser.add_argument("--host-config", type=Path, help="mcp.host.json written by rea-mcp-bootstrap (REA_* settings are taken from it)")
     parser.add_argument("--require-all", action="store_true", help="fail unless every configured backend is live (default: at least one)")
-    parser.add_argument("--sandbox", action="store_true", help="also run the live Podman isolation check")
+    parser.add_argument(
+        "--sandbox", action="store_true",
+        help="also run the live Podman isolation check (rootless, no network, read-only mounts; inside the VM on Windows)",
+    )
     parser.add_argument("--verbose", action="store_true", help="print describe_tools() for each live IDA profile")
     parser.add_argument("--timeout", type=float, default=10.0, help="seconds to wait per backend call (default 10)")
     return parser
@@ -546,11 +549,17 @@ async def run_checks(
 
     emit("Smoke test (read-only)")
     checks = list(await smoke_test(env))
-    if args.sandbox:
-        checks += [Check(f"sandbox: {c.name}", c.ok, c.detail) for c in sandbox()]
+    isolation: list[Check] = list(sandbox()) if args.sandbox else []
+    checks += [Check(f"sandbox: {c.name}", c.ok, c.detail) for c in isolation]
     for check in checks:
         emit(f"  [{'ok' if check.ok else 'FAIL'}] {check.name}: {check.detail}")
     emit("")
+    broken = [c.name for c in isolation if not c.ok]
+    if broken:
+        alarm = f"SANDBOX NOT ISOLATED ({', '.join(broken)}): keep script_eval disabled until this passes"
+        emit(alarm)
+        print(f"rea-mcp-doctor: {alarm}", file=sys.stderr)
+        emit("")
 
     problems = [f"{c.name}: {c.detail}" for c in checks if not c.ok]
     configured = [r for r in reports if r.endpoint.configured]

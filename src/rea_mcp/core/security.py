@@ -29,7 +29,7 @@ from urllib.parse import urlsplit
 
 from blake3 import blake3
 
-from rea_mcp.core.fsafe import binary_flag
+from rea_mcp.core.fsafe import open_nofollow
 from rea_mcp.core.models import (
     AnyArgs,
     Capability,
@@ -322,7 +322,7 @@ class AuditLog:
             line = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n"
             if self._path is not None:
                 self._path.parent.mkdir(parents=True, exist_ok=True)
-                fd = os.open(self._path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | binary_flag(), 0o600)
+                fd = open_nofollow(self._path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
                 try:
                     os.write(fd, line.encode("ascii"))
                     os.fsync(fd)

@@ -4,7 +4,8 @@
 
 What it does, in order:
 
-1. Creates ``targets/``, ``knowledge/`` and ``ledger/`` under the workspace, all mode ``0700``.
+1. Creates ``targets/``, ``knowledge/`` and ``ledger/`` under the workspace, all private (mode ``0700``;
+   on Windows a protected DACL that grants the current user only).
 2. Shallow-clones the reference repositories into ``knowledge/`` (skipping any already present), then
    strips everything the registry does not read: ``.git``, hidden directories, symlinks, and every file
    that is not Markdown or plain text. Plain-text notes are converted to Markdown and boilerplate text
@@ -13,7 +14,8 @@ What it does, in order:
    only HTTPS allowed, no submodules and no credentials, into a private temporary directory that is
    renamed into place only after it has been cleaned. The cloned text stays untrusted reference material.
    ``--convert-txt`` runs the same conversion over everything already in ``knowledge/``.
-3. If rootless Podman is installed: pulls the sandbox image and runs the live isolation check.
+3. If rootless Podman is installed (on Windows: a rootless ``podman machine``): pulls the sandbox image and
+   runs the live isolation check.
 4. Writes ``mcp.host.json`` with the absolute paths of the workspace.
 
 All process execution goes through ``CommandRunner`` so the logic is testable without git or podman.
@@ -40,8 +42,9 @@ from typing import Final, Protocol
 from rea_mcp import hostconfig
 from rea_mcp.adapters.podman_runner import DEFAULT_IMAGE, PodmanScriptRunner
 from rea_mcp.core.fsafe import (
-    binary_flag,
     is_link_stat,
+    make_private,
+    open_nofollow,
     path_is_link,
     remove_link,
     rmtree_force,
@@ -226,8 +229,10 @@ def _private_dir(path: Path) -> None:
     geteuid = getattr(os, "geteuid", None)
     if geteuid is not None and info.st_uid != geteuid():
         raise BootstrapError(f"{path}: owned by another user")
-    if stat.S_IMODE(info.st_mode) != 0o700:
-        path.chmod(0o700)
+    try:
+        make_private(path)
+    except OSError as exc:
+        raise BootstrapError(f"{path}: cannot make it private ({exc.strerror})") from exc
 
 
 def create_layout(workspace: Path) -> Layout:
@@ -252,7 +257,7 @@ def sanitize_tree(root: Path) -> Tally:
 
     Removes ``.git``, hidden directories and files, symlinks, and every file that is neither Markdown nor
     ``.txt``. Text files are converted to ``.md`` (boilerplate dropped, unsafe ones deleted), ``.markdown``
-    and ``.MD`` are renamed to ``.md``. Never follows a symlink. Directories become ``0700``, files ``0600``.
+    and ``.MD`` are renamed to ``.md``. Never follows a symlink. Directories and files become private.
     """
     outcomes: list[Outcome] = []
     for current, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
@@ -272,7 +277,7 @@ def sanitize_tree(root: Path) -> Tally:
                 outcome = process_file(child, discard_rejected=True)
                 outcomes.append(outcome)
                 if outcome.result is not None:
-                    outcome.result.chmod(0o600)
+                    make_private(outcome.result)
             else:
                 unlink_force(child)
     for current, _dirnames, _filenames in os.walk(root, topdown=False, followlinks=False):
@@ -280,7 +285,7 @@ def sanitize_tree(root: Path) -> Tally:
         if here != root and not any(here.iterdir()):
             here.rmdir()
         else:
-            here.chmod(0o700)
+            make_private(here)
     return Tally.of([o for o in outcomes if o.kind != "ignored"])
 
 
@@ -361,10 +366,17 @@ def write_provenance(layout: Layout, outcomes: Sequence[RepoOutcome], now: datet
 
 
 def audit_knowledge(knowledge: Path) -> tuple[str, ...]:
-    """Relative paths of everything under ``knowledge/`` that is not a regular ``.md`` file."""
+    """Relative paths of everything under ``knowledge/`` that is not a regular ``.md`` file.
+
+    A directory link counts as stray and is not entered: ``os.walk(followlinks=False)`` still descends into a
+    Windows junction, because a junction is not a symlink to it.
+    """
     stray: list[str] = []
-    for current, _dirnames, filenames in os.walk(knowledge, followlinks=False):
+    for current, dirnames, filenames in os.walk(knowledge, topdown=True, followlinks=False):
         here = Path(current)
+        links = [name for name in dirnames if path_is_link(here / name)]
+        stray += [(here / name).relative_to(knowledge).as_posix() for name in links]
+        dirnames[:] = [name for name in dirnames if name not in links]
         for name in filenames:
             child = here / name
             if child.suffix != ".md" or not stat.S_ISREG(child.lstat().st_mode):
@@ -374,7 +386,7 @@ def audit_knowledge(knowledge: Path) -> tuple[str, ...]:
 
 def _write_private(path: Path, text: str) -> None:
     temporary = path.with_name(f".{path.name}.{secrets.token_hex(4)}")
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | binary_flag(), 0o600)
+    fd = open_nofollow(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
@@ -518,7 +530,7 @@ def run_bootstrap(
 ) -> int:
     repos = select_repositories(args.only)
     layout = create_layout(args.workspace)
-    emit(f"workspace   {layout.root}  (targets/, knowledge/, ledger/ created with mode 0700)")
+    emit(f"workspace   {layout.root}  (targets/, knowledge/, ledger/ created private to you)")
     migrate_legacy_provenance(layout)
     failures = 0
     text_tally = Tally()
@@ -571,8 +583,6 @@ def run_bootstrap(
 
     if args.skip_podman:
         emit("sandbox     podman step skipped (--skip-podman)")
-    elif os.name == "nt":
-        emit("sandbox     podman step skipped (the rootless sandbox is Linux-only; script_eval stays disabled on Windows)")
     else:
         report = check_podman(commands, which, args.image, verifier, environ)
         for number, line in enumerate(report.lines):

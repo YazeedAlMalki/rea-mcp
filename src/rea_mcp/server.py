@@ -28,6 +28,7 @@ import sys
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from importlib import metadata
 from pathlib import Path
 from typing import Final, Protocol, runtime_checkable
 
@@ -74,7 +75,17 @@ from rea_mcp.registry.catalog import KNOWLEDGE_DIR_ENV, Catalog, KnowledgeConfig
 from rea_mcp.registry.prompts import PLAYBOOKS, PROMPT_ARGUMENTS, PromptError, get_playbook, render_prompt
 
 SERVER_NAME: Final = "rea-mcp"
-SERVER_VERSION: Final = "1.2.1"
+
+
+def _package_version() -> str:
+    """The version in pyproject.toml, as installed; the one place it is written down."""
+    try:
+        return metadata.version(SERVER_NAME)
+    except metadata.PackageNotFoundError:  # a source tree on PYTHONPATH that was never installed
+        return "0+unknown"
+
+
+SERVER_VERSION: Final = _package_version()
 IDA_PRO_URL_ENV: Final = "REA_IDA_PRO_URL"
 IDA_FREE_URL_ENV: Final = "REA_IDA_FREE_URL"
 GHIDRA_URL_ENV: Final = "REA_GHIDRA_URL"

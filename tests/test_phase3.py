@@ -13,6 +13,7 @@ from typing import get_args
 
 import pytest
 from blake3 import blake3
+from platform_support import WINDOWS, dir_link, file_symlink, junction, private, try_file_symlink
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from rea_mcp.core.models import (
@@ -262,7 +263,7 @@ def test_index_rejects_malformed_utf8_nul_and_oversize_instead_of_replacing(tmp_
     assert big.value.reason == "too_large"
     real = write(tmp_path, "real.c", "int a;\n")
     link = tmp_path / "link.c"
-    link.symlink_to(real)
+    file_symlink(link, real)
     with pytest.raises(SourceSkipped):  # O_NOFOLLOW on the final component
         read_capped(link)
     assert read_capped(real) == b"int a;\n"
@@ -322,11 +323,15 @@ def test_paths_must_resolve_under_allowed_roots_including_through_symlinks(tmp_p
     inside = tmp_path / "root"
     inside.mkdir()
     outside = write(tmp_path, "outside/secret.c", "int s;\n")
-    (inside / "escape.c").symlink_to(outside)
+    escapes = [outside]
+    dir_link(inside / "escape", outside.parent)  # a junction where symlinks are not allowed
+    escapes.append(inside / "escape" / "secret.c")
+    if try_file_symlink(inside / "escape.c", outside):
+        escapes.append(inside / "escape.c")
 
     async def scenario() -> None:
         rig = Rig(inside)
-        for target in (outside, inside / "escape.c"):
+        for target in escapes:
             assert err(await rig.q({"capability": "source_outline", "target": target_file(target)})) is ErrorCategory.DENIED_PATH
         scan = await rig.q({"capability": "scan_hotspots", "target": {"kind": "tree", "path": str(tmp_path / "outside")}})
         assert err(scan) is ErrorCategory.DENIED_PATH
@@ -444,7 +449,8 @@ def test_malformed_utf8_binary_symlink_and_max_files_keep_coverage_visible(tmp_p
     write(tree, "bin.c", b"\x00\x01\x02" * 50)
     write(tree, "notes.txt", "ignored")
     write(tree, "node_modules/skip.c", "int x;\n")
-    (tree / "link.c").symlink_to(tree / "ok.c")
+    if not try_file_symlink(tree / "link.c", tree / "ok.c"):
+        junction(tree / "link.c", tree / "node_modules")  # the unprivileged Windows link: must be counted, never entered
     report = scan_listing("tree", list_tree(tree, 50), "info")
     assert not report.complete
     reasons = {s.path: s.reason for s in report.skipped}
@@ -717,7 +723,7 @@ def test_durable_journal_replays_and_refuses_tampering(tmp_path: Path) -> None:
 
     before = asyncio.run(first())
     files = list(journal_dir.glob("*.jsonl"))
-    assert len(files) == 1 and files[0].stat().st_mode & 0o777 == 0o600
+    assert len(files) == 1 and private(files[0], 0o600)
 
     async def second() -> str:
         rig = Rig(root, ledger_dir=journal_dir)  # a fresh process
@@ -774,9 +780,26 @@ def test_sarif_import_creates_import_backed_facts_and_rejects_hostile_locations(
     ]
     sarif = write(tmp_path, "report.sarif", sarif_doc(good, *hostile, good))
 
-    def no_network(*args: object, **kwargs: object) -> None:
+    real_connect, real_socketpair = socket.socket.connect, socket.socketpair
+    building_pair = False
+
+    def socketpair(*args: int) -> tuple[socket.socket, socket.socket]:
+        # Windows has no native socketpair: Python builds one on loopback with connect(), and asyncio needs
+        # one for its event loop. That is local plumbing, not the importer reaching the network.
+        nonlocal building_pair
+        building_pair = True
+        try:
+            return real_socketpair(*args)
+        finally:
+            building_pair = False
+
+    def no_network(self: socket.socket, address: tuple[str, int]) -> None:
+        if building_pair and WINDOWS:
+            real_connect(self, address)
+            return
         raise AssertionError("the importer must never open a socket")
 
+    monkeypatch.setattr(socket, "socketpair", socketpair)
     monkeypatch.setattr(socket.socket, "connect", no_network)
 
     async def scenario() -> None:

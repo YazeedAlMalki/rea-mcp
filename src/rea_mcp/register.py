@@ -6,7 +6,7 @@ Works on any file that keeps servers under a top-level ``mcpServers`` object (Cl
 ``claude_desktop_config.json``, a project ``.mcp.json``, Cursor's ``mcp.json``). It only adds or updates
 the ``rea`` entry: every other server and setting is kept as it was. The old file is copied to
 ``<file>.bak`` first (``.bak.1``, ``.bak.2``... if that exists), and the new file replaces it atomically
-with the same permissions. An existing, different ``rea`` entry is left alone unless ``--replace`` is given.
+with the same permissions (mode bits, or on Windows the same DACL); a new file is private. An existing, different ``rea`` entry is left alone unless ``--replace`` is given.
 """
 
 from __future__ import annotations
@@ -19,6 +19,8 @@ import sys
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
+
+from rea_mcp.core.fsafe import copy_access, make_private
 
 SERVER_NAME = "rea"
 
@@ -72,14 +74,17 @@ def register(host_config: Path, config: Path, *, replace: bool = False) -> str:
     backup = _backup(config) if existing else None
     merged = {**current, "mcpServers": {**servers, SERVER_NAME: entry}}
     config.parent.mkdir(parents=True, exist_ok=True)
-    mode = config.stat().st_mode & 0o777 if existing else 0o600
     descriptor, temporary_name = tempfile.mkstemp(dir=config.parent, prefix=".rea-register.")
     temporary = Path(temporary_name)
     try:
+        # access first, content second: the entry may hold paths the user keeps private
+        if existing:
+            copy_access(config, temporary)
+        else:
+            make_private(temporary)
         with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
             json.dump(merged, handle, indent=2, ensure_ascii=False)
             handle.write("\n")
-        os.chmod(temporary, mode)
         os.replace(temporary, config)
     finally:
         temporary.unlink(missing_ok=True)

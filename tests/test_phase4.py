@@ -21,6 +21,7 @@ from mcp.client.client import Client
 from mcp.client.session import ClientRequestContext
 from mcp.client.stdio import StdioServerParameters
 from mcp.shared.exceptions import MCPError
+from platform_support import dir_link, hostile_link
 
 from rea_mcp import server as server_module
 from rea_mcp.core.models import (
@@ -627,8 +628,8 @@ def test_corpus_walk_skips_symlinks_hidden_oversized_and_binary_files(tmp_path: 
     write(corpus / "repo" / "bin.md", b"# Bin\n\x00\x01\x02")
     write(corpus / "repo" / "bad.md", b"# Bad\n\xff\xfe\xfa")
     write(corpus / "repo" / "notes.txt", "not markdown")
-    (corpus / "repo" / "link.md").symlink_to(secret)
-    (corpus / "linkdir").symlink_to(tmp_path)
+    hostile_link(corpus / "repo" / "link.md", secret)  # a junction named link.md where symlinks are not allowed
+    dir_link(corpus / "linkdir", tmp_path)
     catalog = Catalog.build(corpus, [tmp_path.resolve()], lambda s: s)
     uris = {r.uri for r in catalog.static_resources()}
     assert "rea://cases/repo" in uris and "rea://cases/linkdir" not in uris
@@ -660,7 +661,7 @@ def test_corpus_swapped_for_a_symlink_after_indexing_is_refused(tmp_path: Path) 
     target = corpus / "rea-gems" / "gem-1.md"
     outside = write(tmp_path / "outside.md", "# Gem one\n\nsecret\n")
     target.unlink()
-    target.symlink_to(outside)
+    hostile_link(target, outside)  # the same name, now a link (a junction where symlinks are not allowed)
     with pytest.raises(RegistryError):
         catalog.read("rea://cases/rea-gems/gem-1")
 
@@ -672,7 +673,7 @@ def test_corpus_directory_swapped_for_a_symlink_with_identical_content_is_refuse
     catalog = Catalog.build(corpus, [tmp_path.resolve()], lambda s: s)
     moved = tmp_path / "moved-out"
     (corpus / "rea-gems").rename(moved)  # the bytes (and so the BLAKE3 hash) are unchanged ...
-    (corpus / "rea-gems").symlink_to(moved)  # ... but the path now leaves the knowledge directory
+    dir_link(corpus / "rea-gems", moved)  # ... but the path now leaves the knowledge directory
     with pytest.raises(RegistryError) as caught:
         catalog.read("rea://cases/rea-gems/gem-1")
     assert caught.value.kind == "invalid"

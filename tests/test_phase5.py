@@ -15,6 +15,17 @@ from typing import Protocol
 
 import httpx
 import pytest
+from platform_support import (
+    WINDOWS,
+    dir_link,
+    file_symlink,
+    hostile_link,
+    is_link,
+    junction,
+    private,
+    set_home,
+    try_file_symlink,
+)
 from test_phase2 import README_TOOLS, SPEC_TOOLS, FakeGhidra, FakeMcp, mcp_client, text
 
 from rea_mcp import bootstrap, doctor, hostconfig
@@ -87,8 +98,8 @@ class FakeCommands:
             (destination / "latin1.txt").write_bytes(b"caf\xe9")
             (destination / "logo.png").write_bytes(b"\x89PNG")
             (destination / "run.sh").write_text("#!/bin/sh\n")
-            (destination / "escape.md").symlink_to("/etc/passwd")
-            (destination / "linked").symlink_to("/etc")
+            hostile_link(destination / "escape.md", "/etc/passwd")
+            hostile_link(destination / "linked", "/etc")
             (destination / ".github").mkdir()
             (destination / ".github" / "ci.md").write_text("hidden\n")
             return CommandResult(0, "", "")
@@ -143,8 +154,6 @@ def run_main(
     return code, lines
 
 
-def mode(path: Path) -> int:
-    return stat.S_IMODE(path.lstat().st_mode)
 
 
 # --------------------------------------------------------------------------- #
@@ -165,15 +174,16 @@ def test_layout_is_created_private_and_tightens_loose_directories(tmp_path: Path
     root = tmp_path / "rea-data"
     (root / "ledger").mkdir(parents=True, mode=0o755)
     (root / "ledger").chmod(0o755)
+    assert not private(root / "ledger", 0o700)  # loose to begin with: 0755, or on Windows the inherited temp-folder ACL
     layout = bootstrap.create_layout(root)
     for directory in (layout.root, layout.targets, layout.knowledge, layout.ledger):
-        assert directory.is_dir() and mode(directory) == 0o700
+        assert directory.is_dir() and private(directory, 0o700)
 
 
 def test_layout_refuses_filesystem_root_home_files_and_symlinks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(bootstrap.BootstrapError):
         bootstrap.create_layout(Path("/"))
-    monkeypatch.setenv("HOME", str(tmp_path))
+    set_home(monkeypatch, tmp_path)
     with pytest.raises(bootstrap.BootstrapError):
         bootstrap.create_layout(tmp_path)
     afile = tmp_path / "file"
@@ -184,7 +194,7 @@ def test_layout_refuses_filesystem_root_home_files_and_symlinks(tmp_path: Path, 
     real.mkdir()
     link = tmp_path / "ws"
     link.mkdir()
-    (link / "targets").symlink_to(real)
+    dir_link(link / "targets", real)
     with pytest.raises(bootstrap.BootstrapError):
         bootstrap.create_layout(link)
 
@@ -208,19 +218,19 @@ def test_sanitize_keeps_only_regular_markdown_and_text(tmp_path: Path) -> None:
     (root / "empty" / "only-binary" / "f.bin").write_bytes(b"\0")
     outside = tmp_path / "outside.md"
     outside.write_text("secret")
-    (root / "link.md").symlink_to(outside)
-    (root / "linkdir").symlink_to(tmp_path)
+    hostile_link(root / "link.md", outside)
+    dir_link(root / "linkdir", tmp_path)
 
     tally = bootstrap.sanitize_tree(root)
 
-    survivors = sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() or p.is_symlink())
+    survivors = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() or is_link(p))
     assert survivors == ["docs/b.md", "docs/c.md", "docs/deep/a.md", "docs/e.md"]
     assert (tally.markdown_kept, tally.converted, tally.renamed, tally.unchanged) == (4, 1, 2, 1)
     assert (root / "docs" / "c.md").read_text() == "# C\n\nc\n" and (root / "docs" / "b.md").read_text() == "b"
     assert not (root / ".git").exists() and not (root / ".hidden").exists() and not (root / "empty").exists()
     assert outside.read_text() == "secret"  # symlink target untouched
-    assert {mode(p) for p in root.rglob("*.md")} == {0o600}
-    assert mode(root / "docs") == 0o700
+    assert all(private(p, 0o600) for p in root.rglob("*.md"))
+    assert private(root / "docs", 0o700)
 
 
 def test_clone_argv_is_hardened_and_env_has_no_secrets(tmp_path: Path) -> None:
@@ -257,17 +267,17 @@ def test_bootstrap_end_to_end_then_idempotent_rerun(tmp_path: Path) -> None:
         assert (repo / "README.md").is_file() and (repo / "notes" / "case.md").is_file()
         assert not list(repo.rglob("*.txt"))
         assert not any(p.name in {".git", ".github", "logo.png", "run.sh", "escape.md", "linked"} for p in repo.rglob("*"))
-        assert not any(p.is_symlink() for p in repo.rglob("*"))
+        assert not any(is_link(p) for p in repo.rglob("*"))
     assert not list((ws / "knowledge").glob(".tmp-*"))
-    assert all(mode(ws / d) == 0o700 for d in ("", "targets", "knowledge", "ledger"))
+    assert all(private(ws / d, 0o700) for d in ("", "targets", "knowledge", "ledger"))
     provenance = json.loads((ws / "bootstrap.json").read_text())
-    assert "a" * 40 in json.dumps(provenance) and mode(ws / "bootstrap.json") == 0o600
+    assert "a" * 40 in json.dumps(provenance) and private(ws / "bootstrap.json", 0o600)
     assert any("indexed OK: 30 documents in 15 categories" in line for line in lines)
     assert any("txt         15 converted to Markdown, 30 dropped as boilerplate, 0 dropped as empty, 30 rejected, 0 failed" in line for line in lines)
     assert any("audit OK" in line for line in lines)
     assert [p for p in (ws / "knowledge").rglob("*") if p.is_file() and p.suffix != ".md"] == []
-    assert {mode(p) for p in (ws / "knowledge").rglob("*") if p.is_file()} == {0o600}
-    assert {mode(p) for p in (ws / "knowledge").rglob("*") if p.is_dir()} == {0o700}
+    assert all(private(p, 0o600) for p in (ws / "knowledge").rglob("*") if p.is_file())
+    assert all(private(p, 0o700) for p in (ws / "knowledge").rglob("*") if p.is_dir())
 
     again = FakeCommands()
     code, lines = run_main(ws, commands=again)
@@ -408,7 +418,7 @@ def test_host_config_has_exact_absolute_paths_and_round_trips(tmp_path: Path) ->
     code, _ = run_main(ws, "--skip-clone", "--skip-podman")
     assert code == 0
     path = ws / "mcp.host.json"
-    assert mode(path) == 0o600
+    assert private(path, 0o600)
     raw = json.loads(path.read_text())
     server = raw["mcpServers"]["rea"]
     root = ws.resolve()
@@ -498,7 +508,10 @@ def probe_result(facts: Mapping[str, object] | str, exit_code: int = 0) -> Backe
     )
 
 
-GOOD_FACTS: dict[str, object] = {"uid": 65534, "network": "blocked", "rootfs": "read-only", "input_dir": "read-only", "interfaces": ["lo"]}
+GOOD_FACTS: dict[str, object] = {
+    "uid": 65534, "network": "blocked", "rootfs": "read-only", "input_dir": "read-only", "interfaces": ["lo"],
+    "user_namespace": "rootless",
+}
 
 
 def test_sandbox_facts_evaluation() -> None:
@@ -506,6 +519,7 @@ def test_sandbox_facts_evaluation() -> None:
     for key, value, failing in (
         ("uid", 0, "unprivileged user"), ("network", "reachable", "no network"), ("interfaces", ["lo", "eth0"], "no network"),
         ("rootfs", "writable", "read-only root filesystem"), ("input_dir", "writable", "read-only input mount"),
+        ("user_namespace", "rootful", "rootless engine"),
     ):
         checks = evaluate(SandboxFacts.model_validate_json(json.dumps({**GOOD_FACTS, key: value})))
         assert [c.name for c in checks if not c.ok] == [failing]
@@ -515,7 +529,7 @@ def test_verify_sandbox_paths() -> None:
     from rea_mcp.core.router import SandboxUnavailableError
 
     good = asyncio.run(verify_sandbox(FakeRunner(probe_result(GOOD_FACTS))))
-    assert all(c.ok for c in good) and len(good) == 5
+    assert all(c.ok for c in good) and len(good) == 6
     leaky = asyncio.run(verify_sandbox(FakeRunner(probe_result({**GOOD_FACTS, "network": "reachable"}))))
     assert [c.name for c in leaky if not c.ok] == ["no network"]
     for result in (probe_result(GOOD_FACTS, exit_code=1), probe_result("not json"), SandboxUnavailableError("no podman"),
@@ -831,9 +845,18 @@ def test_host_config_feeds_the_doctor(tmp_path: Path) -> None:
 
 def test_sandbox_flag_runs_the_live_check_and_gates_health(tmp_path: Path) -> None:
     code, out = run_doctor(tmp_path, "--sandbox", sandbox=lambda: (Check("sandbox starts", True, "probe ran"),))
-    assert code == 0 and "[ok] sandbox: sandbox starts" in out
+    assert code == 0 and "[ok] sandbox: sandbox starts" in out and "NOT ISOLATED" not in out
     code, out = run_doctor(tmp_path, "--sandbox", sandbox=lambda: (Check("no network", False, "outbound reachable"),))
     assert code == 1 and "[FAIL] sandbox: no network" in out
+    assert "SANDBOX NOT ISOLATED (no network): keep script_eval disabled" in out and "UNHEALTHY" in out
+
+
+def test_the_probe_reads_isolation_from_the_kernel_not_from_failed_writes() -> None:
+    from rea_mcp.sandbox_check import PROBE_SCRIPT
+
+    assert "/proc/self/uid_map" in PROBE_SCRIPT and "/proc/self/mountinfo" in PROBE_SCRIPT
+    assert 'open(path, "w")' not in PROBE_SCRIPT  # uid 65534 cannot write a host-owned folder even on a rw mount
+    compile(PROBE_SCRIPT, "probe", "exec")
 
 
 def test_endpoints_from_environment_groups_ida_roles() -> None:
@@ -895,7 +918,7 @@ def test_symlinks_are_never_followed(tmp_path: Path) -> None:
     secret = put(tmp_path / "outside" / "secret.txt", "TOP SECRET")
     link = tmp_path / "notes" / "link.txt"
     link.parent.mkdir()
-    link.symlink_to(secret)
+    file_symlink(link, secret)
     kept = convert(link, discard=False)
     assert (kept.kind, kept.detail, kept.removed) == ("rejected", "symlink", False) and link.is_symlink()
     assert list((tmp_path / "notes").iterdir()) == [link]  # nothing was written from the target
@@ -906,11 +929,25 @@ def test_symlinks_are_never_followed(tmp_path: Path) -> None:
     assert convert(dangling, discard=True).kind == "rejected" and not dangling.exists()
 
 
+def test_a_junction_named_like_a_note_is_rejected_and_never_entered(tmp_path: Path) -> None:
+    if not WINDOWS:
+        pytest.skip("junctions exist on Windows only; the symlink test above covers POSIX")
+    secret = put(tmp_path / "outside" / "secret.txt", "TOP SECRET")
+    link = tmp_path / "notes" / "link.txt"
+    link.parent.mkdir()
+    junction(link, secret.parent)
+    kept = convert(link, discard=False)
+    assert (kept.kind, kept.detail, kept.removed) == ("rejected", "symlink", False) and is_link(link)
+    dropped = convert(link, discard=True)
+    assert dropped.removed and not link.exists() and secret.read_text() == "TOP SECRET"
+
+
 def test_fifos_and_directories_are_rejected_without_hanging(tmp_path: Path) -> None:
-    fifo = tmp_path / "pipe.txt"
-    os.mkfifo(fifo)
-    outcome = convert(fifo, discard=False)
-    assert outcome.kind == "rejected" and outcome.detail == "not a regular file" and fifo.exists()
+    if sys.platform != "win32":  # Windows has no FIFOs in the file system; its named pipes live under \\.\pipe\
+        fifo = tmp_path / "pipe.txt"
+        os.mkfifo(fifo)
+        outcome = convert(fifo, discard=False)
+        assert outcome.kind == "rejected" and outcome.detail == "not a regular file" and fifo.exists()
     (tmp_path / "dir.txt").mkdir()
     assert convert(tmp_path / "dir.txt", discard=False).kind == "rejected"
 
@@ -1014,15 +1051,15 @@ def test_conversion_is_atomic_collision_safe_private_and_deletes_the_original(tm
     second = convert(put(tmp_path / "a.txt", "note two"))
     assert second.result == tmp_path / "a_txt_2.md" and (tmp_path / "a_txt.md").read_text() == "# A\n\nnote one\n"
     plain = convert(put(tmp_path / "b.TXT", "free name"))
-    assert plain.result == tmp_path / "b.md" and stat.S_IMODE((tmp_path / "b.md").stat().st_mode) == 0o600
+    assert plain.result == tmp_path / "b.md" and private(tmp_path / "b.md", 0o600)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["a.md", "a_txt.md", "a_txt_2.md", "b.md"]  # no temp files left
 
 
 def test_conversion_never_overwrites_a_symlinked_name(tmp_path: Path) -> None:
     victim = put(tmp_path / "victim.md", "keep me")
-    (tmp_path / "n.md").symlink_to(victim)
+    hostile_link(tmp_path / "n.md", victim)  # a junction named n.md where symlinks are not allowed
     outcome = convert(put(tmp_path / "n.txt", "note"))
-    assert outcome.result == tmp_path / "n_txt.md" and victim.read_text() == "keep me" and (tmp_path / "n.md").is_symlink()
+    assert outcome.result == tmp_path / "n_txt.md" and victim.read_text() == "keep me" and is_link(tmp_path / "n.md")
 
 
 def test_conversion_is_deterministic(tmp_path: Path) -> None:
@@ -1056,7 +1093,7 @@ def test_convert_tree_skips_hidden_and_symlinked_directories(tmp_path: Path) -> 
     put(root / ".dot.txt", "hidden file")
     put(root / "requirements.txt", "pkg")
     outside = put(tmp_path / "elsewhere" / "far.txt", "far")
-    (root / "linked").symlink_to(outside.parent)
+    dir_link(root / "linked", outside.parent)
     outcomes = txt_converter.convert_tree(root, discard_rejected=True)
     assert sorted((o.kind, o.source.name) for o in outcomes) == [("boilerplate", "requirements.txt"), ("converted", "note.txt")]
     assert outside.exists() and (root / ".hidden" / "x.txt").exists() and (root / ".dot.txt").exists()
@@ -1077,7 +1114,7 @@ def test_cli_converts_folders_and_files_and_reports(tmp_path: Path, capsys: pyte
     assert txt_converter.main([str(tmp_path / "single.txt")], emit=lines.append) == 0 and (tmp_path / "single.md").is_file()
     assert txt_converter.main([str(tmp_path / "missing")], emit=lines.append) == 2
     assert txt_converter.main([str(tmp_path / "single.md")], emit=lines.append) == 2
-    (tmp_path / "ln").symlink_to(tmp_path / "notes")
+    dir_link(tmp_path / "ln", tmp_path / "notes")
     assert txt_converter.main([str(tmp_path / "ln")], emit=lines.append) == 2
     assert "never followed" in capsys.readouterr().err
 
@@ -1116,11 +1153,21 @@ def test_a_symlinked_markdown_file_fails_the_audit_and_is_removed_by_the_sweep(t
     secret = put(tmp_path / "secret.md", "# secret")
     link = ws / "knowledge" / "repo" / "sneaky.md"
     link.parent.mkdir()
-    link.symlink_to(secret)
+    file_symlink(link, secret)
     code, lines = run_main(ws, "--skip-clone", "--skip-podman")
     assert code == 1 and any("not Markdown, e.g. repo/sneaky.md" in line for line in lines)
     code, _ = run_main(ws, "--skip-clone", "--skip-podman", "--convert-txt")
     assert code == 0 and not link.exists() and secret.read_text() == "# secret"
+
+
+def test_a_directory_link_in_the_corpus_fails_the_audit_and_is_not_entered(tmp_path: Path) -> None:
+    ws = tmp_path / "ws"
+    assert run_main(ws, "--skip-clone", "--skip-podman")[0] == 0
+    outside = put(tmp_path / "outside" / "fine.md", "# looks fine")
+    (ws / "knowledge" / "repo").mkdir()
+    dir_link(ws / "knowledge" / "repo" / "door.md", outside.parent)  # a junction on Windows: os.walk would enter it
+    stray = bootstrap.audit_knowledge(ws / "knowledge")
+    assert stray == ("repo/door.md",)  # reported once, and nothing behind it is listed
 
 
 def test_convert_txt_upgrades_a_corpus_left_by_the_previous_version(tmp_path: Path) -> None:
@@ -1155,6 +1202,7 @@ class OutcomeLike(Protocol):
     kind: str
     result: Path | None
     removed: bool
+    detail: str
 
 
 class Processor(Protocol):
@@ -1188,10 +1236,13 @@ def exercise(module: ModuleType, base: Path) -> list[str]:
     def symlink(d: Path) -> bool:
         target = put(d / "target.txt", "secret")
         link = d / "link.txt"
-        link.symlink_to(target)
+        if not try_file_symlink(link, target):
+            junction(link, d)  # the link an unprivileged Windows account can plant
         kept = process(link, discard_rejected=False)
         dropped = process(link, discard_rejected=True)
-        return kept.kind == "rejected" and not kept.removed and dropped.removed and target.read_text() == "secret"
+        # the reason matters: a junction to a folder is also refused by a plain open, for the wrong reason
+        rejected_as_link = kept.kind == "rejected" and kept.detail == "symlink"
+        return rejected_as_link and not kept.removed and dropped.removed and target.read_text() == "secret"
 
     def nul(d: Path) -> bool:
         return process(put(d / "n.txt", b"a\0b"), discard_rejected=False).kind == "rejected"
@@ -1230,9 +1281,9 @@ def exercise(module: ModuleType, base: Path) -> list[str]:
         outcome = process(put(d / "a.txt", "note"), discard_rejected=True)
         return outcome.result == d / "a_txt.md" and (d / "a.md").read_text() == "mine"
 
-    def private(d: Path) -> bool:
+    def owner_only(d: Path) -> bool:
         process(put(d / "p.txt", "x"), discard_rejected=True)
-        return stat.S_IMODE((d / "p.md").stat().st_mode) == 0o600
+        return private(d / "p.md", 0o600)
 
     def original_deleted(d: Path) -> bool:
         process(put(d / "o.txt", "x"), discard_rejected=True)
@@ -1257,7 +1308,7 @@ def exercise(module: ModuleType, base: Path) -> list[str]:
         ("boilerplate", boilerplate), ("symlink", symlink), ("nul", nul), ("oversized", oversized), ("malformed", malformed),
         ("bom", bom), ("synthesized", synthesized), ("kept_heading", kept_heading), ("fenced_heading", fenced_heading),
         ("repaired_fence", repaired_fence), ("dump", dump), ("dump_fence", dump_fence), ("collision", collision),
-        ("private", private), ("original_deleted", original_deleted), ("empty", empty), ("untitled", untitled),
+        ("private", owner_only), ("original_deleted", original_deleted), ("empty", empty), ("untitled", untitled),
         ("crlf", crlf), ("left_in_place", left_in_place),
     ):
         case(name, body)
@@ -1358,3 +1409,5 @@ def test_versions_agree_across_package_plugin_and_server() -> None:
 
     declared = next(line for line in (ROOT / "pyproject.toml").read_text().splitlines() if line.startswith("version"))
     assert declared.split("=")[1].strip().strip('"') == SERVER_VERSION == json.loads((ROOT / "plugin.json").read_text())["version"]
+    # single source: the server asks the installed package, it does not repeat the number
+    assert f'"{SERVER_VERSION}"' not in (ROOT / "src" / "rea_mcp" / "server.py").read_text(encoding="utf-8")

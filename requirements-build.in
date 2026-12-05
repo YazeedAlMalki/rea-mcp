@@ -1,0 +1,2 @@
+# build backend for 'pip install --no-build-isolation -e .', locked with the rest in requirements-dev.lock
+setuptools>=69

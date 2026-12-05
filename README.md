@@ -1,9 +1,13 @@
 # rea-mcp
 
 Zero-trust reverse-engineering MCP server. Four tools (`rea_query`, `rea_mutate`, `rea_privileged`,
-`rea_capabilities`) sit in front of IDA Pro, IDA Free and Ghidra bridges, a read-only source and
+`rea_capabilities`) sit in front of a GhidraMCP bridge, a read-only source and
 evidence engine, an append-only evidence ledger (ConfirmedFact / Hypothesis / UnanalyzedGap) and a `rea://`
-registry of playbooks and reference material. Python 3.12+.
+registry of playbooks and reference material. Python 3.12+. Tested on Linux and Windows 11 by CI
+(`.github/workflows/ci.yml`).
+
+**IDA is not supported.** The IDA Pro and IDA Free adapters are frozen: their code stays in the repository,
+but they are not tested or documented as working. Ghidra (with GhidraMCP) is the supported disassembler.
 
 ## Quick start
 
@@ -14,8 +18,7 @@ python3 -m venv .venv && . .venv/bin/activate && pip install -e . && rea-mcp-boo
 ```
 
 Then import `~/workspace/rea-data/mcp.host.json` into your MCP host (it is the standard `mcpServers` format).
-Open IDA Pro, IDA Free or Ghidra with its MCP bridge before running the doctor if you want it to exit 0 with
-backends configured.
+Open Ghidra with GhidraMCP before running the doctor if you want it to exit 0 with a backend configured.
 
 ### Windows 11 (native)
 
@@ -35,11 +38,20 @@ Then quit and reopen Claude Desktop. If Claude Desktop is the Microsoft Store (M
 `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\` instead. For Claude Code run
 `claude mcp add-json --scope user rea` with the `rea` block from `mcp.host.json`.
 
-Differences from Linux: the Podman sandbox is Linux-only, so `script_eval` stays disabled and bootstrap skips
-that step; links are never followed (symlinks and junctions are skipped, and a file swapped for a link between
-the check and the open is refused); file modes `0600` and `0700` are Unix permissions, so on Windows the
-workspace is protected by your profile folder's ACL instead, so keep it under `%USERPROFILE%`.
-IDA and Ghidra run natively on Windows, so their loopback bridges (`127.0.0.1`) are reachable directly.
+Differences from Linux:
+
+- **Private files.** Where Linux uses modes `0600`/`0700`, Windows gets an access list that grants only your
+  own account (inheritance from the parent folder is cut). That covers the workspace folders, `mcp.host.json`,
+  converted notes and the audit log. Re-running bootstrap tightens an existing workspace the same way.
+- **Links.** Links are never followed: symlinks and junctions are refused or skipped, and a file swapped for a
+  link between the check and the open is refused.
+- **Sandbox.** `script_eval` uses Podman through `podman machine` (a WSL2 virtual machine). The runner refuses a
+  machine that is rootful or not on this computer, mounts the input folder by its path inside the machine
+  (`C:\...` becomes `/mnt/c/...`) read-only, and runs with `--network none`. It needs WSL2 (the "Virtual
+  Machine Platform" Windows feature and CPU virtualization turned on), then `winget install RedHat.Podman`,
+  `podman machine init` and `podman machine start`. Without Podman, bootstrap skips that step and
+  `script_eval` stays off.
+- Ghidra runs natively on Windows, so its loopback bridge (`127.0.0.1`) is reachable directly.
 
 ## Commands
 
@@ -58,7 +70,7 @@ rea-mcp-bootstrap --workspace ~/workspace/rea-data [--convert-txt] [--only REPO 
                   [--ida-pro-url URL|none] [--ida-free-url URL|none] [--ghidra-url URL|none] [--image IMAGE] [--git PATH]
 ```
 
-1. Creates `targets/`, `knowledge/` and `ledger/` with mode `0700`.
+1. Creates `targets/`, `knowledge/` and `ledger/` private to you (mode `0700`; on Windows an owner-only ACL).
 2. Shallow-clones the 15 reference repositories into `knowledge/`, skipping any that already exist. Clones run
    with hooks, symlinks, submodules, credentials and non-HTTPS protocols disabled, into a private staging folder
    that is moved into place only after cleaning. Cleaning removes `.git`, hidden folders, symlinks and every
@@ -67,7 +79,7 @@ rea-mcp-bootstrap --workspace ~/workspace/rea-data [--convert-txt] [--only REPO 
    `--convert-txt` also sweeps what is already in `knowledge/`, including your own stray `.txt` notes.
 4. Checks that every file under `knowledge/` is a regular `.md` file and indexes the corpus.
 5. If rootless Podman is installed: pulls `docker.io/library/python:3.12-slim` and runs the sandbox isolation probe.
-6. Writes `mcp.host.json` (mode `0600`) with absolute paths, and `bootstrap.json` (commits fetched, per-repo counts).
+6. Writes `mcp.host.json` (private to you) with absolute paths, and `bootstrap.json` (commits fetched, per-repo counts).
 
 Backend URLs must be loopback (`127.0.0.1` or `::1`). Defaults: IDA Pro `http://127.0.0.1:13337`, Ghidra
 `http://127.0.0.1:8080`, IDA Free off (it shares port 13337 with IDA Pro). Exit status: `0` ok, `1` a step
@@ -90,7 +102,14 @@ route table and never fired, so no mutating POST is ever sent. For IDA they are 
 the bridge's own tool list.
 
 Exit status: `0` healthy, `1` a problem was found (one live configured backend is enough unless `--require-all`),
-`2` unusable configuration. `--sandbox` also runs the live Podman probe; `--verbose` prints the IDA tool list.
+`2` unusable configuration. `--verbose` prints the IDA tool list.
+
+`--sandbox` also starts the real sandbox and checks, from inside the container (inside the Podman machine on
+Windows), what the kernel reports rather than what was asked for: the engine is rootless (no root mapping in
+`/proc/self/uid_map`), the script runs as uid 65534, there is no network (only `lo`, and an outbound connect
+fails), and both the root filesystem and `/input` are mounted read-only (`/proc/self/mountinfo`). If any of
+these is off the doctor prints `SANDBOX NOT ISOLATED (...)` on stderr and exits `1`; keep `script_eval`
+disabled until it passes.
 
 ### `rea-mcp-convert-txt`
 
@@ -107,7 +126,7 @@ rea-mcp-convert-txt PATH [PATH ...] [--delete-rejected]
   `--delete-rejected`; bootstrap always deletes them from `knowledge/`.
 - **Promoted:** a file with no top-level heading gets `# <Title from the file name>`; an unclosed code fence is
   closed; a raw disassembly or hex dump is kept verbatim inside a fenced `text` block.
-- **Placed safely:** written atomically with mode `0600` to `<stem>.md`, or `<stem>_txt.md` (then `_txt_2`...)
+- **Placed safely:** written atomically, private to you, to `<stem>.md`, or `<stem>_txt.md` (then `_txt_2`...)
   when that name exists, and only then is the original deleted. Nothing is ever overwritten.
 
 `.markdown` and `.MD` files are renamed to `.md` the same way.
@@ -140,7 +159,81 @@ Bad settings stop startup with a message on stderr; unrecognized `REA_*` names p
 | `rea_capabilities` | n/a | Lists every capability, its tier and whether it is enabled now. Takes no arguments; call it first. | none |
 | `rea_query` | read-only (28) | `decompile`, `disasm`, `xrefs_to`, `xrefs_from`, `callees`, `basic_blocks`, `stack_frame`, `function_info`, `callgraph`, `read_struct`, `list_*`, `search_functions`, `find_regex`, `find_bytes`, `get_bytes`, `scan_hotspots`, `source_outline`, `source_read`, `ledger_list`, `ledger_get`, `ledger_summary` | none |
 | `rea_mutate` | mutate-safe (22) | Evidence ledger: `ledger_record_fact`, `ledger_record_hypothesis`, `ledger_promote`, `ledger_refute`, `ledger_declare_gap`, `ledger_close_gap`, `import_sarif`. Database edits: `rename_symbol`, `rename_variable`, `set_comment`, `set_type`, `set_function_prototype`, `set_variable_type`, `declare_type`, `add_bookmark`, `define_function`, `define_code`, `undefine`, `declare_stack_var`, `delete_stack_var`, `open_database`, `close_database` | ledger: none; database edits: user, once per session |
-| `rea_privileged` | privileged (6) | `patch_bytes`, `patch_asm`, `write_memory`, `save_database`, `script_eval` (rootless Podman sandbox), `debugger_control` | hard-disabled until the operator enables each one |
+| `rea_privileged` | privileged (6) | `script_eval` (rootless Podman sandbox); `patch_bytes`, `patch_asm`, `write_memory`, `save_database`, `debugger_control` are planned (no backend) | hard-disabled until the operator enables each one |
+
+### What actually works today (Ghidra only)
+
+The tiers above list every capability the protocol knows. This table is what `rea_capabilities` reports on the
+supported setup: GhidraMCP 2.0 plus the built-in evidence engine. A test (`tests/test_capability_table.py`) keeps it
+in step with the code. Totals: **31 enabled, 12 IDA only (frozen), 12 planned, 1 off by default.**
+
+- **enabled**: `rea_capabilities` lists it as enabled. Database edits still ask you once per session.
+- **IDA only (frozen)**: only the IDA Pro / IDA Free adapters implement it. IDA is not supported: those adapters
+  are frozen (kept in the code, not tested or documented as working), so on a supported setup it is unavailable.
+- **planned**: no adapter implements it yet. Listed so the protocol is stable; never enabled.
+- **off by default**: implemented, but hard-disabled until the operator turns it on (see `script_eval` below).
+
+| Capability | Tier | Status |
+|---|---|---|
+| `decompile` | read-only | enabled |
+| `disasm` | read-only | enabled |
+| `xrefs_to` | read-only | enabled |
+| `xrefs_from` | read-only | enabled |
+| `function_info` | read-only | enabled |
+| `list_functions` | read-only | enabled |
+| `list_globals` | read-only | enabled |
+| `list_segments` | read-only | enabled |
+| `list_imports` | read-only | enabled |
+| `list_exports` | read-only | enabled |
+| `list_strings` | read-only | enabled |
+| `list_namespaces` | read-only | enabled |
+| `search_functions` | read-only | enabled |
+| `ledger_list` | read-only | enabled |
+| `ledger_get` | read-only | enabled |
+| `ledger_summary` | read-only | enabled |
+| `scan_hotspots` | read-only | enabled |
+| `source_outline` | read-only | enabled |
+| `source_read` | read-only | enabled |
+| `list_databases` | read-only | IDA only (frozen) |
+| `callees` | read-only | IDA only (frozen) |
+| `basic_blocks` | read-only | IDA only (frozen) |
+| `stack_frame` | read-only | IDA only (frozen) |
+| `find_regex` | read-only | IDA only (frozen) |
+| `find_bytes` | read-only | IDA only (frozen) |
+| `get_bytes` | read-only | IDA only (frozen) |
+| `callgraph` | read-only | IDA only (frozen) |
+| `read_struct` | read-only | IDA only (frozen) |
+| `rename_symbol` | mutate-safe | enabled |
+| `rename_variable` | mutate-safe | enabled |
+| `set_comment` | mutate-safe | enabled |
+| `set_function_prototype` | mutate-safe | enabled |
+| `set_variable_type` | mutate-safe | enabled |
+| `ledger_record_fact` | mutate-safe | enabled |
+| `ledger_record_hypothesis` | mutate-safe | enabled |
+| `ledger_promote` | mutate-safe | enabled |
+| `ledger_refute` | mutate-safe | enabled |
+| `ledger_declare_gap` | mutate-safe | enabled |
+| `ledger_close_gap` | mutate-safe | enabled |
+| `import_sarif` | mutate-safe | enabled |
+| `open_database` | mutate-safe | IDA only (frozen) |
+| `close_database` | mutate-safe | IDA only (frozen) |
+| `set_type` | mutate-safe | IDA only (frozen) |
+| `declare_type` | mutate-safe | planned |
+| `add_bookmark` | mutate-safe | planned |
+| `define_function` | mutate-safe | planned |
+| `define_code` | mutate-safe | planned |
+| `undefine` | mutate-safe | planned |
+| `declare_stack_var` | mutate-safe | planned |
+| `delete_stack_var` | mutate-safe | planned |
+| `patch_bytes` | privileged | planned |
+| `patch_asm` | privileged | planned |
+| `write_memory` | privileged | planned |
+| `save_database` | privileged | planned |
+| `debugger_control` | privileged | planned |
+| `script_eval` | privileged | off by default |
+
+`script_eval` runs only in the rootless Podman sandbox (no network, read-only input), and only after the operator
+sets both `REA_PRIVILEGED_OVERRIDE` and `REA_PRIVILEGED_ALLOW=script_eval`. Run `rea-mcp-doctor --sandbox` first.
 
 Every call is `{"args": {"capability": "...", ...}, "control": {...}}`, with optional top-level `database` and
 `backend`. `control` carries `receipt_id`, `known_hashes` and `token_budget`; results report `meta.next_cursor`,
@@ -159,3 +252,17 @@ to use it. As a plain MCP server: `pip install .`, then run `rea-mcp` (stdio), o
 
 `pip install -e .[dev]`, then `pytest` (it includes `mypy --strict`-level checks over `src`, `tests` and
 `scripts`, and a scan that fails on `Any`, placeholders and type-check suppressions).
+
+For the exact, hash-checked dependency set that CI uses:
+
+```
+pip install --require-hashes -r requirements-dev.lock
+pip install --no-deps -e .
+```
+
+Regenerate the lock after changing dependencies in `pyproject.toml`:
+`uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 --generate-hashes -o requirements-dev.lock`.
+
+CI (`.github/workflows/ci.yml`) runs `pytest` and `mypy` on Ubuntu and Windows with Python 3.12 and 3.13 on
+every push and pull request. Actions are pinned by commit SHA and the workflow token is read-only. The version
+lives in `pyproject.toml` only (the server reads it from the installed package). Changes are in `CHANGELOG.md`.

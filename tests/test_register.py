@@ -5,10 +5,13 @@ from __future__ import annotations
 import json
 import os
 import stat
+import sys
 from pathlib import Path
 
 import pytest
+from platform_support import private
 
+from rea_mcp.core import fsafe
 from rea_mcp.register import RegisterError, main, register
 
 ENTRY = {"command": "C:\\rea\\.venv\\Scripts\\python.exe", "args": ["-m", "rea_mcp"], "env": {"REA_LEDGER_DIR": "C:\\rea\\ledger"}}
@@ -25,6 +28,7 @@ def test_adds_rea_and_keeps_everything_else(tmp_path: Path) -> None:
     original = {"preferences": {"theme": "dark"}, "mcpServers": {"other": {"command": "x"}}}
     config.write_text(json.dumps(original), encoding="utf-8")
     config.chmod(0o640)
+    before = access_of(config)
     summary = register(host_config(tmp_path), config)
     after = json.loads(config.read_text(encoding="utf-8"))
     assert after["preferences"] == original["preferences"]
@@ -32,14 +36,31 @@ def test_adds_rea_and_keeps_everything_else(tmp_path: Path) -> None:
     assert "other" in summary
     backup = tmp_path / "claude_desktop_config.json.bak"
     assert json.loads(backup.read_text(encoding="utf-8")) == original
-    assert stat.S_IMODE(config.stat().st_mode) == 0o640
+    assert access_of(config) == before  # the replacement keeps the file's access: mode 0640, or its DACL
+
+
+def access_of(path: Path) -> str:
+    if sys.platform == "win32":
+        return fsafe.windows_dacl(path)
+    return oct(stat.S_IMODE(path.stat().st_mode))
+
+
+def test_a_windows_config_keeps_a_custom_access_list(tmp_path: Path) -> None:
+    if sys.platform != "win32":
+        pytest.skip("DACLs exist on Windows only; the mode-bit test above covers POSIX")
+    config = tmp_path / "c.json"
+    config.write_text("{}", encoding="utf-8")
+    shared = f"D:P(A;;FA;;;{fsafe.current_user_sid()})(A;;FR;;;BU)"  # the owner, plus read for local users
+    fsafe.set_windows_dacl(config, shared)
+    register(host_config(tmp_path), config)
+    assert fsafe.windows_dacl(config) == shared
 
 
 def test_creates_the_config_when_there_is_none(tmp_path: Path) -> None:
     config = tmp_path / "sub" / "mcp.json"
     register(host_config(tmp_path), config)
     assert json.loads(config.read_text(encoding="utf-8")) == {"mcpServers": {"rea": ENTRY}}
-    assert stat.S_IMODE(config.stat().st_mode) == 0o600
+    assert private(config, 0o600)
     assert not list(config.parent.glob("*.bak*"))
 
 

@@ -7,8 +7,9 @@ import asyncio
 import json
 import re
 import shutil
+import sys
 from collections.abc import Callable, Mapping, Sequence
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Literal
 from urllib.parse import parse_qs
 
@@ -29,6 +30,7 @@ from rea_mcp.adapters.podman_runner import (
     PodmanScriptRunner,
     ProcessOutput,
     build_podman_argv,
+    is_local_connection,
     SandboxLimits,
 )
 from rea_mcp.core.models import (
@@ -742,22 +744,45 @@ def test_backend_error_text_is_scrubbed_before_reaching_the_model(tmp_path: Path
 # --------------------------------------------------------------------------- #
 
 
+WINDOWS = sys.platform == "win32"
+LOCAL_MACHINE = b"false ssh://core@127.0.0.1:50000/run/podman/podman.sock\ntrue npipe:////./pipe/podman-machine-default\n"
+
+
 class FakeLauncher:
-    def __init__(self, output: ProcessOutput | None = None) -> None:
+    """Stands in for podman. On Windows the runner first asks the machine; those questions get ``machine`` answers."""
+
+    def __init__(self, output: ProcessOutput | None = None, *, rootless: bytes = b"true\n",
+                 connections: bytes = LOCAL_MACHINE, machine_up: bool = True) -> None:
         self.output = output or ProcessOutput(0, b"hello\n", b"", False, False)
+        self.rootless, self.connections, self.machine_up = rootless, connections, machine_up
         self.runs: list[tuple[tuple[str, ...], dict[str, str]]] = []
         self.input_snapshot: dict[str, bytes] = {}
         self.input_modes: dict[str, int] = {}
 
     async def run(self, argv: Sequence[str], *, env: Mapping[str, str], timeout_s: float, max_output: int) -> ProcessOutput:
         self.runs.append((tuple(argv), dict(env)))
+        if argv[1] == "info":
+            if not self.machine_up:
+                return ProcessOutput(125, b"", b"Error: unable to connect to Podman socket\n", False, False)
+            return ProcessOutput(0, self.rootless, b"", False, False)
+        if tuple(argv[1:4]) == ("system", "connection", "list"):
+            return ProcessOutput(0, self.connections, b"", False, False)
         if "run" in argv:
             mount = next(a for a in argv if a.startswith("--volume="))
-            directory = Path(mount.split("=", 1)[1].split(":", 1)[0])
+            directory = host_path(mount.split("=", 1)[1].split(":", 1)[0])
             for child in directory.iterdir():
                 self.input_snapshot[child.name] = child.read_bytes()
                 self.input_modes[child.name] = child.stat().st_mode & 0o777
         return self.output
+
+    def container_runs(self) -> list[tuple[tuple[str, ...], dict[str, str]]]:
+        return [r for r in self.runs if "run" in r[0]]
+
+
+def host_path(machine: str) -> Path:
+    """Undo the runner's VM path: ``/mnt/c/Users/...`` is ``C:\\Users\\...`` on the Windows host."""
+    match = re.fullmatch(r"/mnt/([a-z])/(.*)", machine)
+    return Path(f"{match.group(1).upper()}:/{match.group(2)}") if WINDOWS and match else Path(machine)
 
 
 def runner(launcher: FakeLauncher, tmp_path: Path, limits: SandboxLimits = SandboxLimits()) -> PodmanScriptRunner:
@@ -768,21 +793,86 @@ def runner(launcher: FakeLauncher, tmp_path: Path, limits: SandboxLimits = Sandb
     )
 
 
-def test_podman_argv_has_every_isolation_flag(tmp_path: Path) -> None:
+ISOLATION_FLAGS = (
+    "run", "--rm", "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+    "--memory=512m", "--memory-swap=512m", "--cpus=1", "--pids-limit=128", "--pull=never",
+    "--user=65534:65534", "--timeout=20",
+)
+
+
+def test_podman_argv_has_every_isolation_flag() -> None:
+    linux_dir = PurePosixPath("/tmp/rea-sbx-1/input")
     argv = build_podman_argv(podman="podman", image="docker.io/library/python:3.13-slim", name="rea-x",
-                             input_dir=tmp_path / "input", limits=SandboxLimits(), timeout_s=20)
-    for flag in ("run", "--rm", "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-                 "--memory=512m", "--memory-swap=512m", "--cpus=1", "--pids-limit=128", "--pull=never",
-                 "--user=65534:65534", "--timeout=20"):
+                             input_dir=linux_dir, limits=SandboxLimits(), timeout_s=20)
+    for flag in ISOLATION_FLAGS:
         assert flag in argv, flag
-    assert f"--volume={tmp_path / 'input'}:/input:ro,Z" in argv
+    assert "--volume=/tmp/rea-sbx-1/input:/input:ro,Z" in argv
     assert any(a.startswith("--tmpfs=/tmp:rw,noexec,nosuid,nodev") for a in argv)
     assert argv[-3:] == ("python3", "-I", "/input/script.py")
     assert not any(a.startswith(("--privileged", "--net=host", "--network=host", "--cap-add")) for a in argv)
     with pytest.raises(SandboxUnavailableError):
-        build_podman_argv(podman="podman", image="evil image;rm", name="n", input_dir=tmp_path, limits=SandboxLimits(), timeout_s=5)
+        build_podman_argv(podman="podman", image="evil image;rm", name="n", input_dir=linux_dir, limits=SandboxLimits(), timeout_s=5)
     with pytest.raises(SandboxUnavailableError):
-        build_podman_argv(podman="podman", image="python:3", name="n", input_dir=Path("/tmp/a:rw,b"), limits=SandboxLimits(), timeout_s=5)
+        build_podman_argv(podman="podman", image="python:3", name="n", input_dir=PurePosixPath("/tmp/a:rw,b"), limits=SandboxLimits(), timeout_s=5)
+
+
+def test_windows_argv_mounts_the_folder_by_its_path_inside_the_podman_machine() -> None:
+    folder = PureWindowsPath(r"C:\Users\me\AppData\Local\Temp\rea-sbx-1\input")
+    argv = build_podman_argv(podman="podman.exe", image="docker.io/library/python:3.12-slim", name="rea-x",
+                             input_dir=folder, limits=SandboxLimits(), timeout_s=20, windows=True)
+    for flag in ISOLATION_FLAGS:
+        assert flag in argv, flag
+    assert "--volume=/mnt/c/Users/me/AppData/Local/Temp/rea-sbx-1/input:/input:ro" in argv  # read-only; no SELinux relabel
+    for unmountable in (r"\\fileserver\share\rea-sbx-1\input", r"C:\Users\Jane Doe\Temp\input", r"C:\a\b:rw"):
+        with pytest.raises(SandboxUnavailableError):  # a network share, a space, a colon
+            build_podman_argv(podman="podman.exe", image="python:3", name="n", input_dir=PureWindowsPath(unmountable),
+                              limits=SandboxLimits(), timeout_s=5, windows=True)
+
+
+def test_only_a_podman_connection_on_this_computer_counts_as_local() -> None:
+    for uri in ("npipe:////./pipe/podman-machine-default", "ssh://user@127.0.0.1:52000/run/user/1000/podman/podman.sock",
+                "ssh://root@localhost:2222/run/podman/podman.sock", "unix:///run/user/1000/podman/podman.sock"):
+        assert is_local_connection(uri), uri
+    for uri in ("ssh://me@build-box.example:22/run/podman/podman.sock", "tcp://10.0.0.5:8888", "npipe://fileserver/pipe/podman",
+                "ssh://me@192.168.1.20/run/podman.sock", ""):
+        assert not is_local_connection(uri), uri
+
+
+def test_on_windows_the_runner_insists_on_a_rootless_local_machine(tmp_path: Path) -> None:
+    def windows_runner(launcher: FakeLauncher) -> PodmanScriptRunner:
+        return PodmanScriptRunner(podman_path="podman.exe", launcher=launcher, tmp_root=tmp_path, environ={}, windows=True)
+
+    async def scenario() -> None:
+        cases = (
+            (FakeLauncher(machine_up=False), "not reachable"),
+            (FakeLauncher(rootless=b"false\n"), "rootful"),
+            (FakeLauncher(connections=b"true ssh://me@build-box.example:22/run/podman/podman.sock\n"), "not a podman machine on this computer"),
+            (FakeLauncher(connections=b""), "not a podman machine on this computer"),
+        )
+        for launcher, needle in cases:
+            with pytest.raises(SandboxUnavailableError, match=needle):
+                await windows_runner(launcher).run("print(1)", [], 30.0)
+            assert launcher.container_runs() == []  # nothing ran, nothing was sent anywhere
+        assert list(tmp_path.glob("rea-sbx-*")) == []
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.skipif(not WINDOWS, reason="a Windows temp folder is needed to mount by its /mnt/<drive> path")
+def test_on_windows_a_checked_machine_runs_the_script_from_a_read_only_mount(tmp_path: Path) -> None:
+    launcher = FakeLauncher()
+    machine = PodmanScriptRunner(podman_path="podman.exe", launcher=launcher, tmp_root=tmp_path, environ={}, windows=True)
+
+    async def scenario() -> None:
+        await machine.run("print(1)", [], 30.0)
+        await machine.run("print(2)", [], 30.0)
+
+    asyncio.run(scenario())
+    probes = [r[0][1:4] for r in launcher.runs if r[0][1] in {"info", "system"}]
+    assert probes == [("info", "--format", "{{.Host.Security.Rootless}}"), ("system", "connection", "list")]  # asked once
+    mounts = [a for r in launcher.container_runs() for a in r[0] if a.startswith("--volume=")]
+    assert len(mounts) == 2 and all(re.fullmatch(r"--volume=/mnt/[a-z]/\S+/input:/input:ro", m) for m in mounts)
+    assert launcher.input_snapshot == {"script.py": b"print(2)"}
 
 
 def test_runner_mounts_inputs_readonly_scrubs_env_and_cleans_up(tmp_path: Path) -> None:
@@ -797,8 +887,10 @@ def test_runner_mounts_inputs_readonly_scrubs_env_and_cleans_up(tmp_path: Path) 
 
     asyncio.run(scenario())
     assert launcher.input_snapshot == {"script.py": b"print('hello')", "blob.bin": b"\x00\x01", "dis.txt": b"mov eax, 1"}
-    assert all(mode == 0o644 for mode in launcher.input_modes.values())
-    run_argv, env = launcher.runs[0]
+    if not WINDOWS:  # POSIX only: Windows has no mode bits; there the read-only mount below is the whole guarantee
+        assert all(mode == 0o644 for mode in launcher.input_modes.values())
+    run_argv, env = launcher.container_runs()[0]
+    assert any(a.startswith("--volume=") and a.endswith(":/input:ro" if WINDOWS else ":/input:ro,Z") for a in run_argv)
     assert "OPENAI_API_KEY" not in env and set(env) <= {"PATH", "HOME", "XDG_RUNTIME_DIR"}
     name = next(a for a in run_argv if a.startswith("--name=")).split("=", 1)[1]
     assert launcher.runs[-1][0][1:] == ("rm", "-f", "-t", "0", name)  # forced removal by name

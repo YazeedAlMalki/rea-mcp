@@ -16,7 +16,7 @@ Per file, in order:
 * anything else keeps its content, gets a ``# Title`` taken from the file name when it has no top-level
   heading, and has an unclosed code fence closed so it cannot swallow the rest of a rendered page or
   confuse section chunking;
-* the result is written atomically with mode ``0600`` to ``<stem>.md`` (``<stem>_txt.md`` when that name is
+* the result is written atomically, private (mode ``0600``; owner-only DACL on Windows), to ``<stem>.md`` (``<stem>_txt.md`` when that name is
   taken, then ``<stem>_txt_2.md`` ...) and only then is the original deleted.
 
 Markdown files named ``.markdown`` or ``.MD`` are renamed to ``.md`` the same collision-safe way.
@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
 
-from rea_mcp.core.fsafe import is_link_stat, open_nofollow, path_is_link, unlink_force
+from rea_mcp.core.fsafe import is_link_stat, make_private, open_nofollow, path_is_link, unlink_force
 
 MAX_TXT_BYTES: Final = 2 * 1024 * 1024
 BOILERPLATE: Final[tuple[str, ...]] = (
@@ -319,17 +319,32 @@ def _convert_txt(path: Path, discard_rejected: bool) -> Outcome:
     return Outcome("converted", path, written, removed=True)
 
 
+def _same_entry(path: Path, other: Path) -> bool:
+    """True when two different spellings name the same directory entry (case-insensitive file systems)."""
+    if path.name == other.name or path.name.lower() != other.name.lower():
+        return False
+    try:
+        return os.path.samefile(path, other) and other.name not in os.listdir(path.parent)
+    except OSError:
+        return False
+
+
 def _normalize_markdown(path: Path, discard_rejected: bool) -> Outcome:
     if not stat.S_ISREG(path.lstat().st_mode):  # lstat: a symlink is not a regular file
         removed = discard_rejected and _remove(path)
         return Outcome("rejected", path, detail="symlink or not a regular file", removed=removed)
     if path.suffix == ".md":
         return Outcome("unchanged", path, path)
+    lowered = path.with_name(f"{path.stem}.md")
+    if _same_entry(path, lowered):  # case-insensitive file system: "UP.MD" and "UP.md" are one file
+        os.rename(path, lowered)  # a case-only rename of that one file; nothing else can be overwritten
+        make_private(lowered)
+        return Outcome("renamed", path, lowered, removed=True)
     try:
         renamed = _claim(path, path.parent, path.stem, path.suffix.lstrip(".").lower())
     except ConvertError as exc:
         return Outcome("failed", path, detail=str(exc))
-    renamed.chmod(0o600)
+    make_private(renamed)
     if not _remove(path):
         return Outcome("failed", path, renamed, "renamed, but the original name could not be removed")
     return Outcome("renamed", path, renamed, removed=True)
