@@ -1,4 +1,8 @@
-"""Isolated run folders: the agent sees only the task files, in a fresh work folder and a fresh config folder."""
+"""Isolated run folders: the agent sees only the task files, in a fresh work folder and a fresh config folder.
+
+Limit: the Bash deny rules are string matches on the command text, so another spelling of a forbidden path can get
+past them. The transcript scan in the runner is the backstop for that.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +17,8 @@ from pathlib import Path
 from rea_bench.models import TaskCard
 
 _PATH_TOOLS = ("Read", "Edit", "Write", "Glob", "Grep")
+_SETUP_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude", ".mcp.json")
+_AUTH_REFUSED = frozenset(n.lower() for n in ("CLAUDE.md", "CLAUDE.local.md", "settings.json", "settings.local.json", ".mcp.json"))
 _ALLOWED_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep"]
 
 
@@ -47,14 +53,16 @@ def check_run_root(run_root: Path, forbidden: list[Path], *, ceiling: Path | Non
     """
     problems: list[str] = []
     root = run_root.resolve()
-    if root.exists() and any(root.iterdir()):
+    if root.is_file():
+        problems.append(f"run folder {root} is a file, not a folder")
+    elif root.exists() and any(root.iterdir()):
         problems.append(f"run folder {root} is not empty")
     for path in forbidden:
         if _inside(root, path) or _inside(path, root):
             problems.append(f"run folder {root} overlaps forbidden path {path.resolve()}")
     stop = _comparable(ceiling) if ceiling is not None else None
     for folder in (root, *root.parents):
-        for name in ("CLAUDE.md", ".claude"):
+        for name in _SETUP_NAMES:
             if (folder / name).exists():
                 problems.append(f"{name} found in {folder}")
         if stop is not None and _comparable(folder) == stop:
@@ -85,31 +93,39 @@ def prepare_run(
     config = run_root / "config"
     if work.exists() or config.exists():
         raise RunRootError(f"{run_root} already has a work or config folder; clear it first")
-    source = bench_root / "tasks" / card.id
-    for name in card.files:
-        if not (source / name).is_file():
-            raise RunRootError(f"task file {name!r} is missing from {source}")
-    work.mkdir(parents=True)
-    config.mkdir()
-    for name in card.files:
-        target = work / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source / name, target)
-    (work / "TASK.md").write_text(prompt, encoding="utf-8")
     if auth_dir is not None:
         for entry in auth_dir.iterdir():
-            if entry.is_file():
-                shutil.copyfile(entry, config / entry.name)
-    deny_list = [rule for path in deny for rule in deny_rules(path)]
-    settings = config / "bench-settings.json"
-    body = {"permissions": {"allow": _ALLOWED_TOOLS, "deny": list(dict.fromkeys(deny_list))}}
-    settings.write_text(json.dumps(body, indent=2), encoding="utf-8")
+            if entry.name.lower() in _AUTH_REFUSED:
+                raise RunRootError(f"auth folder holds {entry.name}, which would bring your own setup into the run")
+    source = bench_root / "tasks" / card.id
+    try:
+        work.mkdir(parents=True)
+        config.mkdir()
+        for name in card.files:
+            if not (source / name).is_file():
+                raise RunRootError(f"task file {name!r} is missing from {source}")
+            target = work / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source / name, target)
+        (work / "TASK.md").write_text(prompt, encoding="utf-8")
+        if auth_dir is not None:
+            for entry in auth_dir.iterdir():
+                if entry.is_file():
+                    shutil.copyfile(entry, config / entry.name)
+        deny_list = [rule for path in [*deny, config] for rule in deny_rules(path)]
+        settings = config / "bench-settings.json"
+        body = {"permissions": {"allow": _ALLOWED_TOOLS, "deny": list(dict.fromkeys(deny_list))}}
+        settings.write_text(json.dumps(body, indent=2), encoding="utf-8")
+    except BaseException:
+        clear_run(run_root)
+        raise
     return RunFolders(work=work, config=config, settings=settings)
 
 
 def _make_writable_and_retry(function: Callable[[str], object], name: str, error: BaseException) -> None:
     """rmtree error handler: clear the read-only bit and try the same step again."""
-    os.chmod(name, stat.S_IWRITE | stat.S_IREAD)
+    os.chmod(name, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+    os.chmod(os.path.dirname(name), stat.S_IRWXU)
     function(name)
 
 

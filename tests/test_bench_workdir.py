@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import stat
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -157,3 +157,67 @@ def test_clear_run_leaves_root_empty(tmp_path: Path) -> None:
     assert list(run.iterdir()) == []
     clear_run(run)
     clear_run(tmp_path / "never-existed")
+
+
+def test_settings_also_deny_the_runs_own_config_folder(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, **{"a.exe": b"MZ"})
+    folders = prepare_run(tmp_path / "run", _card("a.exe"), bench, "p", [], None)
+    deny = json.loads(folders.settings.read_text(encoding="utf-8"))["permissions"]["deny"]
+    assert all(rule in deny for rule in deny_rules(folders.config))
+
+
+@pytest.mark.parametrize("name", ["CLAUDE.md", "claude.local.md", "Settings.json", "settings.local.json", ".MCP.json"])
+def test_auth_folder_with_setup_files_is_refused(tmp_path: Path, name: str) -> None:
+    bench = _bench(tmp_path, **{"a.exe": b"MZ"})
+    auth = tmp_path / "auth"
+    auth.mkdir()
+    (auth / name).write_text("{}", encoding="utf-8")
+    run = tmp_path / "run"
+    with pytest.raises(RunRootError):
+        prepare_run(run, _card("a.exe"), bench, "p", [], auth)
+    assert not (run / "work").exists()
+
+
+@pytest.mark.parametrize("name", ["CLAUDE.local.md", ".mcp.json"])
+def test_ancestor_local_setup_files_are_refused(tmp_path: Path, name: str) -> None:
+    (tmp_path / name).write_text("x", encoding="utf-8")
+    root = tmp_path / "a" / "run"
+    root.mkdir(parents=True)
+    assert any(name in problem for problem in check_run_root(root, [], ceiling=tmp_path))
+
+
+def test_run_root_that_is_a_file_is_a_problem(tmp_path: Path) -> None:
+    root = tmp_path / "run"
+    root.write_text("x", encoding="utf-8")
+    assert any("file" in problem for problem in check_run_root(root, [], ceiling=tmp_path))
+
+
+def test_failed_prepare_leaves_nothing_behind(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, **{"a.exe": b"MZ"})
+    run = tmp_path / "run"
+    with pytest.raises(RunRootError):
+        prepare_run(run, _card("a.exe", "gone.exe"), bench, "p", [], None)
+    assert list(run.iterdir()) == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="folder permission bits are not meaningful on Windows")
+def test_clear_run_removes_a_read_only_subfolder(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, **{"d__a.exe": b"MZ"})
+    run = tmp_path / "run"
+    folders = prepare_run(run, _card("d/a.exe"), bench, "p", [], None)
+    os.chmod(folders.work / "d" / "a.exe", stat.S_IREAD)
+    os.chmod(folders.work / "d", stat.S_IREAD | stat.S_IEXEC)
+    clear_run(run)
+    assert list(run.iterdir()) == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a POSIX path")
+def test_deny_rules_for_a_posix_path() -> None:
+    assert deny_rules(Path(PurePosixPath("/home/x"))) == [
+        "Read(//home/x/**)",
+        "Edit(//home/x/**)",
+        "Write(//home/x/**)",
+        "Glob(//home/x/**)",
+        "Grep(//home/x/**)",
+        "Bash(*/home/x*)",
+    ]
