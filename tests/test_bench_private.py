@@ -15,9 +15,11 @@ from bench_fakes import make_pe
 from rea_bench.__main__ import main
 from rea_bench.leaks import scan_binaries, scan_git_history, scan_public_tree
 from rea_bench.private import PrivateStore, StoreError
+from rea_bench.selftest import run_selftest
 
 ROOT = Path(__file__).resolve().parent.parent
 SECRET = "Zebra-Quartz-77"
+COUNT = "918273645"
 CLEAN = make_pe(debug_pdb=None, sections=[".text"], payload=b"hello world")
 
 
@@ -28,7 +30,7 @@ def _git(repo: Path, *args: str) -> None:
 def _repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
-    _git(repo, "init", "-q")
+    _git(repo, "init", "-q", "-b", "main")
     _git(repo, "config", "user.name", "bench test")
     _git(repo, "config", "user.email", "bench@example.invalid")
     _git(repo, "config", "commit.gpgsign", "false")
@@ -49,7 +51,7 @@ def _task(repo: Path, task_id: str, data: bytes = CLEAN) -> None:
     (folder / "task.toml").write_text(
         f'id = "{task_id}"\ntier = "crackme"\nquestion = "What is it?"\n'
         f'files = ["a.exe"]\ndeterministic_build = true\n'
-        f'[fields]\nword = "the word"\nkind = "the kind"\nsize = "the size"\n'
+        f'[fields]\nword = "the word"\nkind = "the kind"\nsize = "the size"\ncount = "the count"\n'
         f'[sha256]\n"a.exe" = "{digest}"\n',
         encoding="utf-8",
     )
@@ -62,13 +64,14 @@ def _key(
     word: str = SECRET,
     wrong: list[dict[str, str]] | None = None,
 ) -> None:
-    examples = wrong if wrong is not None else [{"word": "not-it-at-all", "kind": "quokka", "size": "5"}]
+    examples = wrong if wrong is not None else [{"word": "not-it-at-all", "kind": "quokka", "size": "5", "count": "1"}]
     key = {
         "task_id": task_id,
         "fields": {
             "word": {"match": "exact", "accept": [word]},
             "kind": {"match": "token", "accept": ["Wombat", "wombat"]},
             "size": {"match": "int_range", "lo": 10, "hi": 20},
+            "count": {"match": "int", "accept": [COUNT]},
         },
         "wrong_examples": examples,
     }
@@ -139,6 +142,11 @@ def test_key_problems_name_the_task_but_not_the_values(tmp_path: Path) -> None:
     with pytest.raises(StoreError, match="bad-one") as caught:
         store.key("bad-one")
     assert SECRET not in str(caught.value)
+    nested = {"task_id": "nested-one", "fields": {SECRET: {"match": "int", "accept": ["x"]}}, "wrong_examples": [{SECRET: "1"}]}
+    (store.root / "keys" / "nested-one.json").write_text(json.dumps(nested), encoding="utf-8")
+    with pytest.raises(StoreError, match="nested-one") as caught:
+        store.key("nested-one")
+    assert "(at fields)" in str(caught.value) and SECRET not in str(caught.value)
     with pytest.raises(StoreError):
         store.key("../escape")
 
@@ -149,6 +157,8 @@ def test_secrets_are_the_canary_and_exact_values_and_vocabulary_is_the_tokens(tm
     _key(store.root, "two")
     assert store.secrets() == sorted([store.canary(), SECRET])
     assert store.vocabulary() == ["Wombat", "wombat"]
+    for number in (COUNT, "10", "20"):
+        assert number not in store.secrets() and number not in store.vocabulary()
 
 
 def test_run_dir_is_inside_the_store(tmp_path: Path) -> None:
@@ -180,17 +190,65 @@ def test_secret_in_git_history_only_is_found(tmp_path: Path) -> None:
     assert scan_git_history(repo, ["never-written-anywhere"]) == []
 
 
+def test_secret_only_in_a_merge_resolution_on_another_branch_is_found(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "notes.txt").write_text("base\n", encoding="utf-8")
+    _commit(repo)
+    _git(repo, "branch", "side")
+    (repo / "notes.txt").write_text("main change\n", encoding="utf-8")
+    _commit(repo)
+    _git(repo, "checkout", "-q", "side")
+    (repo / "notes.txt").write_text("side change\n", encoding="utf-8")
+    _commit(repo)
+    merge = subprocess.run(["git", "-C", str(repo), "merge", "-q", "main"], capture_output=True)
+    assert merge.returncode != 0
+    (repo / "notes.txt").write_text(f"resolved {SECRET}\n", encoding="utf-8")
+    _commit(repo, "merge")
+    _git(repo, "checkout", "-q", "main")
+    assert scan_public_tree(repo, [SECRET]) == []
+    assert scan_git_history(repo, [SECRET]) == ["git history: secret #0"]
+
+
+def test_secret_in_an_annotated_tag_message_is_found(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _commit(repo)
+    _git(repo, "tag", "-a", "v1", "-m", f"release {SECRET.upper()}")
+    assert scan_git_history(repo, ["other-secret", SECRET]) == ["git tags: secret #1"]
+
+
+def test_tracked_file_deleted_from_the_working_tree_is_still_scanned(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "notes.txt").write_text(SECRET, encoding="utf-8")
+    _git(repo, "add", "notes.txt")
+    (repo / "notes.txt").unlink()
+    assert scan_public_tree(repo, [SECRET]) == ["notes.txt: secret #0"]
+
+
 def test_secret_in_binary_utf16_is_found(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     _task(repo, "one", make_pe(debug_pdb=None, sections=[".text"], payload=b"x\x00" + SECRET.encode("utf-16-le")))
-    assert scan_binaries(repo / "bench", [SECRET], []) == ["tasks/one/a.exe: secret #0"]
+    assert scan_binaries(repo / "bench", [SECRET], []) == ["one/a.exe: secret #0"]
 
 
 def test_vocabulary_word_in_binary_matches_only_as_a_whole_word(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     _task(repo, "one", make_pe(debug_pdb=None, sections=[".text"], payload=b"uses WOMBAT-mode\x00"))
     _task(repo, "two", make_pe(debug_pdb=None, sections=[".text"], payload=b"wombats and xwombat\x00"))
-    assert scan_binaries(repo / "bench", [], ["wombat"]) == ["tasks/one/a.exe: word #0"]
+    assert scan_binaries(repo / "bench", [], ["wombat"]) == ["one/a.exe: word #0"]
+
+
+def test_vocabulary_word_matches_forms_the_checker_accepts(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _task(repo, "one", make_pe(debug_pdb=None, sections=[".text"], payload=b"mode ab12X on\x00"))
+    _task(repo, "two", make_pe(debug_pdb=None, sections=[".text"], payload=b"mode zab12X on\x00"))
+    assert scan_binaries(repo / "bench", [], ["AB-12x"]) == ["one/a.exe: word #0"]
+
+
+def test_a_listed_binary_that_cannot_be_read_is_reported(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _task(repo, "one")
+    (repo / "bench" / "tasks" / "one" / "a.exe").unlink()
+    assert scan_binaries(repo / "bench", [SECRET], []) == ["one/a.exe: cannot be read"]
 
 
 def test_leak_report_does_not_print_the_secret(tmp_path: Path) -> None:
@@ -219,6 +277,22 @@ def test_selftest_passes_on_a_good_store(
     assert code == 0, out
     assert "FAIL" not in out and out.count("PASS") >= 7
     assert SECRET not in out and store.canary() not in out
+    ok, lines = run_selftest(store, repo, repo / "bench")
+    assert ok and lines and all(line.startswith("PASS") for line in lines[:-1])
+
+
+def test_selftest_fails_when_an_accepted_value_cannot_score_solved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path)
+    _task(repo, "one")
+    _commit(repo)
+    store = _store(tmp_path, repo)
+    _key(store.root, "one", word=SECRET + " ")
+    code, out = _selftest(tmp_path, repo, monkeypatch, capsys)
+    assert code == 1
+    assert "FAIL one: 2 answer(s) built from accepted values do not score solved" in out
+    assert SECRET not in out
 
 
 def test_selftest_fails_when_a_wrong_example_scores_solved(
@@ -228,7 +302,10 @@ def test_selftest_fails_when_a_wrong_example_scores_solved(
     _task(repo, "one")
     _commit(repo)
     store = _store(tmp_path, repo)
-    _key(store.root, "one", wrong=[{"word": "nope-nope", "kind": "x", "size": "1"}, {"word": SECRET, "kind": "wombat", "size": "15"}])
+    _key(store.root, "one", wrong=[
+            {"word": "nope-nope", "kind": "x", "size": "1", "count": "1"},
+            {"word": SECRET, "kind": "wombat", "size": "15", "count": COUNT},
+        ],)
     code, out = _selftest(tmp_path, repo, monkeypatch, capsys)
     assert code == 1
     assert "FAIL one: wrong example #1 scores solved" in out

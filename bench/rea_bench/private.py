@@ -88,7 +88,8 @@ class PrivateStore:
         try:
             return AnswerKey.model_validate_json(text)
         except ValidationError as error:
-            places = sorted({".".join(str(part) for part in detail["loc"]) or "(file)" for detail in error.errors()})
+            # Only the top-level name: deeper parts of a location are keys from the file and may be answers.
+            places = sorted({str(detail["loc"][0]) if detail["loc"] else "(file)" for detail in error.errors()})
             raise StoreError(f"task {task_id}: key file is not a valid answer key (at {', '.join(places)})") from None
 
     def _all_keys(self) -> list[AnswerKey]:

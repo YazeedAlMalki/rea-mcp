@@ -11,10 +11,12 @@ import string
 import subprocess
 from pathlib import Path
 
+from rea_bench.checker import normalise_token
 from rea_bench.strings_scan import strings
 from rea_bench.tasks import CardError, load_cards
 
 _ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+_SUBMODULE_MODE = b"160000"
 
 
 def _fold(text: str) -> str:
@@ -32,37 +34,84 @@ def _hits(data: bytes, needles: list[tuple[bytes, bytes]]) -> list[int]:
     return [index for index, (utf8, wide) in enumerate(needles) if utf8 in lowered or wide in lowered]
 
 
-def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=False)
+def _git(repo: Path, *args: str, stdin: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(["git", "-C", str(repo), *args], input=stdin, capture_output=True, check=False)
+
+
+def _index_entries(listing: bytes) -> list[tuple[str, str]]:
+    """(path, object id) for each file in `git ls-files -s -z` output, submodules left out."""
+    entries: list[tuple[str, str]] = []
+    for record in listing.split(b"\x00"):
+        if not record:
+            continue
+        info, _, raw_path = record.partition(b"\t")
+        mode, oid, _stage = info.split(b" ")
+        if mode != _SUBMODULE_MODE:
+            entries.append((os.fsdecode(raw_path), oid.decode("ascii")))
+    return entries
+
+
+def _read_objects(repo: Path, oids: list[str]) -> list[bytes | None] | None:
+    """The contents of each object, in order (None for one git cannot find); None if git fails."""
+    batch = _git(repo, "cat-file", "--batch", stdin="".join(f"{oid}\n" for oid in oids).encode("ascii"))
+    if batch.returncode != 0:
+        return None
+    out = batch.stdout
+    contents: list[bytes | None] = []
+    pos = 0
+    for _ in oids:
+        end = out.index(b"\n", pos)
+        header = out[pos:end].split(b" ")
+        if len(header) != 3:
+            contents.append(None)
+            pos = end + 1
+            continue
+        size = int(header[2])
+        contents.append(out[end + 1 : end + 1 + size])
+        pos = end + 1 + size + 1
+    return contents
 
 
 def scan_public_tree(repo: Path, secrets: list[str]) -> list[str]:
-    """Search every file git tracks in repo, text or binary, case-insensitively."""
-    listed = _git(repo, "ls-files", "-z")
+    """Search the staged content of every file git tracks in repo, text or binary, case-insensitively."""
+    listed = _git(repo, "ls-files", "-s", "-z")
     if listed.returncode != 0:
         return [f"public tree: git ls-files failed (exit {listed.returncode})"]
+    entries = _index_entries(listed.stdout)
+    contents = _read_objects(repo, [oid for _, oid in entries])
+    if contents is None:
+        return ["public tree: git cat-file failed"]
     needles = _needles(secrets)
     reports: list[str] = []
-    for raw in sorted(name for name in listed.stdout.split(b"\x00") if name):
-        name = os.fsdecode(raw)
-        try:
-            data = (repo / name).read_bytes()
-        except OSError:
+    for (name, _), data in sorted(zip(entries, contents, strict=True), key=lambda pair: pair[0][0]):
+        if data is None:
+            reports.append(f"{name}: cannot be read")
             continue
         reports.extend(f"{name}: secret #{index}" for index in _hits(data, needles))
     return reports
 
 
 def scan_git_history(repo: Path, secrets: list[str]) -> list[str]:
-    """Search every change on every ref in repo's history, case-insensitively."""
-    log = _git(repo, "log", "-p", "--all", "--text", "--no-color", "--no-ext-diff", "--no-textconv")
+    """Search every change on every ref (merges included) and every tag message, case-insensitively."""
+    needles = _needles(secrets)
+    log = _git(repo, "log", "-p", "--cc", "--all", "--text", "--no-color", "--no-ext-diff", "--no-textconv")
     if log.returncode != 0:
         return [f"git history: git log failed (exit {log.returncode})"]
-    return [f"git history: secret #{index}" for index in _hits(log.stdout, _needles(secrets))]
+    reports = [f"git history: secret #{index}" for index in _hits(log.stdout, needles)]
+    tags = _git(repo, "for-each-ref", "refs/tags", "--format=%(contents)")
+    if tags.returncode != 0:
+        return [*reports, f"git tags: git for-each-ref failed (exit {tags.returncode})"]
+    reports.extend(f"git tags: secret #{index}" for index in _hits(tags.stdout, needles))
+    return reports
 
 
-def _word_pattern(word: str) -> re.Pattern[str]:
-    return re.compile(r"(?<![0-9a-z])" + re.escape(_fold(word)) + r"(?![0-9a-z])")
+def _word_pattern(word: str) -> re.Pattern[str] | None:
+    """A whole-word pattern for every spelling the checker would accept for word, or None if it has none."""
+    token = normalise_token(word)
+    if not token:
+        return None
+    body = "[^0-9a-z]*".join(re.escape(ch) for ch in token)
+    return re.compile(r"(?<![0-9a-z])" + body + r"(?![0-9a-z])", re.IGNORECASE)
 
 
 def scan_binaries(bench_root: Path, secrets: list[str], vocabulary: list[str]) -> list[str]:
@@ -72,20 +121,22 @@ def scan_binaries(bench_root: Path, secrets: list[str], vocabulary: list[str]) -
     except CardError as error:
         return [f"binaries: {error}"]
     folded = [_fold(secret) for secret in secrets]
-    words = [_word_pattern(word) for word in vocabulary]
+    words = [(index, pattern) for index, word in enumerate(vocabulary) if (pattern := _word_pattern(word))]
     reports: list[str] = []
     for card in cards:
         for name in card.files:
+            where = f"{card.id}/{name}"
             try:
                 data = (bench_root / "tasks" / card.id / name).read_bytes()
             except OSError:
+                reports.append(f"{where}: cannot be read")
                 continue
-            texts = [_fold(text) for text in strings(data)]
-            where = f"tasks/{card.id}/{name}"
+            texts = list(strings(data))
+            lowered = [_fold(text) for text in texts]
             reports.extend(
-                f"{where}: secret #{index}" for index, secret in enumerate(folded) if any(secret in t for t in texts)
+                f"{where}: secret #{index}" for index, secret in enumerate(folded) if any(secret in t for t in lowered)
             )
             reports.extend(
-                f"{where}: word #{index}" for index, word in enumerate(words) if any(word.search(t) for t in texts)
+                f"{where}: word #{index}" for index, pattern in words if any(pattern.search(t) for t in texts)
             )
     return reports
