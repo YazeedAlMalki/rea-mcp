@@ -21,7 +21,7 @@ from typing import IO
 from rea_bench.agents.base import AgentRun, AuthError
 from rea_bench.agents.proctree import ProcessTree
 from rea_bench.models import AuthMode, Usage
-from rea_bench.workdir import RunFolders
+from rea_bench.workdir import RunFolders, path_inside
 
 TRANSCRIPT_NAME = "transcript.jsonl"
 STDERR_NAME = "stderr.txt"
@@ -157,7 +157,10 @@ class ClaudeShellAgent:
 
     name = "shell"
 
-    def __init__(self, executable: Path, model: str, run_budget_usd: float, auth: AuthMode) -> None:
+    def __init__(
+        self, executable: Path, model: str, run_budget_usd: float, auth: AuthMode, *, deny: tuple[Path, ...] = ()
+    ) -> None:
+        self.deny = deny
         self.executable = executable
         self.model = model
         self.run_budget_usd = run_budget_usd
@@ -203,6 +206,9 @@ class ClaudeShellAgent:
         """The child's environment, from the allowlist; raises AuthError when the chosen sign-in cannot work."""
         env = {name: value for name, value in os.environ.items() if _allowed(name)}
         env["CLAUDE_CONFIG_DIR"] = str(folders.config)
+        if self.deny and "PATH" in env:
+            kept = [e for e in env["PATH"].split(os.pathsep) if not e or not any(path_inside(Path(e), d) for d in self.deny)]
+            env["PATH"] = os.pathsep.join(kept)
         if self.auth == "api-key":
             key = os.environ.get(_KEY)
             if not key:

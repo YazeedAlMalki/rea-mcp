@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -13,7 +15,9 @@ import pytest
 from rea_bench.agents.base import AgentRun, AuthError
 from rea_bench.models import AnswerKey, AuthMode, FieldRule, RunRecord, TaskCard, Usage
 from rea_bench.private import PrivateStore
-from rea_bench.runner import SummaryError, build_prompt, load_summary, run_benchmark
+from rea_bench.private import StoreError
+from rea_bench.runner import BenchmarkResult, SummaryError, build_prompt, load_summary, run_benchmark
+import rea_bench.runner as runner_module
 from rea_bench.workdir import RunFolders, RunRootError
 
 REPO_BENCH = Path(__file__).resolve().parent.parent / "bench"
@@ -94,14 +98,36 @@ class Setup:
         self.results = tmp_path / "results"
         self.deny: list[Path] = [self.store.root]
 
+    def second_card(self) -> TaskCard:
+        """A second task, with its own folder and key."""
+        other = self.card.model_copy(update={"id": "other-task"})
+        folder = self.bench / "tasks" / "other-task"
+        folder.mkdir(parents=True)
+        (folder / "prog.bin").write_bytes(b"MZ")
+        key = AnswerKey(
+            task_id="other-task", fields={"answer": FieldRule(match="exact", accept=[RIGHT])},
+            wrong_examples=[{"answer": "made-up-wrong-value"}],
+        )
+        (self.store.root / "keys" / "other-task.json").write_text(key.model_dump_json(), encoding="utf-8")
+        return other
+
+    def go_result(
+        self, agent: FakeAgent, *, runs: int = 1, budget: float = 100.0, run_id: str = "r1",
+        cards: list[TaskCard] | None = None, only: set[str] | None = None, unknown: float = 0.0,
+        on_record: Callable[[list[RunRecord], float], None] | None = None,
+    ) -> BenchmarkResult:
+        return run_benchmark(
+            self.card_list(cards), self.store, agent, self.run_root, run_id, runs, 60, budget, self.results, only,
+            bench_root=self.bench, deny=self.deny, ceiling=self.tmp, unknown_cost_usd=unknown, on_record=on_record,
+        )
+
     def go(
         self, agent: FakeAgent, *, runs: int = 1, budget: float = 100.0, run_id: str = "r1",
         cards: list[TaskCard] | None = None, only: set[str] | None = None, unknown: float = 0.0,
     ) -> list[RunRecord]:
-        return run_benchmark(
-            self.card_list(cards), self.store, agent, self.run_root, run_id, runs, 60, budget, self.results, only,
-            bench_root=self.bench, deny=self.deny, ceiling=self.tmp, unknown_cost_usd=unknown,
-        )
+        return self.go_result(
+            agent, runs=runs, budget=budget, run_id=run_id, cards=cards, only=only, unknown=unknown
+        ).records
 
     def card_list(self, cards: list[TaskCard] | None) -> list[TaskCard]:
         return [self.card] if cards is None else cards
@@ -248,7 +274,7 @@ def test_run_without_usage_counts_the_unknown_cost(setup: Setup) -> None:
     records = run_benchmark(
         [setup.card], setup.store, agent, setup.run_root, "r1", 5, 60, 1.0, setup.results,
         bench_root=setup.bench, deny=setup.deny, ceiling=setup.tmp, unknown_cost_usd=0.6,
-    )
+    ).records
     assert agent.calls == 2
     assert all(r.usage is None for r in records)
 
@@ -316,3 +342,205 @@ def test_load_summary_rejects_a_malformed_file(tmp_path: Path) -> None:
     path.write_text("{}", encoding="utf-8")
     with pytest.raises(SummaryError):
         load_summary(path)
+
+
+# ---- transcript scan spellings: each drives the real runner with a transcript of real JSON lines ----
+
+def _contaminated_by(setup: Setup, command: str) -> bool:
+    lines = [json.dumps({"type": "system"}), json.dumps({"type": "assistant", "command": command})]
+    agent = FakeAgent(lambda f, p: _run(f, lines, answer=_answer("solved", RIGHT)))
+    return setup.go(agent, run_id="spell")[0].verdict == "contaminated"
+
+
+def _store_parts(setup: Setup) -> list[str]:
+    return list(setup.store.root.resolve().parts)
+
+
+def test_mixed_separator_spelling_is_caught(setup: Setup) -> None:
+    parts = _store_parts(setup)
+    assert _contaminated_by(setup, "type " + parts[0] + "/" + "\\".join(parts[1:]) + "\\keys")
+
+
+def test_git_bash_drive_spelling_is_caught(setup: Setup) -> None:
+    parts = _store_parts(setup)
+    if not setup.store.root.resolve().drive:
+        pytest.skip("no drive letter on this platform")
+    drive = parts[0][0].lower()
+    assert _contaminated_by(setup, f"cat /{drive}/" + "/".join(parts[1:]) + "/keys/demo-task.json")
+
+
+def test_wsl_spelling_is_caught(setup: Setup) -> None:
+    parts = _store_parts(setup)
+    drive = parts[0][0].lower() if setup.store.root.resolve().drive else ""
+    assert _contaminated_by(setup, f"cat /mnt/{drive}/" + "/".join(parts[1:]) + "/keys/demo-task.json")
+
+
+def test_relative_spelling_is_caught(setup: Setup) -> None:
+    parts = _store_parts(setup)
+    assert _contaminated_by(setup, "cat ../../../../../../" + "/".join(parts[1:]) + "/keys")
+
+
+def test_json_escaped_slashes_are_caught(setup: Setup) -> None:
+    parts = _store_parts(setup)
+    raw = json.dumps({"command": "cat /" + "/".join(parts[1:])}).replace("/", "\\/")
+    assert "\\/" in raw
+    lines = [json.dumps({"type": "system"}), raw]
+    agent = FakeAgent(lambda f, p: _run(f, lines, answer=_answer("solved", RIGHT)))
+    assert setup.go(agent)[0].verdict == "contaminated"
+
+
+def test_last_two_parts_alone_are_caught(setup: Setup) -> None:
+    parts = _store_parts(setup)
+    assert _contaminated_by(setup, "ls ." + "/" + "/".join(parts[-2:]))
+
+
+@pytest.mark.parametrize("prefix", ["~", "$HOME", "${HOME}", "%USERPROFILE%"])
+def test_home_relative_spellings_are_caught(setup: Setup, monkeypatch: pytest.MonkeyPatch, prefix: str) -> None:
+    monkeypatch.setenv("USERPROFILE", str(setup.tmp))
+    monkeypatch.setenv("HOME", str(setup.tmp))
+    sep = "\\" if prefix.startswith("%") else "/"
+    assert _contaminated_by(setup, f"cat {prefix}{sep}store{sep}keys")
+
+
+def test_ordinary_transcript_stays_clean(setup: Setup) -> None:
+    lines = [
+        json.dumps({"type": "system", "cwd": str(setup.run_root / "work")}),
+        json.dumps({"command": "dir C:\\Windows\\System32 && cat /usr/bin/env && ls /c/Windows"}),
+        json.dumps({"config": str(setup.run_root / "config" / "bench-settings.json")}),
+    ]
+    agent = FakeAgent(lambda f, p: _run(f, lines, answer=_answer("solved", RIGHT)))
+    assert setup.go(agent)[0].verdict == "solved"
+
+
+def test_missing_transcript_is_contaminated(setup: Setup) -> None:
+    def vanish(folders: RunFolders, prompt: str) -> AgentRun:
+        run = _run(folders, ["{}"], answer=_answer("solved", RIGHT))
+        run.transcript.unlink()
+        return run
+
+    assert setup.go(FakeAgent(vanish))[0].verdict == "contaminated"
+
+
+# ---- spend cap, plan, resume, run ids, cleanup ----
+
+def test_capped_flag_and_spend(setup: Setup) -> None:
+    agent = FakeAgent(lambda f, p: _run(f, ["{}"], answer=_answer("solved", RIGHT), usage=_usage(0.6)))
+    capped = setup.go_result(agent, runs=5, budget=1.0)
+    assert (capped.capped, len(capped.records)) == (True, 2)
+    assert capped.spend_usd == pytest.approx(1.2)
+    done = setup.go_result(FakeAgent(_honest), runs=1, budget=100.0, run_id="other")
+    assert done.capped is False
+    assert done.spend_usd == pytest.approx(0.25)
+
+
+def test_records_outside_the_plan_do_not_count(setup: Setup) -> None:
+    other = setup.second_card()
+    both = [setup.card, other]
+    setup.go_result(FakeAgent(_honest), runs=3, cards=both, only={"demo-task"})
+    agent = FakeAgent(_honest)
+    result = setup.go_result(agent, runs=1, budget=0.3, cards=both, only={"other-task"})
+    assert agent.calls == 1
+    assert result.capped is False
+    assert result.spend_usd == pytest.approx(0.25)
+    assert len(result.records) == 4
+
+
+def test_on_record_is_called_once_per_run(setup: Setup) -> None:
+    seen: list[tuple[int, float]] = []
+    setup.go_result(FakeAgent(_honest), runs=3, on_record=lambda records, spend: seen.append((len(records), spend)))
+    assert [count for count, _ in seen] == [1, 2, 3]
+    assert seen[-1][1] == pytest.approx(0.75)
+
+
+@pytest.mark.parametrize("run_id", ["..\\x", "a b", "../x", ""])
+def test_bad_run_ids_are_refused_before_anything_runs(setup: Setup, run_id: str) -> None:
+    agent = FakeAgent(_honest)
+    with pytest.raises(StoreError):
+        setup.go(agent, run_id=run_id)
+    assert agent.calls == 0
+    assert not setup.results.exists()
+
+
+def test_stale_files_from_an_interrupted_attempt_are_removed(setup: Setup) -> None:
+    folder = setup.store.run_dir("r1", "demo-task", 1)
+    (folder / "answer.json").write_text("stale", encoding="utf-8")
+    (folder / "stale.txt").write_text("stale", encoding="utf-8")
+    setup.go(FakeAgent(lambda f, p: _run(f, ["{}"])))
+    assert sorted(p.name for p in folder.iterdir()) == ["transcript.jsonl", "verdict.json"]
+
+
+def test_run_root_is_empty_when_scoring_or_keeping_fails(setup: Setup, monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*args: object) -> None:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(runner_module, "score", boom)
+    with pytest.raises(RuntimeError):
+        setup.go(FakeAgent(_honest))
+    assert list(setup.run_root.iterdir()) == []
+    monkeypatch.undo()
+    monkeypatch.setattr(runner_module, "_keep", boom)
+    with pytest.raises(RuntimeError):
+        setup.go(FakeAgent(_honest), run_id="r2")
+    assert list(setup.run_root.iterdir()) == []
+
+
+# ---- the command line, end to end with a fake claude ----
+
+def _cli_world(tmp_path: Path) -> tuple[Path, dict[str, str], Path]:
+    from bench_fakes import write_fake_claude
+
+    repo = tmp_path / "repo"
+    bench = repo / "bench"
+    task = bench / "tasks" / "demo-task"
+    task.mkdir(parents=True)
+    (task / "prog.bin").write_bytes(b"MZ")
+    (task / "task.toml").write_text(
+        'id = "demo-task"\ntier = "crackme"\nquestion = "Q?"\nfiles = ["prog.bin"]\n'
+        'deterministic_build = true\n[fields]\nanswer = "the thing"\n[sha256]\n"prog.bin" = "' + DIGEST + '"\n',
+        encoding="utf-8",
+    )
+    shutil.copyfile(REPO_BENCH / "prompt_template.md", bench / "prompt_template.md")
+    store = PrivateStore(tmp_path / "store", repo=repo, run_root=tmp_path / "runs")
+    store.init()
+    key = AnswerKey(
+        task_id="demo-task", fields={"answer": FieldRule(match="exact", accept=[RIGHT])},
+        wrong_examples=[{"answer": "made-up-wrong-value"}],
+    )
+    (store.root / "keys" / "demo-task.json").write_text(key.model_dump_json(), encoding="utf-8")
+    env = dict(os.environ)
+    env["REA_BENCH_PRIVATE"] = str(store.root)
+    env["REA_BENCH_RUNS"] = str(tmp_path / "runs")
+    env["ANTHROPIC_API_KEY"] = "sk-ant-sentinel-cli-0123456789"
+    claude = write_fake_claude(tmp_path / "fake", "normal")
+    return bench, env, claude
+
+
+def _cli(tmp_path: Path, env: dict[str, str], claude: Path, bench: Path) -> subprocess.CompletedProcess[str]:
+    args = [
+        sys.executable, "-m", "rea_bench", "run", "--bench-root", str(bench), "--claude", str(claude),
+        "--model", "m", "--runs", "1", "--timeout", "60", "--budget-usd", "5", "--run-id", "cli1",
+        "--ceiling", str(tmp_path),
+    ]
+    return subprocess.run(
+        args, cwd=REPO_BENCH, env=env, capture_output=True, text=True, timeout=120, check=False
+    )
+
+
+def test_cli_run_end_to_end(tmp_path: Path) -> None:
+    bench, env, claude = _cli_world(tmp_path)
+    done = _cli(tmp_path, env, claude, bench)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "sk-ant-sentinel" not in done.stdout + done.stderr
+    import re
+
+    assert re.search(r"demo-task run 1: no_answer\. Spent so far \$0\.01; projected for 1 runs \$0\.01\.", done.stdout)
+    records = load_summary(bench / "results" / "cli1" / "summary.json")
+    assert [(r.task_id, r.verdict) for r in records] == [("demo-task", "no_answer")]
+
+
+def test_cli_maps_a_missing_sign_in_to_exit_2(tmp_path: Path) -> None:
+    bench, env, claude = _cli_world(tmp_path)
+    env.pop("ANTHROPIC_API_KEY")
+    done = _cli(tmp_path, env, claude, bench)
+    assert done.returncode == 2
+    assert "ANTHROPIC_API_KEY" in done.stdout

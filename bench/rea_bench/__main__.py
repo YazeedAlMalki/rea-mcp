@@ -71,12 +71,11 @@ def _selftest(bench_root: Path, repo: Path) -> int:
     return 0 if ok else 1
 
 
-def _print_progress(records: list[RunRecord], planned: int, unknown_cost_usd: float) -> None:
+def _print_progress(plan_records: list[RunRecord], spend: float, planned: int) -> None:
     """After a run: the spend so far and what the whole plan would cost at the average so far."""
-    spend = sum(r.usage.cost_usd if r.usage is not None else unknown_cost_usd for r in records)
-    costs = [r.usage.cost_usd for r in records if r.usage is not None]
+    costs = [r.usage.cost_usd for r in plan_records if r.usage is not None]
     projection = sum(costs) / len(costs) * planned if costs else 0.0
-    last = records[-1]
+    last = plan_records[-1]
     print(
         f"{last.task_id} run {last.n}: {last.verdict}. Spent so far ${spend:.2f}; "
         f"projected for {planned} runs ${projection:.2f}."
@@ -102,23 +101,28 @@ def _run(args: argparse.Namespace, bench_root: Path) -> int:
         return 2
     runs = int(args.runs)
     planned = len([card for card in cards if only is None or card.id in only]) * runs
-    agent = ClaudeShellAgent(Path(str(args.claude)), str(args.model), run_budget, auth)
+    deny = [store.root, repo, Path.home() / ".claude"]
+    agent = ClaudeShellAgent(Path(str(args.claude)), str(args.model), run_budget, auth, deny=tuple(deny))
     budget = float(args.budget_usd)
     try:
-        records = run_benchmark(
+        result = run_benchmark(
             cards, store, agent, default_run_root(), str(args.run_id), runs, int(args.timeout), budget,
             bench_root / "results", only,
             bench_root=bench_root,
-            deny=[store.root, repo, Path.home() / ".claude"],
+            deny=deny,
+            ceiling=None if args.ceiling is None else Path(str(args.ceiling)),
             auth_dir=store.root / "auth" if auth == "subscription" else None,
             unknown_cost_usd=run_budget,
-            on_record=lambda done: _print_progress(done, planned, run_budget),
+            on_record=lambda done, spend: _print_progress(done, spend, planned),
         )
     except (AuthError, RunRootError, StoreError, SummaryError) as error:
         print(f"run: {error}")
         return 2
-    if len(records) < planned:
-        print(f"Spend cap of ${budget:.2f} reached; stopped after {len(records)} of {planned} runs. Run again to continue.")
+    if result.capped:
+        print(
+            f"Budget cap of ${budget:.2f} reached after spending ${result.spend_usd:.2f}; "
+            "raise --budget-usd to continue."
+        )
     return 0
 
 
@@ -147,6 +151,7 @@ def build_parser() -> argparse.ArgumentParser:
             sub.add_argument("--run-budget-usd", type=float, default=2.0, help="cap for one run")
             sub.add_argument("--tasks", default="", help="comma-separated task ids (default: all)")
             sub.add_argument("--run-id", required=True)
+            sub.add_argument("--ceiling", type=Path, default=None, help="stop the CLAUDE.md/.claude check at this folder")
     return parser
 
 

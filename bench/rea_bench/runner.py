@@ -7,6 +7,7 @@ import re
 import shutil
 import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -14,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from rea_bench.agents.base import Agent, AgentRun
 from rea_bench.checker import score
 from rea_bench.models import AgentAnswer, AuthMode, RunRecord, TaskCard, VerdictKind
-from rea_bench.private import PrivateStore
+from rea_bench.private import PrivateStore, check_run_id
 from rea_bench.workdir import RunFolders, RunRootError, check_run_root, clear_run, prepare_run
 
 SUMMARY_NAME = "summary.json"
@@ -23,6 +24,15 @@ TEMPLATE_NAME = "prompt_template.md"
 _FORBIDDEN_TOOL_PREFIXES = ("mcp__",)
 _FORBIDDEN_TOOLS = frozenset({"WebFetch", "WebSearch"})
 _PLACEHOLDER = re.compile(r"<<(question|fields)>>")
+
+
+@dataclass(frozen=True)
+class BenchmarkResult:
+    """What run_benchmark returns: every record of the run id, whether the spend cap stopped it, and the plan's spend."""
+
+    records: list[RunRecord]
+    capped: bool
+    spend_usd: float
 
 
 class SummaryError(RuntimeError):
@@ -63,20 +73,41 @@ def _write_summary(path: Path, summary: _Summary) -> None:
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as stream:
             stream.write(summary.model_dump_json(indent=2))
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(temp_name, path)
     except BaseException:
         Path(temp_name).unlink(missing_ok=True)
         raise
 
 
+def _squash(text: str) -> str:
+    """Lower-case, with every run of backslashes and slashes turned into one slash (JSON escapes included)."""
+    return re.sub(r"[\\/]+", "/", text.lower())
+
+
+def _parts(path: Path) -> list[str]:
+    resolved = path.resolve()
+    parts = list(resolved.parts)
+    return parts[1:] if resolved.anchor else parts
+
+
 def _needles(canary: str, deny: list[Path]) -> list[str]:
-    """What must never appear in a transcript: the canary and each forbidden path in three spellings, lower-cased."""
-    found: list[str] = [canary]
+    """What must never appear in a transcript, in squashed form: the canary, and for each forbidden path its
+    path without the drive, its last two parts, and (under the home folder) the home-relative spellings."""
+    found: list[str] = [canary.lower()]
+    home = _parts(Path.home())
     for path in deny:
-        for candidate in (path, path.resolve()):
-            native = str(candidate)
-            found.extend([native, native.replace("\\", "/"), native.replace("\\", "\\\\")])
-    return list(dict.fromkeys(item.lower() for item in found if item))
+        parts = _parts(path)
+        if not parts:
+            continue
+        found.append("/" + "/".join(parts))
+        found.append("/".join(parts[-2:]))
+        lowered = [part.lower() for part in parts]
+        if len(parts) > len(home) and lowered[: len(home)] == [part.lower() for part in home]:
+            rest = "/".join(parts[len(home):])
+            found.extend(f"{prefix}/{rest}" for prefix in ("~", "$home", "${home}", "%userprofile%"))
+    return list(dict.fromkeys(_squash(item) for item in found if item))
 
 
 def _carries_forbidden_tools(run: AgentRun) -> bool:
@@ -86,10 +117,11 @@ def _carries_forbidden_tools(run: AgentRun) -> bool:
 
 
 def _transcript_leaks(run: AgentRun, needles: list[str]) -> bool:
+    """True when the transcript mentions a forbidden place. A transcript that cannot be read counts as a leak."""
     try:
-        text = run.transcript.read_bytes().decode("utf-8", errors="replace").lower()
+        text = _squash(run.transcript.read_bytes().decode("utf-8", errors="replace"))
     except OSError:
-        return False
+        return True
     return any(needle in text for needle in needles)
 
 
@@ -112,6 +144,15 @@ def _spend(records: list[RunRecord], unknown_cost_usd: float) -> float:
     return sum(r.usage.cost_usd if r.usage is not None else unknown_cost_usd for r in records)
 
 
+def _clear_folder(folder: Path) -> None:
+    """Empty a store run folder, so files of an interrupted attempt cannot sit next to the new verdict."""
+    for entry in folder.iterdir():
+        if entry.is_dir():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
+
+
 def run_benchmark(
     cards: list[TaskCard],
     store: PrivateStore,
@@ -129,13 +170,16 @@ def run_benchmark(
     auth_dir: Path | None = None,
     ceiling: Path | None = None,
     unknown_cost_usd: float = 0.0,
-    on_record: Callable[[list[RunRecord]], None] | None = None,
-) -> list[RunRecord]:
+    on_record: Callable[[list[RunRecord], float], None] | None = None,
+) -> BenchmarkResult:
     """Run each selected task `runs` times; return every record of this run id (earlier ones included).
 
     Runs already in summary.json are skipped. The summary is rewritten after every run. Stops before a run when the
-    spend so far has reached `budget_usd`. A run that is contaminated is recorded and not scored.
+    spend on this plan's runs (the selected tasks, runs 1..runs) has reached `budget_usd`; records outside the plan
+    stay in the summary but do not count. A contaminated run is recorded and not scored. on_record is called after
+    each run with the plan's records and the plan's spend.
     """
+    check_run_id(run_id)
     summary_path = results_dir / run_id / SUMMARY_NAME
     records: list[RunRecord] = []
     if summary_path.exists():
@@ -146,14 +190,19 @@ def run_benchmark(
     template = (bench_root / TEMPLATE_NAME).read_text(encoding="utf-8")
     needles = _needles(store.canary(), deny)
     selected = [card for card in cards if only is None or card.id in only]
+    plan = {(card.id, n) for card in selected for n in range(1, runs + 1)}
+
+    def in_plan() -> list[RunRecord]:
+        return [r for r in records if (r.task_id, r.n) in plan]
+
     for card in selected:
         key = store.key(card.id)
         prompt = build_prompt(card, template)
         for n in range(1, runs + 1):
             if any(r.task_id == card.id and r.n == n for r in records):
                 continue
-            if _spend(records, unknown_cost_usd) >= budget_usd:
-                return records
+            if _spend(in_plan(), unknown_cost_usd) >= budget_usd:
+                return BenchmarkResult(records, True, _spend(in_plan(), unknown_cost_usd))
             problems = check_run_root(run_root, deny, ceiling=ceiling)
             if problems:
                 raise RunRootError("; ".join(problems))
@@ -169,11 +218,13 @@ def run_benchmark(
                     task_id=card.id, tier=card.tier, n=n, verdict=verdict, timed_out=run.timed_out,
                     usage=run.usage, model=run.model, auth=agent.auth,
                 )
-                _keep(folders, run, record, store.run_dir(run_id, card.id, n))
+                target = store.run_dir(run_id, card.id, n)
+                _clear_folder(target)
+                _keep(folders, run, record, target)
             finally:
                 clear_run(run_root)
             records.append(record)
             _write_summary(summary_path, _Summary(run_id=run_id, auth=agent.auth, records=records))
             if on_record is not None:
-                on_record(records)
-    return records
+                on_record(in_plan(), _spend(in_plan(), unknown_cost_usd))
+    return BenchmarkResult(records, False, _spend(in_plan(), unknown_cost_usd))

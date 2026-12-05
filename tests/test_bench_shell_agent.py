@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from collections.abc import Iterator
@@ -291,3 +292,18 @@ def test_cmd_launcher_refuses_paths_cmd_exe_would_act_on(tmp_path: Path, char: s
     with pytest.raises(ValueError, match="cmd.exe"):
         _agent(tmp_path, "normal").run(folders, "go", 20)
     assert not (tmp_path / "fake" / "record.json").exists()
+
+
+def test_path_entries_inside_a_deny_path_are_dropped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    denied = tmp_path / "secret"
+    inside = denied / "bin"
+    other = tmp_path / "tools"
+    inside.mkdir(parents=True)
+    other.mkdir()
+    monkeypatch.setenv("PATH", os.pathsep.join([str(inside), str(other), os.environ.get("PATH", "")]))
+    executable = write_fake_claude(tmp_path / "fake", "normal")
+    agent = ClaudeShellAgent(executable, MODEL, 1.5, "api-key", deny=(denied,))
+    agent.run(_folders(tmp_path), "go", 20)
+    entries = str(_record(tmp_path)["path"]).split(os.pathsep)
+    assert str(inside) not in entries
+    assert str(other) in entries

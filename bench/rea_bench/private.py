@@ -42,6 +42,11 @@ def _check_name(kind: str, value: str) -> None:
         raise StoreError(f"{kind} {value!r} is not a plain name")
 
 
+def check_run_id(run_id: str) -> None:
+    """Refuse a run id that is not a plain name (it becomes a folder name in the store and in results)."""
+    _check_name("run id", run_id)
+
+
 class PrivateStore:
     """The folder named by REA_BENCH_PRIVATE. It must not overlap the repo or the run root."""
 

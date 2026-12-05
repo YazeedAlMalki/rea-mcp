@@ -129,6 +129,7 @@ record = {{
     "config_dir_set": "CLAUDE_CONFIG_DIR" in os.environ,
     "api_key_present": "ANTHROPIC_API_KEY" in os.environ,
     "path_set": "PATH" in os.environ,
+    "path": os.environ.get("PATH", ""),
     "watched_names": sorted(name for name in os.environ if name.upper().startswith(WATCHED)),
 }}
 (HERE / "record.json").write_text(json.dumps(record), encoding="utf-8")

@@ -45,6 +45,11 @@ def _inside(child: Path, parent: Path) -> bool:
     return a == b or b in a.parents
 
 
+def path_inside(child: Path, parent: Path) -> bool:
+    """Whether child is parent or lies below it (case-insensitive on Windows)."""
+    return _inside(child, parent)
+
+
 def check_run_root(run_root: Path, forbidden: list[Path], *, ceiling: Path | None = None) -> list[str]:
     """Reasons this folder is not safe to run in. Empty means safe.
 
