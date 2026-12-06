@@ -701,6 +701,11 @@ def test_build_environment_drops_assistant_and_private_names() -> None:
     assert env == {"PATH": "p", "FOO": "a"}
 
 
+def test_build_environment_drops_the_platform_variable_vcvars_sets() -> None:
+    # MSBuild reads Platform=x64 as a build property, so a .NET build under vcvars differs from the committed one.
+    assert _build_environment({"PATH": "p", "Platform": "x64"}) == {"PATH": "p"}
+
+
 def test_parse_environment() -> None:
     text = "=C:=C:\\work\nFOO=a=b\nEMPTY=\n\nnot a pair\nPATH=x;y\n"
     assert _parse_environment(text) == {"FOO": "a=b", "EMPTY": "", "PATH": "x;y"}

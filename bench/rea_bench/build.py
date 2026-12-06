@@ -76,9 +76,13 @@ def msvc_environment(vcvars: Path | None = None) -> dict[str, str] | None:
 
 
 def _build_environment(base: dict[str, str] | None) -> dict[str, str]:
-    """The environment for a build: the given one (or ours) minus every assistant, API-key and bench-private name."""
+    """The environment for a build: the given one (or ours) minus every assistant, API-key and bench-private name,
+    and minus vcvars' Platform, which MSBuild would read as a build property and so change .NET output."""
     source = dict(os.environ) if base is None else dict(base)
-    return {name: value for name, value in source.items() if not name.upper().startswith(_BLOCKED_PREFIXES)}
+    return {
+        name: value for name, value in source.items()
+        if not name.upper().startswith(_BLOCKED_PREFIXES) and name.upper() != "PLATFORM"
+    }
 
 
 def _tail(text: str, lines: int = 20) -> str:
