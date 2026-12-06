@@ -114,6 +114,18 @@ def test_prepare_refuses_existing_folders_and_missing_files(tmp_path: Path) -> N
         prepare_run(other, _card("gone.exe"), bench, "p", [], None)
 
 
+@pytest.mark.parametrize("make_folder", [False, True])
+def test_prepare_names_the_auth_folder_when_it_has_no_sign_in_file(tmp_path: Path, make_folder: bool) -> None:
+    bench = _bench(tmp_path, **{"a.exe": b"MZ"})
+    auth = tmp_path / "auth"
+    if make_folder:
+        (auth / "nested").mkdir(parents=True)
+    run = tmp_path / "run"
+    with pytest.raises(RunRootError, match=r"sign-in file.*auth"):
+        prepare_run(run, _card("a.exe"), bench, "p", [], auth)
+    assert not run.exists()
+
+
 def test_each_run_gets_a_new_config_folder(tmp_path: Path) -> None:
     bench = _bench(tmp_path, **{"a.exe": b"MZ"})
     run = tmp_path / "run"

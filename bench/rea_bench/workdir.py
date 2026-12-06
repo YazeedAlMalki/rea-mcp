@@ -110,9 +110,12 @@ def prepare_run(
     if work.exists() or config.exists():
         raise RunRootError(f"{run_root} already has a work or config folder; clear it first")
     if auth_dir is not None:
-        for entry in auth_dir.iterdir():
+        entries = list(auth_dir.iterdir()) if auth_dir.is_dir() else []
+        for entry in entries:
             if entry.name.lower() in _AUTH_REFUSED:
                 raise RunRootError(f"auth folder holds {entry.name}, which would bring your own setup into the run")
+        if not any(entry.is_file() for entry in entries):
+            raise RunRootError(f"subscription mode needs a sign-in file in {auth_dir}")
     source = bench_root / "tasks" / card.id
     try:
         work.mkdir(parents=True)
