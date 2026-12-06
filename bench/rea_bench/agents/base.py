@@ -32,5 +32,6 @@ class Agent(Protocol):
 
     name: str
     auth: AuthMode
+    model: str  # the model asked for
 
     def run(self, folders: RunFolders, prompt: str, timeout_s: int) -> AgentRun: ...

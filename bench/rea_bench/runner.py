@@ -45,6 +45,7 @@ class _Summary(BaseModel):
 
     run_id: str
     auth: AuthMode
+    model: str | None = None  # the model asked for; None in summaries written before it was recorded
     records: list[RunRecord]
 
 
@@ -211,6 +212,8 @@ def run_benchmark(
         existing = _read_summary(summary_path)
         if existing.auth != agent.auth:
             raise SummaryError(f"run id {run_id} holds {existing.auth} runs; this agent uses {agent.auth}")
+        if existing.model is not None and existing.model != agent.model:
+            raise SummaryError(f"run id {run_id} holds runs of model {existing.model}; this agent uses {agent.model}")
         records = list(existing.records)
     template = (bench_root / TEMPLATE_NAME).read_text(encoding="utf-8")
     needles = _needles(store.canary(), deny)
@@ -240,8 +243,10 @@ def run_benchmark(
             try:
                 run = agent.run(folders, prompt, timeout_s)
                 verdict: VerdictKind
-                if _carries_forbidden_tools(run) or _transcript_leaks(run, needles):
-                    verdict = "contaminated"
+                if run.model is None or _carries_forbidden_tools(run) or _transcript_leaks(run, needles):
+                    verdict = "contaminated"  # no init event: the tool and MCP checks could not be made
+                elif run.timed_out:
+                    verdict = "no_answer"
                 else:
                     verdict = score(_read_answer(folders.work), key)
                 record = RunRecord(
@@ -254,7 +259,7 @@ def run_benchmark(
             finally:
                 clear_run(run_root)
             records.append(record)
-            _write_summary(summary_path, _Summary(run_id=run_id, auth=agent.auth, records=records))
+            _write_summary(summary_path, _Summary(run_id=run_id, auth=agent.auth, model=agent.model, records=records))
             if on_record is not None:
                 on_record(in_plan(), _spend(in_plan(), unknown_cost_usd))
     return BenchmarkResult(records, False, _spend(in_plan(), unknown_cost_usd))

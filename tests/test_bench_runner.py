@@ -43,6 +43,7 @@ class FakeAgent:
     def __init__(self, behaviour: Behaviour, auth: AuthMode = "api-key") -> None:
         self.behaviour = behaviour
         self.auth: AuthMode = auth
+        self.model = "fake-model"
         self.calls = 0
         self.prompts: list[str] = []
 
@@ -55,6 +56,7 @@ class FakeAgent:
 def _run(
     folders: RunFolders, lines: list[str], *, answer: str | None = None, tools: tuple[str, ...] = ("Bash",),
     servers: tuple[str, ...] = (), usage: Usage | None = None, timed_out: bool = False, stderr: str | None = None,
+    model: str | None = "fake-model",
 ) -> AgentRun:
     transcript = folders.config / "transcript.jsonl"
     transcript.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -63,7 +65,7 @@ def _run(
     if stderr is not None:
         (folders.config / "stderr.txt").write_text(stderr, encoding="utf-8")
     return AgentRun(
-        transcript=transcript, usage=usage if usage is not None else _usage(), model="fake-model", tools=tools,
+        transcript=transcript, usage=usage if usage is not None else _usage(), model=model, tools=tools,
         mcp_servers=servers, timed_out=timed_out, exit_code=None if timed_out else 0,
     )
 
@@ -166,11 +168,25 @@ def test_agent_that_writes_nothing_or_junk_scores_no_answer(setup: Setup) -> Non
     assert setup.go(FakeAgent(lambda f, p: _run(f, ["{}"], answer=wrong_shape)), run_id="c")[0].verdict == "no_answer"
 
 
-def test_timed_out_run_is_still_scored_from_its_answer_file(setup: Setup) -> None:
+def test_timed_out_run_scores_no_answer_even_with_an_answer_file(setup: Setup) -> None:
     agent = FakeAgent(lambda f, p: _run(f, ["{}"], answer=_answer("solved", RIGHT), timed_out=True))
     record = setup.go(agent)[0]
-    assert (record.timed_out, record.verdict) == (True, "solved")
-    assert setup.go(FakeAgent(lambda f, p: _run(f, ["{}"], timed_out=True)), run_id="x")[0].verdict == "no_answer"
+    assert (record.timed_out, record.verdict) == (True, "no_answer")
+
+
+def test_run_without_an_init_event_is_not_counted(setup: Setup) -> None:
+    # No init event means the tool and MCP checks could not be made, so the run cannot count as clean.
+    agent = FakeAgent(lambda f, p: _run(f, ["{}"], answer=_answer("solved", RIGHT), model=None))
+    assert setup.go(agent)[0].verdict == "contaminated"
+
+
+def test_resume_with_another_model_is_refused(setup: Setup) -> None:
+    setup.go(FakeAgent(_honest), runs=1)
+    other = FakeAgent(_honest)
+    other.model = "other-model"
+    with pytest.raises(SummaryError, match="model"):
+        setup.go(other, runs=2)
+    assert other.calls == 0
 
 
 def test_nosy_agent_reading_the_store_is_contaminated(setup: Setup) -> None:
@@ -263,6 +279,7 @@ def test_run_without_usage_counts_the_unknown_cost(setup: Setup) -> None:
     class NoUsage:
         name = "fake"
         auth: AuthMode = "api-key"
+        model = "fake-model"
         calls = 0
 
         def run(self, folders: RunFolders, prompt: str, timeout_s: int) -> AgentRun:
