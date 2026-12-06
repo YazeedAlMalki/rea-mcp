@@ -120,6 +120,9 @@ def _run(args: argparse.Namespace, bench_root: Path) -> int:
     if claude.suffix.lower() == ".ps1":
         print(f"run: {claude.name} is a PowerShell script and cannot be started; pass {claude.with_suffix('.cmd')}")
         return 2
+    if args.question and (bench_root / "results" / str(args.run_id)).exists():
+        print(f"run: the isolation probe needs a run id of its own; {args.run_id} is already used")
+        return 2
     repo = bench_root.parent
     try:
         store = PrivateStore.from_env(repo=repo)
@@ -182,7 +185,7 @@ def _positive_int(text: str) -> int:
 
 def _load_report(folder: Path, runs: int) -> Summary:
     records = load_summary(folder / "summary.json")
-    return summarise(records, len({r.task_id for r in records}), runs=runs)
+    return summarise(records, len(load_cards(_DEFAULT_ROOT)), runs=runs)
 
 
 def _report(folder: Path, runs: int) -> int:

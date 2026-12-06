@@ -183,6 +183,12 @@ def _cli(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, "-m", "rea_bench", *args], cwd=ROOT / "bench", capture_output=True, text=True)
 
 
+def test_cli_report_counts_tasks_from_the_cards_not_the_records(tmp_path: Path) -> None:
+    # A spend cap can stop a run after 25 of the 30 tasks; the report must not pass it as complete.
+    out = _cli("report", str(_write(tmp_path / "short", _grid([6, 6, 6], tasks=25))))
+    assert out.returncode == 2 and "5 tasks have no records" in out.stdout
+
+
 def test_cli_report_exit_codes(tmp_path: Path) -> None:
     ok = _write(tmp_path / "ok", _grid([6, 6, 6]))
     out = _cli("report", str(ok))

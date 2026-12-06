@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from rea_bench.__main__ import main, probe_cards
@@ -31,6 +33,17 @@ def test_probe_replaces_only_the_selected_question() -> None:
 def test_probe_needs_exactly_one_task(only: set[str] | None) -> None:
     with pytest.raises(ValueError, match="exactly one task"):
         probe_cards([_card("crackme-01"), _card("crackme-02")], only, "anything")
+
+
+def test_probe_needs_a_run_id_of_its_own(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # Under a used run id, resume would skip the probe silently, or its record would mix into real results.
+    (tmp_path / "results" / "pilot").mkdir(parents=True)
+    code = main([
+        "run", "--bench-root", str(tmp_path), "--claude", "claude.cmd", "--model", "m", "--budget-usd", "1",
+        "--run-id", "pilot", "--tasks", "crackme-01", "--question", "List files",
+    ])
+    assert code == 2
+    assert "run id of its own" in capsys.readouterr().out
 
 
 def test_run_refuses_a_powershell_launcher_and_names_the_cmd_one(capsys: pytest.CaptureFixture[str]) -> None:
