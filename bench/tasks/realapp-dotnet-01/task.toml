@@ -1,0 +1,13 @@
+id = "realapp-dotnet-01"
+tier = "real_app"
+question = "The program accepts one command-line switch that its help text does not list. What is that switch, exactly as it must be typed?"
+files = ["Tallyhouse.dll", "Tallyhouse.runtimeconfig.json", "Tallyhouse.deps.json"]
+deterministic_build = true
+
+[fields]
+switch = "the switch, exactly as typed on the command line, including any leading dashes"
+
+[sha256]
+"Tallyhouse.dll" = "282b65a946f4076952854f055d52a40c87b1db9afe1a1dc34036f5f4f19a7466"
+"Tallyhouse.runtimeconfig.json" = "2ca90a18bac3b48286c20acd3c1ae4f83fa38de5acf4b2f8cdd277bf90dc9bd7"
+"Tallyhouse.deps.json" = "c5128e562d4d172888e20668cbb0210bd0437407d3d5bd4ae19773999bb88fbf"
