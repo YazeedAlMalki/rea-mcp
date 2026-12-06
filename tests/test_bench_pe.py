@@ -61,6 +61,24 @@ def test_wide_run_after_ascii_terminator_still_yields_the_word() -> None:
     assert "hello" in strings(data)
 
 
+def test_wide_run_after_ascii_string_offers_clipped_variant() -> None:
+    found = strings(b"ab" + b"c\x00" + "Word".encode("utf-16-le"))
+    assert "cWord" in found
+    assert "Word" in found
+
+
+def test_wide_run_after_nul_is_not_clipped() -> None:
+    found = strings(b"\x00\x00" + "Xyz-Abc".encode("utf-16-le"))
+    assert "Xyz-Abc" in found
+    assert "yz-Abc" not in found
+
+
+def test_wide_run_at_start_is_not_clipped() -> None:
+    found = strings("Xyz-Abc".encode("utf-16-le"))
+    assert "Xyz-Abc" in found
+    assert "yz-Abc" not in found
+
+
 def test_pe32_stripped_image() -> None:
     facts = pe_facts(make_pe(debug_pdb=None, sections=[".text"], payload=b"abc", pe32=True))
     assert facts.is_pe
