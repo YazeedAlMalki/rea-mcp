@@ -6,6 +6,8 @@ __pycache__/
 .mypy_cache/
 *.bak
 *.bak2
-bench/results/
+bench/results/*/*
+!bench/results/*/summary.json
+!bench/results/*/PROOF.md
 build/
 dist/

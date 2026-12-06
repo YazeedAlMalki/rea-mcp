@@ -9,7 +9,8 @@ scores the answers.
 - `tasks/<task-id>/` — the public part of each task: `task.toml` (card), the binary or files it lists, and
   nothing else. The card names every file and its sha256.
 - `prompt_template.md` — the prompt the runner fills with a card's question and field list.
-- `results/<run-id>/summary.json` — the public record of a run (verdicts, usage, no answers). Git-ignored.
+- `results/<run-id>/summary.json` — the public record of a run (verdicts, usage, no answers). Not ignored by
+  git, so `selftest` scans it; only the frozen baseline's summary (and its `PROOF.md`) is committed.
 
 The answer keys, the task sources, the canary and the per-run transcripts live in the private store named by
 `REA_BENCH_PRIVATE`, outside this repo and outside the run root. Nothing in this folder needs it.
