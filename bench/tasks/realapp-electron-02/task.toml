@@ -1,0 +1,12 @@
+id = "realapp-electron-02"
+tier = "real_app"
+question = "The app has a hidden developer mode that is switched on by entering a passphrase in its settings. What passphrase switches it on?"
+files = ["Driftmark.exe", "resources/app.asar"]
+deterministic_build = true
+
+[fields]
+passphrase = "the passphrase, exactly as typed"
+
+[sha256]
+"Driftmark.exe" = "4345761a2b574cfda86d02ec4e67339c88462dc38fcc92071e15ef2310572597"
+"resources/app.asar" = "0b5c6bd4e3cf850c7697645f63fe0ff19a42c9e1674a601838d7c9cdf903b3f1"
