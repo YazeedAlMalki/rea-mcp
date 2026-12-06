@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import stat
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +20,8 @@ from rea_bench.models import TaskCard
 _PATH_TOOLS = ("Read", "Edit")
 _SETUP_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude", ".mcp.json")
 _AUTH_REFUSED = frozenset(n.lower() for n in ("CLAUDE.md", "CLAUDE.local.md", "settings.json", "settings.local.json", ".mcp.json"))
+_DELETE_RETRIES = 20
+_DELETE_WAIT_S = 0.25
 _ALLOWED_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep"]
 
 
@@ -145,9 +148,19 @@ def prepare_run(
 
 
 def _make_writable_and_retry(function: Callable[[str], object], name: str, error: BaseException) -> None:
-    """rmtree error handler: clear the read-only bit and try the same step again."""
+    """rmtree error handler: clear the read-only bit and try the same step again.
+
+    On Windows a process that is still dying can hold a file open for a moment, so a refused step is retried for a
+    few seconds before the error is raised.
+    """
     os.chmod(name, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
     os.chmod(os.path.dirname(name), stat.S_IRWXU)
+    for _ in range(_DELETE_RETRIES):
+        try:
+            function(name)
+            return
+        except PermissionError:
+            time.sleep(_DELETE_WAIT_S)
     function(name)
 
 

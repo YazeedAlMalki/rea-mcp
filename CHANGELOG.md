@@ -31,6 +31,8 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   run's temp files.
 - `report` and `holds` count tasks from the cards, so a run stopped early is INCOMPLETE.
 - `run --question` needs a run id of its own.
+- Cleaning up after a run waits a few seconds for a file a dying process still holds open (Windows refused the
+  delete, and the benchmark stopped).
 - Results summaries are no longer git-ignored, so `selftest` scans them before they are committed.
 
 ## Unreleased (Phase 7)

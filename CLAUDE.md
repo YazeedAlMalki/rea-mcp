@@ -69,7 +69,7 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   Machine Platform enabled, Podman 5.8.10, rootless `podman-machine-default` (WSL), image
   `python:3.12-slim` pulled. The machine must be running (`podman machine start`) for the sandbox to work.
 - **Phase 8 (benchmark, branch `phase-8`, pushed; NOT approved yet):** `bench/` harness and all 30 tasks
-  built. On ym-dell 2026-12-06: `pytest` 620 passed / 10 skipped with `REA_BENCH_PRIVATE` set (11
+  built. On ym-dell 2026-12-06: `pytest` 621 passed / 10 skipped with `REA_BENCH_PRIVATE` set (11
   without it; 7 need symlink rights, Developer Mode is off), `mypy` clean, `validate --complete` OK (30 tasks), `selftest` 153 checks 0 failed, `rebuild` 30/30
   byte-identical. Private store:
   `C:\Users\yazz9\workspace\rea-data\bench-private` (set `REA_BENCH_PRIVATE`; not set machine-wide). Run from

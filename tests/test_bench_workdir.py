@@ -253,3 +253,16 @@ def test_deny_rules_for_a_posix_path() -> None:
         "Edit(//home/x/**)",
         "Bash(*/home/x*)",
     ]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows refuses to delete a file another handle holds open")
+def test_clear_run_waits_for_a_file_a_dying_process_still_holds(tmp_path: Path) -> None:
+    import threading
+
+    bench = _bench(tmp_path, **{"a.exe": b"MZ"})
+    run = tmp_path / "run"
+    folders = prepare_run(run, _card("a.exe"), bench, "p", [], None)
+    held = open(folders.temp / "held.tmp", "wb")  # the timer closes it, as a dying process would
+    threading.Timer(0.5, held.close).start()
+    clear_run(run)
+    assert list(run.iterdir()) == []
