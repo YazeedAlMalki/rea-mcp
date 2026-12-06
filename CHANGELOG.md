@@ -22,6 +22,16 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 - `run` refuses a `claude.ps1` launcher (Windows cannot start it from a subprocess) and names the `.cmd` one.
 - `rebuild` no longer passes vcvars' `Platform=x64` to builds: MSBuild read it as a build property, so the
   .NET tasks rebuilt to a different hash.
+- `run` names the store's `auth\` folder when it holds no sign-in file (it named the per-run config folder, and
+  a missing folder crashed).
+- A timed-out run scores `no_answer`, as planned (it was scored from whatever answer file it left).
+- A run with no init event is `contaminated`: its tool and MCP checks could not be made.
+- Resuming a run id with another model is refused; `summary.json` records the model asked for.
+- Each run gets its own `TEMP`/`TMP` folder, deleted with the run, so a later run cannot find an earlier
+  run's temp files.
+- `report` and `holds` count tasks from the cards, so a run stopped early is INCOMPLETE.
+- `run --question` needs a run id of its own.
+- Results summaries are no longer git-ignored, so `selftest` scans them before they are committed.
 
 ## Unreleased (Phase 7)
 
