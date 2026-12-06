@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -91,7 +92,11 @@ def _rebuild(bench_root: Path, repo: Path, only: list[str]) -> int:
     for card in cards:
         if only and card.id not in only:
             continue
-        problems = rebuild(card, store, bench_root)
+        try:
+            problems = rebuild(card, store, bench_root)
+        except (OSError, subprocess.SubprocessError, ValueError, StoreError) as error:
+            reason = (str(error).splitlines() or [""])[0]
+            problems = [f"could not rebuild ({type(error).__name__}: {reason})"]
         print(f"{card.id}: {'FAIL' if problems else 'OK'}")
         for problem in problems:
             print(f"  {problem}")

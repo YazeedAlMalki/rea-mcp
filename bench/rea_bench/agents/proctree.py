@@ -11,6 +11,9 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
+import threading
+from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
@@ -166,3 +169,73 @@ class ProcessTree:
                 pass
         if self.process.poll() is None:
             self.process.kill()
+
+
+@dataclass(frozen=True)
+class Captured:
+    """What a bounded run produced: whether it timed out, its exit code (None on timeout), and its output."""
+
+    timed_out: bool
+    returncode: int | None
+    stdout: bytes
+    stderr: bytes
+
+
+_DRAIN_GRACE_S = 5.0
+
+
+def run_captured(
+    command: list[str], *, cwd: Path, env: dict[str, str], stdin_text: str, timeout: float
+) -> Captured:
+    """Run a command to completion or kill its whole tree after timeout seconds; never waits without a bound."""
+    with tempfile.TemporaryFile() as err:
+        tree = ProcessTree(command, cwd=cwd, env=env, stderr=err)
+        process = tree.process
+        out: list[bytes] = []
+        stdout = process.stdout
+        stdin = process.stdin
+        assert stdout is not None and stdin is not None
+
+        def read() -> None:
+            try:
+                out.append(stdout.read())
+            except (OSError, ValueError):
+                pass
+
+        def write() -> None:
+            try:
+                stdin.write(stdin_text.encode("utf-8"))
+            except (OSError, ValueError):
+                pass
+            finally:
+                try:
+                    stdin.close()
+                except (OSError, ValueError):
+                    pass
+
+        threads = [threading.Thread(target=read, daemon=True), threading.Thread(target=write, daemon=True)]
+        for thread in threads:
+            thread.start()
+        timed_out = False
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            tree.kill_on_timeout()
+        try:
+            process.wait(timeout=_DRAIN_GRACE_S)
+        except subprocess.TimeoutExpired:
+            pass
+        for thread in threads:
+            thread.join(_DRAIN_GRACE_S)
+        if any(thread.is_alive() for thread in threads):
+            tree.close()
+            for thread in threads:
+                thread.join(_DRAIN_GRACE_S)
+        tree.close()
+        try:
+            stdout.close()
+        except (OSError, ValueError):
+            pass
+        err.seek(0)
+        return Captured(timed_out, None if timed_out else process.returncode, b"".join(out), err.read())

@@ -7,13 +7,24 @@ import json
 import os
 import subprocess
 import sys
+import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from bench_fakes import make_pe
+from bench_fakes import kill_recorded_pids, make_pe, write_heartbeat
 from rea_bench.__main__ import main
-from rea_bench.build import Builder, rebuild
+from rea_bench.build import (
+    Builder,
+    _build_environment,
+    _capture_environment,
+    _parse_environment,
+    msvc_environment,
+    rebuild,
+    run_build,
+)
+from rea_bench.models import TaskCard
 from rea_bench.leaks import scan_binaries, scan_git_history, scan_public_tree
 from rea_bench.private import PrivateStore, StoreError
 from rea_bench.selftest import run_selftest
@@ -547,3 +558,171 @@ def test_rebuild_cli_needs_a_store_and_reports_per_task(
     assert main(["rebuild", "--bench-root", str(repo / "bench"), "--task", "t-one", "--repo", str(repo)]) == 1
     assert "t-one: FAIL" in capsys.readouterr().out
     assert main(["rebuild", "--bench-root", str(repo / "bench"), "--task", "nope", "--repo", str(repo)]) == 2
+
+
+# ---- rebuild: process trees, environments and the command line -------------------------------------
+
+_HANG = (
+    "import pathlib, subprocess, sys, time\n"
+    "subprocess.Popen([sys.executable, {heartbeat!r}, {beat!r}])\n"
+    "for _ in range(200):\n"
+    "    if pathlib.Path({beat!r}).exists():\n"
+    "        break\n"
+    "    time.sleep(0.05)\n"
+    "time.sleep(60)\n"
+)
+
+
+@pytest.fixture(autouse=True)
+def _no_stray_processes(tmp_path: Path) -> Iterator[None]:
+    """Whatever a test does, no heartbeat process it started outlives it."""
+    yield
+    kill_recorded_pids(tmp_path)
+
+
+def _hang_program(tmp_path: Path) -> tuple[str, Path]:
+    heartbeat = write_heartbeat(tmp_path / "hb")
+    beat = tmp_path / "hb" / "beat.txt"
+    return _HANG.format(heartbeat=str(heartbeat), beat=str(beat)), beat
+
+
+def _assert_beat_stopped(beat: Path) -> None:
+    assert beat.exists()
+    time.sleep(0.5)
+    size = beat.stat().st_size
+    time.sleep(0.5)
+    assert beat.stat().st_size == size
+
+
+def test_a_timed_out_build_kills_the_whole_tree(tmp_path: Path) -> None:
+    program, beat = _hang_program(tmp_path)
+    script = tmp_path / "hang.py"
+    script.write_text(program, encoding="utf-8")
+    started = time.monotonic()
+    with pytest.raises(OSError, match="timed out"):
+        run_build([sys.executable, str(script)], tmp_path, dict(os.environ), 5)
+    assert time.monotonic() - started < 30
+    _assert_beat_stopped(beat)
+
+
+def test_temp_folders_are_removed_after_a_failure_and_after_a_timeout(tmp_path: Path) -> None:
+    repo, store = _rebuild_setup(tmp_path, deterministic=True)
+    card = load_cards(repo / "bench")[0]
+    program, beat = _hang_program(tmp_path)
+    script = tmp_path / "hang.py"
+    script.write_text(program, encoding="utf-8")
+    seen: list[Path] = []
+
+    def failing(source_dir: Path, out_dir: Path) -> None:
+        seen.append(out_dir)
+        (out_dir / "partial.bin").write_bytes(b"x")
+        run_build([sys.executable, "-c", "import sys; sys.exit(3)"], tmp_path, dict(os.environ), 30)
+
+    def hanging(source_dir: Path, out_dir: Path) -> None:
+        seen.append(out_dir)
+        run_build([sys.executable, str(script)], tmp_path, dict(os.environ), 5)
+
+    assert "exited with 3" in rebuild(card, store, repo / "bench", builder=failing)[0]
+    assert "timed out" in rebuild(card, store, repo / "bench", builder=hanging)[0]
+    assert len(seen) == 2 and not any(path.exists() for path in seen)
+    _assert_beat_stopped(beat)
+
+
+def test_a_timed_out_behaviour_case_kills_the_whole_tree(tmp_path: Path) -> None:
+    program, beat = _hang_program(tmp_path)
+    repo = _repo(tmp_path)
+    _prog_task(repo, "t-one", deterministic=False, content=program)
+    store = _store(tmp_path, repo)
+    _behaviour_key(store.root, "t-one", [{"expect_stdout_contains": "x", "file": "tool.py"}])
+    card = load_cards(repo / "bench")[0]
+    started = time.monotonic()
+    problems = rebuild(
+        card, store, repo / "bench", builder=_builder(program), launcher=_LAUNCH, case_timeout=5
+    )
+    assert time.monotonic() - started < 60
+    assert problems == ["new build: case 1 failed", "committed binary: case 1 failed"]
+    _assert_beat_stopped(beat)
+
+
+def test_cases_see_no_secrets_and_cannot_change_the_committed_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sentinel-key")
+    monkeypatch.setenv("REA_BENCH_PRIVATE", str(tmp_path / "private"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    program = (
+        "import os, pathlib\n"
+        "names = ('ANTHROPIC_API_KEY', 'REA_BENCH_PRIVATE', 'CLAUDE_CONFIG_DIR')\n"
+        "pathlib.Path('scratch.txt').write_text('written')\n"
+        "print('leak' if any(n in os.environ for n in names) else 'clean')\n"
+    )
+    repo = _repo(tmp_path)
+    _prog_task(repo, "t-one", deterministic=False, content=program)
+    store = _store(tmp_path, repo)
+    _behaviour_key(store.root, "t-one", [{"expect_stdout_contains": "clean", "file": "tool.py"}])
+    card = load_cards(repo / "bench")[0]
+    folder = repo / "bench" / "tasks" / "t-one"
+    before = sorted(p.name for p in folder.iterdir())
+    assert rebuild(card, store, repo / "bench", builder=_builder(program), launcher=_LAUNCH) == []
+    assert sorted(p.name for p in folder.iterdir()) == before
+
+
+def test_build_environment_drops_assistant_and_private_names() -> None:
+    env = _build_environment({"PATH": "p", "anthropic_api_key": "k", "CLAUDE_X": "1", "REA_BENCH_PRIVATE": "z", "FOO": "a"})
+    assert env == {"PATH": "p", "FOO": "a"}
+
+
+def test_parse_environment() -> None:
+    text = "=C:=C:\\work\nFOO=a=b\nEMPTY=\n\nnot a pair\nPATH=x;y\n"
+    assert _parse_environment(text) == {"FOO": "a=b", "EMPTY": "", "PATH": "x;y"}
+    assert _parse_environment("") == {}
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="vcvars batch files are a Windows thing")
+def test_vcvars_capture_works_in_a_folder_with_a_space_and_keeps_equals_signs(tmp_path: Path) -> None:
+    folder = tmp_path / "with space"
+    folder.mkdir()
+    bat = folder / "vc vars.bat"
+    bat.write_text("@echo off\r\nset FOO=a=b\r\n", encoding="utf-8")
+    captured = _capture_environment(bat)
+    assert captured is not None and captured["FOO"] == "a=b"
+    assert msvc_environment(bat) == captured
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="vcvars batch files are a Windows thing")
+def test_a_failed_vcvars_capture_falls_back_to_none(tmp_path: Path) -> None:
+    bad = tmp_path / "bad.bat"
+    bad.write_text("@echo off\r\nexit /b 1\r\n", encoding="utf-8")
+    odd = tmp_path / "odd.bat"
+    odd.write_bytes(b"@echo off\r\necho \xff\xfe\r\nexit /b 1\r\n")
+    assert _capture_environment(bad) is None
+    assert _capture_environment(odd) is None
+    assert _capture_environment(tmp_path / "missing.bat") is None
+
+
+def test_the_command_line_survives_a_task_that_raises_and_runs_all_cards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path)
+    _prog_task(repo, "t-one", deterministic=True)
+    _prog_task(repo, "t-two", deterministic=True)
+    store = _store(tmp_path, repo)
+    monkeypatch.setenv("REA_BENCH_PRIVATE", str(store.root))
+    monkeypatch.setenv("REA_BENCH_RUNS", str(tmp_path / "runs"))
+    bench = str(repo / "bench")
+    import rea_bench.__main__ as cli
+
+    monkeypatch.setattr(cli, "rebuild", lambda card, store, bench_root: [])
+    assert main(["rebuild", "--bench-root", bench, "--repo", str(repo)]) == 0
+    assert capsys.readouterr().out.splitlines() == ["t-one: OK", "t-two: OK"]
+
+    def flaky(card: TaskCard, store: PrivateStore, bench_root: Path) -> list[str]:
+        if card.id == "t-one":
+            raise OSError("disk on fire\nsecond line")
+        return []
+
+    monkeypatch.setattr(cli, "rebuild", flaky)
+    assert main(["rebuild", "--bench-root", bench, "--repo", str(repo)]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "t-one: FAIL" and "disk on fire" in out[1] and "second line" not in out[1]
+    assert out[-1] == "t-two: OK"

@@ -152,6 +152,11 @@ def _allowed(name: str) -> bool:
     return key in _ENV_ALLOWED or key.startswith("LC_")
 
 
+def allowlisted_environment() -> dict[str, str]:
+    """The current environment cut down to the allowlist: no keys, no CLAUDE*, ANTHROPIC*, MCP_* or private paths."""
+    return {name: value for name, value in os.environ.items() if _allowed(name)}
+
+
 class ClaudeShellAgent:
     """Runs the Claude Code CLI headless in a prepared run folder."""
 
@@ -204,7 +209,7 @@ class ClaudeShellAgent:
 
     def _environment(self, folders: RunFolders) -> dict[str, str]:
         """The child's environment, from the allowlist; raises AuthError when the chosen sign-in cannot work."""
-        env = {name: value for name, value in os.environ.items() if _allowed(name)}
+        env = allowlisted_environment()
         env["CLAUDE_CONFIG_DIR"] = str(folders.config)
         if self.deny and "PATH" in env:
             kept = [e for e in env["PATH"].split(os.pathsep) if not e or not any(path_inside(Path(e), d) for d in self.deny)]

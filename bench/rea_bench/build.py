@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable, Sequence
+from functools import cache
 from pathlib import Path
 
+from rea_bench.agents.proctree import run_captured
+from rea_bench.agents.shell import allowlisted_environment
 from rea_bench.models import BehaviourCase, TaskCard
 from rea_bench.private import PrivateStore, StoreError
 
@@ -16,9 +20,9 @@ Builder = Callable[[Path, Path], None]
 """Takes (source_dir, out_dir) and writes the task's files into out_dir; raises OSError on failure."""
 
 _BUILD_TIMEOUT = 15 * 60
+_BLOCKED_PREFIXES = ("ANTHROPIC", "CLAUDE", "REA_BENCH_")
 _CASE_TIMEOUT = 10
 _VSWHERE = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
-_MSVC_CACHE: list[dict[str, str] | None] = []
 
 
 def _find_vcvars() -> Path | None:
@@ -32,7 +36,7 @@ def _find_vcvars() -> Path | None:
                 "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
                 "-find", r"VC\Auxiliary\Build\vcvars64.bat",
             ],
-            capture_output=True, text=True, timeout=60, check=False,
+            capture_output=True, text=True, errors="replace", timeout=60, check=False,
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -40,33 +44,58 @@ def _find_vcvars() -> Path | None:
     return Path(lines[0]) if lines and Path(lines[0]).is_file() else None
 
 
-def msvc_environment() -> dict[str, str] | None:
-    """The environment after vcvars64.bat, or None when the C++ tools are not installed. Cached per process."""
-    if _MSVC_CACHE:
-        return _MSVC_CACHE[0]
-    result: dict[str, str] | None = None
-    vcvars = _find_vcvars()
-    if vcvars is not None:
-        try:
-            done = subprocess.run(
-                ["cmd", "/d", "/c", f'call "{vcvars}" >nul && set'],
-                capture_output=True, text=True, timeout=120, check=False,
-            )
-        except (OSError, subprocess.SubprocessError):
-            done = None
-        if done is not None and done.returncode == 0:
-            captured: dict[str, str] = {}
-            for line in done.stdout.splitlines():
-                name, sep, value = line.partition("=")
-                if sep and name:
-                    captured[name] = value
-            result = captured or None
-    _MSVC_CACHE.append(result)
-    return result
+def _parse_environment(text: str) -> dict[str, str]:
+    """The NAME=value lines of `set` output. Splits on the first '='; skips hidden '=C:' style entries."""
+    parsed: dict[str, str] = {}
+    for line in text.splitlines():
+        if line.startswith("="):
+            continue
+        name, sep, value = line.partition("=")
+        if sep and name:
+            parsed[name] = value
+    return parsed
+
+
+def _capture_environment(vcvars: Path) -> dict[str, str] | None:
+    """The environment after running a vcvars batch file, or None if that fails in any way."""
+    command = f'cmd /d /s /c "call "{vcvars}" >nul && set"'
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=120, check=False)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    if done.returncode != 0:
+        return None
+    return _parse_environment(done.stdout) or None
+
+
+@cache
+def msvc_environment(vcvars: Path | None = None) -> dict[str, str] | None:
+    """The environment after vcvars64.bat (found with vswhere unless given), or None. Cached per process."""
+    found = _find_vcvars() if vcvars is None else vcvars
+    return None if found is None else _capture_environment(found)
+
+
+def _build_environment(base: dict[str, str] | None) -> dict[str, str]:
+    """The environment for a build: the given one (or ours) minus every assistant, API-key and bench-private name."""
+    source = dict(os.environ) if base is None else dict(base)
+    return {name: value for name, value in source.items() if not name.upper().startswith(_BLOCKED_PREFIXES)}
 
 
 def _tail(text: str, lines: int = 20) -> str:
     return "\n".join(text.splitlines()[-lines:])
+
+
+def run_build(command: list[str], source_dir: Path, env: dict[str, str], timeout: float) -> None:
+    """Run a build command; on a non-zero exit or a timeout (the whole process tree is killed) raise OSError."""
+    try:
+        done = run_captured(command, cwd=source_dir, env=env, stdin_text="", timeout=timeout)
+    except OSError as error:
+        raise OSError(f"the build could not be started ({error})") from None
+    if done.timed_out:
+        raise OSError(f"the build timed out after {timeout:g} seconds and was stopped")
+    if done.returncode != 0:
+        text = (done.stdout + done.stderr).decode("utf-8", errors="replace")
+        raise OSError(f"the build exited with {done.returncode}:\n{_tail(text)}")
 
 
 def default_builder(source_dir: Path, out_dir: Path) -> None:
@@ -74,20 +103,11 @@ def default_builder(source_dir: Path, out_dir: Path) -> None:
     script = source_dir / "build.ps1"
     if not script.is_file():
         raise OSError("build.ps1 is missing from the task's sources")
-    env = msvc_environment()
-    try:
-        done = subprocess.run(
-            [
-                "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                "-File", str(script), "-Out", str(out_dir),
-            ],
-            cwd=source_dir, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-            errors="replace", timeout=_BUILD_TIMEOUT, check=False,
-        )
-    except subprocess.TimeoutExpired:
-        raise OSError(f"the build timed out after {_BUILD_TIMEOUT // 60} minutes") from None
-    if done.returncode != 0:
-        raise OSError(f"the build exited with {done.returncode}:\n{_tail(done.stdout + done.stderr)}")
+    command = [
+        "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+        "-File", str(script), "-Out", str(out_dir),
+    ]
+    run_build(command, source_dir, _build_environment(msvc_environment()), _BUILD_TIMEOUT)
 
 
 def _sha256(path: Path) -> str:
@@ -117,13 +137,15 @@ def _passes(
     if not target.is_file():
         return False
     try:
-        done = subprocess.run(
-            [*launcher, str(target), *case.args], input=case.stdin, capture_output=True, text=True,
-            errors="replace", timeout=timeout, cwd=folder, check=False,
+        done = run_captured(
+            [*launcher, str(target), *case.args], cwd=folder, env=allowlisted_environment(),
+            stdin_text=case.stdin, timeout=timeout,
         )
-    except (OSError, subprocess.SubprocessError):
+    except OSError:
         return False
-    return case.expect_stdout_contains in done.stdout
+    if done.timed_out:
+        return False
+    return case.expect_stdout_contains in done.stdout.decode("utf-8", errors="replace")
 
 
 def _behaviour_problems(
@@ -161,13 +183,14 @@ def rebuild(
 ) -> list[str]:
     """Build the card's task from its private sources and compare with the committed files; empty means it passes.
 
-    Deterministic cards must reproduce every file's SHA-256. Others must pass every behaviour case in the key,
+    The keyword arguments `launcher` (a command prefix) and `case_timeout` are seams for tests; callers leave
+    them alone. Deterministic cards must reproduce every file's SHA-256. Others must pass every behaviour case in the key,
     both for the new build and for the committed binary. Problems name files and case numbers, never expected
     text, arguments or input.
     """
     build = default_builder if builder is None else builder
     source_dir = store.root / "sources" / card.id
-    with tempfile.TemporaryDirectory(prefix="rea-bench-build-") as temp:
+    with tempfile.TemporaryDirectory(prefix="rea-bench-build-", ignore_cleanup_errors=True) as temp:
         out_dir = Path(temp)
         try:
             build(source_dir, out_dir)
@@ -177,6 +200,19 @@ def rebuild(
         if problems:
             return problems
         if card.deterministic_build:
-            return [f"{name}: rebuilt file differs from the committed hash" for name in card.files if _sha256(out_dir / name) != card.sha256[name]]
-        return _behaviour_problems(card, store, out_dir, bench_root / "tasks" / card.id, launcher, case_timeout)
-
+            return [
+                f"{name}: rebuilt file differs from the committed hash"
+                for name in card.files
+                if _sha256(out_dir / name) != card.sha256[name]
+            ]
+        # Cases run on a copy of the committed files, so nothing a binary writes lands in the repo.
+        with tempfile.TemporaryDirectory(prefix="rea-bench-committed-", ignore_cleanup_errors=True) as copy:
+            copied = Path(copy)
+            for name in card.files:
+                target = copied / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    shutil.copy2(bench_root / "tasks" / card.id / name, target)
+                except OSError:
+                    return [f"committed binary: {name} cannot be read"]
+            return _behaviour_problems(card, store, out_dir, copied, launcher, case_timeout)

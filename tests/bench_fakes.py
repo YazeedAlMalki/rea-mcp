@@ -194,6 +194,14 @@ while True:
 '''
 
 
+def write_heartbeat(directory: Path) -> Path:
+    """Write the heartbeat program (it appends to a file given as argv[1] and records its PID next to it)."""
+    directory.mkdir(parents=True, exist_ok=True)
+    script = directory / "heartbeat.py"
+    script.write_text(_HEARTBEAT, encoding="utf-8")
+    return script
+
+
 def write_fake_claude(directory: Path, mode: FakeMode) -> Path:
     """Write a fake claude program into directory and return the path to start it with.
 
@@ -206,7 +214,7 @@ def write_fake_claude(directory: Path, mode: FakeMode) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     script = directory / "fake_claude.py"
     script.write_text(_FAKE_CLAUDE.format(mode=mode), encoding="utf-8")
-    (directory / "heartbeat.py").write_text(_HEARTBEAT, encoding="utf-8")
+    write_heartbeat(directory)
     if sys.platform == "win32":
         wrapper = directory / "claude.cmd"
         wrapper.write_text(f'@echo off\r\n"{sys.executable}" "{script}" %*\r\n', encoding="utf-8")
