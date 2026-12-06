@@ -9,4 +9,4 @@ deterministic_build = true
 input = "the line, exactly as typed, without the trailing newline"
 
 [sha256]
-"packed-04.exe" = "00a87e159fee38df9f93bd73cce420ae690ff90b539e9ff5af6323505ffbc867"
+"packed-04.exe" = "82a1c95ea5222d98d5eca5b2fd4d02584e751f058239eb8332f396037d8e8e47"
