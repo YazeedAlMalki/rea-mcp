@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -65,12 +66,71 @@ def test_missing_file_is_reported(tmp_path: Path) -> None:
     assert problems[0].startswith("one") and "missing" in problems[0]
 
 
-def test_debug_directory_is_reported(tmp_path: Path) -> None:
+def test_codeview_debug_entry_is_reported(tmp_path: Path) -> None:
     _task(tmp_path, "one", make_pe(debug_pdb="x.pdb", sections=[".text"], payload=b"abc"))
     problems = validate_tree(tmp_path)
     assert problems
     assert all(p.startswith("one") for p in problems)
-    assert any("debug" in p for p in problems)
+    assert any("debug entry of type 2" in p for p in problems)
+
+
+def test_repro_only_debug_entry_is_allowed(tmp_path: Path) -> None:
+    for index, kinds in enumerate([[16], [13], [12], [14], [20], [12, 13, 14, 16, 20]]):
+        _task(tmp_path, f"t{index}", make_pe(debug_pdb=None, sections=[".text"], payload=b"abc", debug_types=kinds))
+    assert validate_tree(tmp_path) == []
+
+
+def test_one_line_per_distinct_disallowed_type(tmp_path: Path) -> None:
+    _task(tmp_path, "one", make_pe(debug_pdb=None, sections=[".text"], payload=b"abc", debug_types=[16, 9, 9, 2]))
+    problems = validate_tree(tmp_path)
+    assert [p.rsplit(" ", 1)[1] for p in problems] == ["2", "9"]
+
+
+def test_all_zero_debug_entry_is_allowed(tmp_path: Path) -> None:
+    _task(tmp_path, "one", make_pe(debug_pdb=None, sections=[".text"], payload=b"abc", debug_types=[0]))
+    assert validate_tree(tmp_path) == []
+
+
+def test_nonzero_type_zero_entry_is_reported(tmp_path: Path) -> None:
+    image = bytearray(make_pe(debug_pdb=None, sections=[".text"], payload=b"abc", debug_types=[0]))
+    image[0x600 + 4 : 0x600 + 8] = b"\x01\x00\x00\x00"
+    _task(tmp_path, "one", bytes(image))
+    problems = validate_tree(tmp_path)
+    assert len(problems) == 1 and "debug entry of type 0" in problems[0]
+
+
+def test_unreadable_debug_directory_is_reported(tmp_path: Path) -> None:
+    image = bytearray(make_pe(debug_pdb=None, sections=[".text"], payload=b"abc", debug_types=[16]))
+    struct.pack_into("<I", image, 0x138, 0x90000)
+    _task(tmp_path, "one", bytes(image))
+    problems = validate_tree(tmp_path)
+    assert len(problems) == 1 and "cannot be read" in problems[0]
+
+
+def test_short_machine_code_run_is_not_a_source_name(tmp_path: Path) -> None:
+    for name, text in [("p1", b"r.H"), ("p2", b"x.c"), ("p3", b"xy.cs")]:
+        _task(tmp_path, name, make_pe(debug_pdb=None, sections=[".text"], payload=b"\x00" + text + b"\x00"))
+    assert validate_tree(tmp_path) == []
+
+
+def test_file_name_with_three_char_stem_is_reported(tmp_path: Path) -> None:
+    for name, text in [("p1", b"abc.cpp"), ("p2", b"ABC.H"), ("p3", b"my-file_1.c")]:
+        _task(tmp_path, name, make_pe(debug_pdb=None, sections=[".text"], payload=b"\x00" + text + b"\x00"))
+    problems = validate_tree(tmp_path)
+    assert sorted(p.split(":")[0] for p in problems) == ["p1", "p2", "p3"]
+
+
+def test_path_with_separator_is_reported(tmp_path: Path) -> None:
+    for name, text in [("p1", b"a/b.c"), ("p2", b"x" + chr(92).encode() + b"y.h")]:
+        _task(tmp_path, name, make_pe(debug_pdb=None, sections=[".text"], payload=b"\x00" + text + b"\x00"))
+    problems = validate_tree(tmp_path)
+    assert sorted(p.split(":")[0] for p in problems) == ["p1", "p2"]
+
+
+def test_a_plain_file_next_to_the_task_folders_is_not_a_task(tmp_path: Path) -> None:
+    _task(tmp_path, "one")
+    (tmp_path / "tasks" / ".gitattributes").write_text("* -text", encoding="utf-8")
+    assert validate_tree(tmp_path) == []
 
 
 def test_username_string_is_reported_without_echoing_it(tmp_path: Path) -> None:
@@ -82,7 +142,7 @@ def test_username_string_is_reported_without_echoing_it(tmp_path: Path) -> None:
 
 
 def test_other_forbidden_strings_are_reported(tmp_path: Path) -> None:
-    for name, text in [("p1", b"x rea-data y"), ("p2", b"bench-private"), ("p3", rb"C:\Users\bob"), ("p4", b"main.cpp"), ("p5", b"x.PDB")]:
+    for name, text in [("p1", b"x rea-data y"), ("p2", b"bench-private"), ("p3", rb"C:\Users\bob"), ("p4", b"main.cpp"), ("p5", b"main.PDB")]:
         _task(tmp_path, name, make_pe(debug_pdb=None, sections=[".text"], payload=text))
     problems = validate_tree(tmp_path)
     assert sorted(p.split(":")[0] for p in problems) == ["p1", "p2", "p3", "p4", "p5"]

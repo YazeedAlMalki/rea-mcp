@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import tomllib
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from rea_bench.models import AnswerKey, TaskCard, Tier
-from rea_bench.pe import pe_facts
+from rea_bench.pe import PeFacts, pe_facts
 from rea_bench.strings_scan import strings
 
 
@@ -57,6 +58,8 @@ _FORBIDDEN_TEXT: tuple[tuple[str, str], ...] = (
     ("c:" + chr(92) + "users","a user-profile path"),
 )
 _FORBIDDEN_ENDINGS = (".pdb", ".c", ".cpp", ".h", ".cs")
+_FILE_NAME_STEM = re.compile(r"[a-z0-9_.-]{3,}$")
+_ALLOWED_DEBUG_TYPES = frozenset({12, 13, 14, 16, 20})
 
 
 def _text_problem(text: str) -> str | None:
@@ -65,9 +68,24 @@ def _text_problem(text: str) -> str | None:
     for needle, rule in _FORBIDDEN_TEXT:
         if needle in lowered:
             return rule
-    if lowered.endswith(_FORBIDDEN_ENDINGS):
-        return "a source or symbol file name"
+    for ending in _FORBIDDEN_ENDINGS:
+        if not lowered.endswith(ending):
+            continue
+        if "\\" in lowered or "/" in lowered or _FILE_NAME_STEM.search(lowered[: -len(ending)]):
+            return "a source or symbol file name"
     return None
+
+
+def _debug_problems(card: TaskCard, name: str, facts: PeFacts) -> list[str]:
+    """Problems with the debug directory: unreadable, or an entry that is not on the allowed list."""
+    if facts.debug_unreadable:
+        return [f"{card.id}: file {name} has a debug directory that cannot be read"]
+    bad: set[int] = set()
+    for kind, blank in zip(facts.debug_types, facts.debug_blank, strict=True):
+        if kind in _ALLOWED_DEBUG_TYPES or (kind == 0 and blank):
+            continue
+        bad.add(kind)
+    return [f"{card.id}: file {name} has a debug entry of type {kind}" for kind in sorted(bad)]
 
 
 def _check_file(card: TaskCard, name: str, folder: Path) -> tuple[list[str], bool, tuple[str, ...]]:
@@ -80,9 +98,8 @@ def _check_file(card: TaskCard, name: str, folder: Path) -> tuple[list[str], boo
     if hashlib.sha256(data).hexdigest() != card.sha256[name]:
         problems.append(f"{card.id}: file {name} does not match its sha256")
     facts = pe_facts(data)
+    problems.extend(_debug_problems(card, name, facts))
     if facts.is_pe:
-        if facts.has_debug_directory:
-            problems.append(f"{card.id}: file {name} has a debug directory")
         if facts.pdb_path is not None:
             problems.append(f"{card.id}: file {name} names a PDB path")
         rules = sorted({rule for rule in map(_text_problem, strings(data)) if rule})

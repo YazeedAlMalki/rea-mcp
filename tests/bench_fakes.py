@@ -20,19 +20,28 @@ def _pad(data: bytes, size: int) -> bytes:
 
 
 def make_pe(
-    *, debug_pdb: str | None, sections: list[str], payload: bytes, pe32: bool = False
+    *,
+    debug_pdb: str | None,
+    sections: list[str],
+    payload: bytes,
+    pe32: bool = False,
+    debug_types: list[int] | None = None,
 ) -> bytes:
     """Build a minimal PE32+ image (PE32 when pe32 is true).
 
     The payload goes into the first section. When debug_pdb is given, one more
-    section holds a CodeView debug directory entry and its RSDS record.
+    section holds a CodeView debug directory entry and its RSDS record. With
+    debug_types, that section holds one entry per listed type instead (type 0 is
+    an all-zero entry); entries of type 2 point at the RSDS record from debug_pdb.
     """
     if not sections:
         raise ValueError("a PE image needs at least one section")
     names = list(sections)
     datas = [payload]
     datas += [b""] * (len(names) - 1)
-    if debug_pdb is not None:
+    wanted_types = debug_types if debug_types is not None else ([2] if debug_pdb is not None else [])
+    has_debug = debug_pdb is not None or debug_types is not None
+    if has_debug:
         names.append(".rdata")
         datas.append(b"")
     count = len(names)
@@ -48,17 +57,27 @@ def make_pe(
 
     debug_rva = 0
     debug_size = 0
-    if debug_pdb is not None:
+    if has_debug:
         last = count - 1
-        record = b"RSDS" + bytes(range(16)) + struct.pack("<I", 1) + debug_pdb.encode() + b"\x00"
-        record_offset = raw_ptrs[last] + _DEBUG_ENTRY
-        entry = struct.pack(
-            "<IIHHIIII", 0, 0, 0, 0, 2, len(record), rvas[last] + _DEBUG_ENTRY, record_offset
-        )
-        datas[last] = entry + record
+        table_size = _DEBUG_ENTRY * len(wanted_types)
+        record = b""
+        if debug_pdb is not None:
+            record = b"RSDS" + bytes(range(16)) + struct.pack("<I", 1) + debug_pdb.encode() + b"\x00"
+        record_offset = raw_ptrs[last] + table_size
+        entries = b""
+        for kind in wanted_types:
+            if kind == 0:
+                entries += b"\x00" * _DEBUG_ENTRY
+            elif kind == 2:
+                entries += struct.pack(
+                    "<IIHHIIII", 0, 0, 0, 0, 2, len(record), rvas[last] + table_size, record_offset
+                )
+            else:
+                entries += struct.pack("<IIHHIIII", 0, 0, 0, 0, kind, 0, 0, 0)
+        datas[last] = entries + record
         sizes[last] = max(sizes[last], (len(datas[last]) + _FILE_ALIGN - 1) // _FILE_ALIGN * _FILE_ALIGN)
         debug_rva = rvas[last]
-        debug_size = _DEBUG_ENTRY
+        debug_size = table_size
 
     e_lfanew = 0x80
     dos = _pad(b"MZ" + b"\x00" * 58 + struct.pack("<I", e_lfanew), e_lfanew)

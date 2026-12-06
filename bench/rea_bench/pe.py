@@ -17,9 +17,17 @@ class PeFacts:
     has_debug_directory: bool
     pdb_path: str | None
     section_names: tuple[str, ...]
+    debug_types: tuple[int, ...] = ()
+    debug_blank: tuple[bool, ...] = ()
+    debug_unreadable: bool = False
+    """debug_types: the Type of each debug entry, in order. debug_blank: whether that
+    whole 28-byte entry is zero. debug_unreadable: a debug directory exists but points outside the file."""
 
 
 _NOT_PE = PeFacts(is_pe=False, has_debug_directory=False, pdb_path=None, section_names=())
+_DEBUG_UNREADABLE = PeFacts(
+    is_pe=False, has_debug_directory=True, pdb_path=None, section_names=(), debug_unreadable=True
+)
 
 
 def _rva_to_offset(rva: int, sections: list[tuple[int, int, int, int]]) -> int | None:
@@ -66,22 +74,34 @@ def _parse(data: bytes) -> PeFacts:
         debug_rva, debug_size = struct.unpack_from("<II", data, dirs_at + 8 * _DEBUG_INDEX)
     has_debug = debug_rva != 0 and debug_size != 0
     pdb: str | None = None
+    types: list[int] = []
+    blank: list[bool] = []
     if has_debug:
         start = _rva_to_offset(debug_rva, spans)
         if start is None or start + debug_size > len(data):
-            return _NOT_PE
+            return _DEBUG_UNREADABLE
         for entry in range(debug_size // 28):
-            fields = struct.unpack_from("<IIHHIIII", data, start + 28 * entry)
+            raw_entry = data[start + 28 * entry : start + 28 * entry + 28]
+            fields = struct.unpack("<IIHHIIII", raw_entry)
             kind, record_size, record_at = fields[4], fields[5], fields[7]
+            types.append(kind)
+            blank.append(not any(raw_entry))
             if kind != _CODEVIEW or pdb is not None:
                 continue
             if record_at + record_size > len(data):
-                return _NOT_PE
+                return _DEBUG_UNREADABLE
             record = data[record_at : record_at + record_size]
             if record[:4] == b"RSDS":
                 path = record[24:].split(b"\x00", 1)[0]
                 pdb = path.decode("utf-8", errors="replace") or None
-    return PeFacts(is_pe=True, has_debug_directory=has_debug, pdb_path=pdb, section_names=tuple(names))
+    return PeFacts(
+        is_pe=True,
+        has_debug_directory=has_debug,
+        pdb_path=pdb,
+        section_names=tuple(names),
+        debug_types=tuple(types),
+        debug_blank=tuple(blank),
+    )
 
 
 def pe_facts(data: bytes) -> PeFacts:

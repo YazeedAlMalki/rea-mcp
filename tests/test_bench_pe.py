@@ -145,3 +145,34 @@ def test_truncation_at_every_offset_never_raises() -> None:
 def test_make_pe_needs_a_section() -> None:
     with pytest.raises(ValueError):
         make_pe(debug_pdb=None, sections=[], payload=b"")
+
+
+def _with_types(types: list[int]) -> bytes:
+    return make_pe(debug_pdb=None, sections=[".text"], payload=b"abc", debug_types=types)
+
+
+def test_debug_types_are_listed() -> None:
+    facts = pe_facts(_with_types([16, 13, 2]))
+    assert facts.debug_types == (16, 13, 2)
+    assert pe_facts(make_pe(debug_pdb=None, sections=[".text"], payload=b"abc")).debug_types == ()
+
+
+def test_all_zero_entry_is_marked_blank() -> None:
+    facts = pe_facts(_with_types([0, 16]))
+    assert facts.debug_types == (0, 16)
+    assert facts.debug_blank == (True, False)
+
+
+def test_nonzero_type_zero_entry_is_not_blank() -> None:
+    image = bytearray(_with_types([0]))
+    image[0x600 + 4 : 0x600 + 8] = b"\x01\x00\x00\x00"
+    facts = pe_facts(bytes(image))
+    assert facts.debug_types == (0,)
+    assert facts.debug_blank == (False,)
+
+
+def test_unreadable_debug_directory_is_flagged() -> None:
+    image = _good()
+    struct.pack_into("<I", image, 0x138, 0x90000)
+    assert pe_facts(bytes(image)).debug_unreadable
+    assert not pe_facts(bytes(_good())).debug_unreadable
