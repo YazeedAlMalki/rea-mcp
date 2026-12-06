@@ -16,7 +16,7 @@ from pathlib import Path
 
 from rea_bench.models import TaskCard
 
-_PATH_TOOLS = ("Read", "Edit", "Write", "Glob", "Grep")
+_PATH_TOOLS = ("Read", "Edit")
 _SETUP_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude", ".mcp.json")
 _AUTH_REFUSED = frozenset(n.lower() for n in ("CLAUDE.md", "CLAUDE.local.md", "settings.json", "settings.local.json", ".mcp.json"))
 _ALLOWED_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep"]
@@ -80,17 +80,24 @@ def check_run_root(run_root: Path, forbidden: list[Path], *, ceiling: Path | Non
 
 
 def deny_rules(path: Path) -> list[str]:
-    """Permission deny rules that keep the agent out of one path, for the path tools and for Bash."""
+    """Permission deny rules that keep the agent out of one path, for the path tools and for Bash.
+
+    The CLI matches path rules against Read and Edit only; a Read deny also covers Write, Glob and Grep. On
+    Windows the CLI normalizes a path to `/c/...` before matching, so the drive-free lower-case form is the one
+    that counts; the Bash rules match the raw command text, so they carry every spelling seen in a shell.
+    """
     resolved = path.resolve()
     native = str(resolved)
     forward = native.replace("\\", "/")
     if resolved.drive:
         bare = forward[0].lower() + forward[2:] if forward[1:2] == ":" else forward.lstrip("/")
-        prefixes = [f"//{forward}", f"//{bare}"]
+        prefixes = [f"//{bare}"]
+        shell_forms = [native, forward, f"/{bare}"]
     else:
         prefixes = [f"/{forward}"]
+        shell_forms = [native]
     rules = [f"{tool}({prefix}/**)" for tool in _PATH_TOOLS for prefix in prefixes]
-    rules.extend([f"Bash(*{native}*)", f"Bash(*{forward}*)"])
+    rules.extend(f"Bash(*{form}*)" for form in shell_forms)
     return list(dict.fromkeys(rules))
 
 

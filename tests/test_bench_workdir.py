@@ -131,14 +131,16 @@ def test_deny_rules_for_a_windows_path() -> None:
         resolved = Path("C:/Users/x/store").resolve()
         forward = str(resolved).replace("\\", "/")
         drive_free = forward[0].lower() + forward[2:]
-        for tool in ("Read", "Edit", "Write", "Glob", "Grep"):
-            assert f"{tool}(//{forward}/**)" in rules
-            assert f"{tool}(//{drive_free}/**)" in rules
+        # The CLI matches path rules against Read and Edit only; a Read deny also covers Write, Glob and Grep.
+        assert f"Read(//{drive_free}/**)" in rules
+        assert f"Edit(//{drive_free}/**)" in rules
+        assert not any(rule.startswith(("Write(", "Glob(", "Grep(")) for rule in rules)
         assert f"Bash(*{str(resolved)}*)" in rules
         assert f"Bash(*{forward}*)" in rules
-        assert len(rules) == len(set(rules)) == 12
+        assert f"Bash(*/{drive_free}*)" in rules
+        assert len(rules) == len(set(rules)) == 5
     else:
-        assert all(rule.startswith(("Read(/", "Edit(/", "Write(/", "Glob(/", "Grep(/", "Bash(*")) for rule in rules)
+        assert all(rule.startswith(("Read(/", "Edit(/", "Bash(*")) for rule in rules)
 
 
 def test_settings_deny_every_forbidden_path(tmp_path: Path) -> None:
@@ -224,8 +226,5 @@ def test_deny_rules_for_a_posix_path() -> None:
     assert deny_rules(Path(PurePosixPath("/home/x"))) == [
         "Read(//home/x/**)",
         "Edit(//home/x/**)",
-        "Write(//home/x/**)",
-        "Glob(//home/x/**)",
-        "Grep(//home/x/**)",
         "Bash(*/home/x*)",
     ]

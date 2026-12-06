@@ -29,3 +29,14 @@ python -m rea_bench holds <baseline> <candidate>
 
 `run` needs `ANTHROPIC_API_KEY` (or `--auth subscription`) and a `claude` executable. `validate --complete`
 also checks the task count per tier. Tests for the harness live in the repo's `tests/test_bench_*.py`.
+
+## What a run gets
+
+Each run is one fresh `work/` folder holding only the card's files and `TASK.md`, and one fresh `config/`
+folder used as `CLAUDE_CONFIG_DIR`. The settings file in `config/` pre-approves the file and shell tools,
+denies the private store, the repo and the user's `.claude` folder, and denies Bash commands that spell those
+paths; the CLI matches path rules through `Read` and `Edit` (a `Read` deny also covers `Write`, `Glob` and
+`Grep`), so those two carry the path rules. A scoped Bash deny also turns the PowerShell tool off. No MCP
+server is configured and the web tools are disallowed. The child environment is an allowlist, so no other
+`CLAUDE*`/`ANTHROPIC*`/`MCP_*` variable reaches it. The runner then scans the transcript for the canary and
+the denied paths, and a run that mentions one is marked contaminated.
