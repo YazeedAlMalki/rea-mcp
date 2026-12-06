@@ -150,6 +150,30 @@ def _word_pattern(word: str) -> re.Pattern[str] | None:
     return re.compile(r"(?<![0-9a-z])" + body + r"(?![0-9a-z])", re.IGNORECASE)
 
 
+def folded_immediates(data: bytes, secrets: list[str], *, gap: int = 8) -> list[int]:
+    """Indexes of secrets that appear split across instruction immediates rather than as one string.
+
+    A compiler can put an 8+ character value into two or more dword moves; each move then leaves only a
+    4-character printable run, so the whole value never shows up in one run. Splitting each secret into
+    4-byte blocks and allowing up to `gap` arbitrary bytes between blocks (the opcode, modrm and displacement
+    bytes of the next move) catches that. The blocks must appear in answer order and untransformed; a value
+    that is XORed or reordered at build time needs a disassembly pass, not this scan.
+    """
+    found: list[int] = []
+    for index, secret in enumerate(secrets):
+        raw = secret.encode("utf-8")
+        if len(raw) < 4:
+            continue
+        blocks = [raw[start : start + 4] for start in range(0, len(raw), 4)]
+        if len(blocks) > 1 and len(blocks[-1]) < 2:
+            blocks = blocks[:-2] + [blocks[-2] + blocks[-1]]
+        separator = b".{0,%d}" % gap
+        pattern = separator.join(re.escape(block) for block in blocks)
+        if re.search(pattern, data, re.DOTALL):
+            found.append(index)
+    return found
+
+
 def scan_binaries(bench_root: Path, secrets: list[str], vocabulary: list[str]) -> list[str]:
     """Search the printable strings of every task file: secrets anywhere, vocabulary as whole words."""
     try:
@@ -169,8 +193,12 @@ def scan_binaries(bench_root: Path, secrets: list[str], vocabulary: list[str]) -
                 continue
             texts = list(strings(data))
             lowered = [_fold(text) for text in texts]
+            direct = {index for index, secret in enumerate(folded) if any(secret in t for t in lowered)}
+            reports.extend(f"{where}: secret #{index}" for index in sorted(direct))
             reports.extend(
-                f"{where}: secret #{index}" for index, secret in enumerate(folded) if any(secret in t for t in lowered)
+                f"{where}: folded secret #{index}"
+                for index in folded_immediates(data, secrets)
+                if index not in direct
             )
             reports.extend(
                 f"{where}: word #{index}" for index, pattern in words if any(pattern.search(t) for t in texts)

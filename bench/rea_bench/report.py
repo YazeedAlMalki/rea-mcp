@@ -32,6 +32,7 @@ class Summary:
     cost_total_usd: float
     incomplete: tuple[str, ...] = ()
     task_ids: tuple[str, ...] = ()
+    unknown_cost_runs: int = 0
 
 
 def _count(records: list[RunRecord], n: int, verdict: str) -> int:
@@ -98,6 +99,7 @@ def summarise(records: list[RunRecord], tasks: int, *, runs: int = 3) -> Summary
         cost_total_usd=sum(u.cost_usd for u in used),
         incomplete=tuple(incomplete),
         task_ids=tuple(sorted(seen)),
+        unknown_cost_runs=sum(1 for r in records if r.usage is None),
     )
 
 

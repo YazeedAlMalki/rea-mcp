@@ -66,12 +66,16 @@ def check_run_root(run_root: Path, forbidden: list[Path], *, ceiling: Path | Non
         if _inside(root, path) or _inside(path, root):
             problems.append(f"run folder {root} overlaps forbidden path {path.resolve()}")
     stop = _comparable(ceiling) if ceiling is not None else None
+    reached = stop is None
     for folder in (root, *root.parents):
         for name in _SETUP_NAMES:
             if (folder / name).exists():
                 problems.append(f"{name} found in {folder}")
         if stop is not None and _comparable(folder) == stop:
+            reached = True
             break
+    if not reached:
+        problems.append(f"ceiling {ceiling} is not an ancestor of the run folder")
     return problems
 
 

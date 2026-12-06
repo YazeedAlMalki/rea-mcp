@@ -46,6 +46,14 @@ def test_run_root_must_be_empty_before_a_run(tmp_path: Path) -> None:
     assert check_run_root(tmp_path / "missing", [], ceiling=tmp_path) == []
 
 
+def test_ceiling_that_is_not_an_ancestor_is_reported(tmp_path: Path) -> None:
+    root = tmp_path / "run"
+    root.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    assert any("not an ancestor" in problem for problem in check_run_root(root, [], ceiling=elsewhere))
+
+
 def test_ancestor_claude_md_is_refused(tmp_path: Path) -> None:
     (tmp_path / "CLAUDE.md").write_text("rules", encoding="utf-8")
     root = tmp_path / "a" / "run"

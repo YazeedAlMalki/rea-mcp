@@ -79,6 +79,18 @@ def test_wide_run_at_start_is_not_clipped() -> None:
     assert "yz-Abc" not in found
 
 
+def test_wide_run_after_a_non_printable_non_nul_byte_is_not_clipped() -> None:
+    found = strings(b"\x01" + "Xyz-Abc".encode("utf-16-le"))
+    assert "Xyz-Abc" in found
+    assert "yz-Abc" not in found
+
+
+def test_clipped_variant_below_min_len_is_not_offered() -> None:
+    data = b"x" + "Abcd".encode("utf-16-le")
+    assert strings(data, min_len=4) == {"Abcd"}
+    assert "bcd" in strings(data, min_len=3)
+
+
 def test_pe32_stripped_image() -> None:
     facts = pe_facts(make_pe(debug_pdb=None, sections=[".text"], payload=b"abc", pe32=True))
     assert facts.is_pe

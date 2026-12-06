@@ -6,5 +6,6 @@ __pycache__/
 .mypy_cache/
 *.bak
 *.bak2
+bench/results/
 build/
 dist/

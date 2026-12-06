@@ -25,7 +25,7 @@ from rea_bench.build import (
     run_build,
 )
 from rea_bench.models import TaskCard
-from rea_bench.leaks import scan_binaries, scan_git_history, scan_public_tree
+from rea_bench.leaks import folded_immediates, scan_binaries, scan_git_history, scan_public_tree
 from rea_bench.private import PrivateStore, StoreError
 from rea_bench.selftest import run_selftest
 from rea_bench.tasks import load_cards
@@ -257,6 +257,35 @@ def test_tracked_file_deleted_from_the_working_tree_is_still_scanned(tmp_path: P
 def test_secret_in_binary_utf16_is_found(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     _task(repo, "one", make_pe(debug_pdb=None, sections=[".text"], payload=b"x\x00" + SECRET.encode("utf-16-le")))
+    assert scan_binaries(repo / "bench", [SECRET], []) == ["one/a.exe: secret #0"]
+
+
+def _split_moves(secret: str) -> bytes:
+    """The secret as consecutive dword moves, the way a compiler can fold an 8+ character value."""
+    raw = secret.encode()
+    pieces = [raw[start : start + 4] for start in range(0, len(raw), 4)]
+    out = b""
+    for index, piece in enumerate(pieces):
+        out += b"\xC7\x44\x24" + bytes([0x20 + 4 * index]) + piece
+    return out
+
+
+def test_a_secret_split_across_instruction_immediates_is_found(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _task(repo, "one", make_pe(debug_pdb=None, sections=[".text"], payload=_split_moves(SECRET)))
+    assert scan_binaries(repo / "bench", [SECRET], []) == ["one/a.exe: folded secret #0"]
+
+
+def test_folded_immediates_needs_every_block_in_order() -> None:
+    split = _split_moves("AbCdEfGh")
+    assert folded_immediates(split, ["AbCdEfGh"]) == [0]
+    assert folded_immediates(split, ["GhEfCdAb"]) == []
+    assert folded_immediates(split, ["AbCd"]) == [0]
+
+
+def test_a_secret_that_is_whole_is_not_reported_twice(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _task(repo, "one", make_pe(debug_pdb=None, sections=[".text"], payload=SECRET.encode()))
     assert scan_binaries(repo / "bench", [SECRET], []) == ["one/a.exe: secret #0"]
 
 

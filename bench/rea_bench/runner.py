@@ -15,7 +15,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from rea_bench.agents.base import Agent, AgentRun
 from rea_bench.checker import score
 from rea_bench.models import AgentAnswer, AuthMode, RunRecord, TaskCard, VerdictKind
-from rea_bench.private import PrivateStore, check_run_id
+from rea_bench.private import PrivateStore, StoreError, check_run_id
+from rea_bench.tasks import CardError, check_key_matches_card
 from rea_bench.workdir import RunFolders, RunRootError, check_run_root, clear_run, prepare_run
 
 SUMMARY_NAME = "summary.json"
@@ -97,22 +98,24 @@ def _parts(path: Path) -> list[str]:
     return parts[1:] if resolved.anchor else parts
 
 
-def _needles(canary: str, deny: list[Path]) -> list[str]:
-    """What must never appear in a transcript, in squashed form: the canary, and for each forbidden path its
-    path without the drive, its last two parts, and (under the home folder) the home-relative spellings."""
-    found: list[str] = [canary.lower()]
+def _needles(canary: str, deny: list[Path]) -> list[tuple[str, bool]]:
+    """What must never appear in a transcript, in squashed form: the canary (plain substring), and for each
+    forbidden path its path without the drive, its last two parts, and (under the home folder) the home-relative
+    spellings. Path needles are matched on a path boundary, so a longer name that merely starts the same way does
+    not count; a path with fewer than two parts is skipped because its needle would be a bare word."""
+    found: list[tuple[str, bool]] = [(_squash(canary), False)]
     home = _parts(Path.home())
     for path in deny:
         parts = _parts(path)
-        if not parts:
+        if len(parts) < 2:
             continue
-        found.append("/" + "/".join(parts))
-        found.append("/".join(parts[-2:]))
+        spellings = ["/" + "/".join(parts), "/".join(parts[-2:])]
         lowered = [part.lower() for part in parts]
         if len(parts) > len(home) and lowered[: len(home)] == [part.lower() for part in home]:
             rest = "/".join(parts[len(home):])
-            found.extend(f"{prefix}/{rest}" for prefix in ("~", "$home", "${home}", "%userprofile%"))
-    return list(dict.fromkeys(_squash(item) for item in found if item))
+            spellings.extend(f"{prefix}/{rest}" for prefix in ("~", "$home", "${home}", "%userprofile%"))
+        found.extend((_squash(item), True) for item in spellings if item)
+    return list(dict.fromkeys(found))
 
 
 def _carries_forbidden_tools(run: AgentRun) -> bool:
@@ -121,13 +124,27 @@ def _carries_forbidden_tools(run: AgentRun) -> bool:
     )
 
 
-def _transcript_leaks(run: AgentRun, needles: list[str]) -> bool:
+_PATH_NAME_CHAR = re.compile(r"[0-9a-z._-]")
+
+
+def _mentions(text: str, needle: str, *, boundary: bool) -> bool:
+    """Whether text holds needle; with boundary, the match must not run on into a longer path name."""
+    start = text.find(needle)
+    while start != -1:
+        end = start + len(needle)
+        if not boundary or end == len(text) or not _PATH_NAME_CHAR.match(text[end]):
+            return True
+        start = text.find(needle, start + 1)
+    return False
+
+
+def _transcript_leaks(run: AgentRun, needles: list[tuple[str, bool]]) -> bool:
     """True when the transcript mentions a forbidden place. A transcript that cannot be read counts as a leak."""
     try:
         text = _squash(run.transcript.read_bytes().decode("utf-8", errors="replace"))
     except OSError:
         return True
-    return any(needle in text for needle in needles)
+    return any(_mentions(text, needle, boundary=boundary) for needle, boundary in needles)
 
 
 def _read_answer(work: Path) -> AgentAnswer | None:
@@ -140,6 +157,9 @@ def _read_answer(work: Path) -> AgentAnswer | None:
 def _keep(folders: RunFolders, run: AgentRun, record: RunRecord, target: Path) -> None:
     """Move the run's evidence into the private store folder."""
     for source in (run.transcript, folders.work / ANSWER_NAME, folders.config / "stderr.txt"):
+        if source.is_symlink():
+            source.unlink()
+            continue
         if source.is_file():
             shutil.move(str(source), target / source.name)
     (target / "verdict.json").write_text(record.model_dump_json(indent=2), encoding="utf-8")
@@ -195,6 +215,11 @@ def run_benchmark(
     template = (bench_root / TEMPLATE_NAME).read_text(encoding="utf-8")
     needles = _needles(store.canary(), deny)
     selected = [card for card in cards if only is None or card.id in only]
+    for card in selected:
+        try:
+            check_key_matches_card(card, store.key(card.id))
+        except CardError as error:
+            raise StoreError(str(error)) from error
     plan = {(card.id, n) for card in selected for n in range(1, runs + 1)}
 
     def in_plan() -> list[RunRecord]:

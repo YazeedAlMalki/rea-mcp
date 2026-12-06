@@ -544,3 +544,48 @@ def test_cli_maps_a_missing_sign_in_to_exit_2(tmp_path: Path) -> None:
     done = _cli(tmp_path, env, claude, bench)
     assert done.returncode == 2
     assert "ANTHROPIC_API_KEY" in done.stdout
+
+
+def test_cli_run_refuses_runs_below_one() -> None:
+    from rea_bench.__main__ import build_parser
+
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(
+            ["run", "--claude", "x", "--model", "m", "--budget-usd", "1", "--run-id", "r", "--runs", "0"]
+        )
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="cmd.exe expansion only matters on Windows")
+def test_cli_maps_a_cmd_active_run_path_to_exit_2(tmp_path: Path) -> None:
+    bench, env, claude = _cli_world(tmp_path)
+    env["REA_BENCH_RUNS"] = str(tmp_path / "runs%x")
+    done = _cli(tmp_path, env, claude, bench)
+    assert done.returncode == 2
+    assert "Traceback" not in done.stderr
+    assert "cmd.exe" in done.stdout
+
+
+# ---- key/card agreement and transcript needles ----
+
+def test_a_key_that_does_not_match_its_card_is_refused_before_any_run(setup: Setup) -> None:
+    key = AnswerKey(
+        task_id="demo-task", fields={"other": FieldRule(match="exact", accept=[RIGHT])},
+        wrong_examples=[{"other": "made-up-wrong-value"}],
+    )
+    (setup.store.root / "keys" / "demo-task.json").write_text(key.model_dump_json(), encoding="utf-8")
+    agent = FakeAgent(_honest)
+    with pytest.raises(StoreError):
+        setup.go(agent)
+    assert agent.calls == 0
+
+
+def test_a_deny_path_with_one_part_makes_no_needle() -> None:
+    single = Path(Path.cwd().anchor) / "private"
+    assert runner_module._needles("canary-token", [single]) == [("canary-token", False)]
+
+
+def test_a_longer_name_that_starts_the_same_way_is_not_a_mention() -> None:
+    assert not runner_module._mentions("cat /work/rea-mcp-notes/x", "/work/rea-mcp", boundary=True)
+    assert runner_module._mentions("cat /work/rea-mcp/x", "/work/rea-mcp", boundary=True)
+    assert runner_module._mentions("cat /work/rea-mcp", "/work/rea-mcp", boundary=True)
+    assert runner_module._mentions("xx /work/rea-mcpzz", "/work/rea-mcp", boundary=False)

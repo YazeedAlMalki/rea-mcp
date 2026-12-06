@@ -148,7 +148,7 @@ def _run(args: argparse.Namespace, bench_root: Path) -> int:
             unknown_cost_usd=run_budget,
             on_record=lambda done, spend: _print_progress(done, spend, planned),
         )
-    except (AuthError, RunRootError, StoreError, SummaryError) as error:
+    except (AuthError, RunRootError, StoreError, SummaryError, ValueError) as error:
         print(f"run: {error}")
         return 2
     if result.capped:
@@ -187,7 +187,10 @@ def _report(folder: Path, runs: int) -> int:
         print(f"  {tier}: {rate * 100:.1f}%")
     print(f"False claims per run: {', '.join(str(n) for n in s.false_claims_per_run)}")
     print(f"Contaminated runs: {s.contaminated}")
-    print(f"Total tokens: {s.tokens_total}; cost: ${s.cost_total_usd:.2f}")
+    cost = f"Total tokens: {s.tokens_total}; cost: ${s.cost_total_usd:.2f}"
+    if s.unknown_cost_runs:
+        cost += f" (plus {s.unknown_cost_runs} run(s) with no usage event)"
+    print(cost)
     if s.incomplete:
         print("INCOMPLETE")
         for reason in s.incomplete:
@@ -240,7 +243,7 @@ def build_parser() -> argparse.ArgumentParser:
             sub.add_argument("--claude", type=Path, required=True, help="path to the claude executable")
             sub.add_argument("--model", required=True, help="model id")
             sub.add_argument("--auth", choices=["api-key", "subscription"], default="api-key")
-            sub.add_argument("--runs", type=int, default=3)
+            sub.add_argument("--runs", type=_positive_int, default=3)
             sub.add_argument("--timeout", type=int, default=1800, help="seconds per run")
             sub.add_argument("--budget-usd", type=float, required=True, help="stop starting runs once this much is spent")
             sub.add_argument("--run-budget-usd", type=float, default=2.0, help="cap for one run")

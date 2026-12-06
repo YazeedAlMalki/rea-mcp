@@ -80,8 +80,10 @@ def _debug_problems(card: TaskCard, name: str, facts: PeFacts) -> list[str]:
     """Problems with the debug directory: unreadable, or an entry that is not on the allowed list."""
     if facts.debug_unreadable:
         return [f"{card.id}: file {name} has a debug directory that cannot be read"]
+    if len(facts.debug_types) != len(facts.debug_blank):
+        return [f"{card.id}: file {name} has a debug directory that cannot be read"]
     bad: set[int] = set()
-    for kind, blank in zip(facts.debug_types, facts.debug_blank, strict=True):
+    for kind, blank in zip(facts.debug_types, facts.debug_blank):
         if kind in _ALLOWED_DEBUG_TYPES or (kind == 0 and blank):
             continue
         bad.add(kind)
@@ -99,11 +101,10 @@ def _check_file(card: TaskCard, name: str, folder: Path) -> tuple[list[str], boo
         problems.append(f"{card.id}: file {name} does not match its sha256")
     facts = pe_facts(data)
     problems.extend(_debug_problems(card, name, facts))
-    if facts.is_pe:
-        if facts.pdb_path is not None:
-            problems.append(f"{card.id}: file {name} names a PDB path")
-        rules = sorted({rule for rule in map(_text_problem, strings(data)) if rule})
-        problems.extend(f"{card.id}: file {name} contains text that looks like {rule}" for rule in rules)
+    if facts.is_pe and facts.pdb_path is not None:
+        problems.append(f"{card.id}: file {name} names a PDB path")
+    rules = sorted({rule for rule in map(_text_problem, strings(data)) if rule})
+    problems.extend(f"{card.id}: file {name} contains text that looks like {rule}" for rule in rules)
     return problems, facts.is_pe, facts.section_names
 
 

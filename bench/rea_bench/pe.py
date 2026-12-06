@@ -77,6 +77,8 @@ def _parse(data: bytes) -> PeFacts:
     types: list[int] = []
     blank: list[bool] = []
     if has_debug:
+        if debug_size < 28 or debug_size % 28 != 0:
+            return _DEBUG_UNREADABLE
         start = _rva_to_offset(debug_rva, spans)
         if start is None or start + debug_size > len(data):
             return _DEBUG_UNREADABLE

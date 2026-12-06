@@ -236,3 +236,19 @@ def test_cli_rejects_runs_below_one(tmp_path: Path) -> None:
     ok = _write(tmp_path / "ok", _grid([6, 6, 6]))
     assert _cli("report", str(ok), "--runs", "0").returncode == 2
     assert _cli("holds", str(ok), str(ok), "--runs", "-1").returncode == 2
+
+
+def test_runs_without_usage_are_counted_apart_from_the_known_cost() -> None:
+    records = _grid([6, 6, 6])
+    records[0] = _rec("task-0", 1, "solved", usage=None)
+    s = summarise(records, 30)
+    assert s.unknown_cost_runs == 1
+    assert s.cost_total_usd == pytest.approx(0.25 * (len(records) - 1))
+
+
+def test_cli_report_notes_runs_without_usage(tmp_path: Path) -> None:
+    records = _grid([6, 6, 6])
+    records[0] = _rec("task-0", 1, "solved", usage=None)
+    out = _cli("report", str(_write(tmp_path / "u", records)))
+    assert out.returncode == 0
+    assert "1 run(s) with no usage event" in out.stdout

@@ -107,6 +107,33 @@ def test_unreadable_debug_directory_is_reported(tmp_path: Path) -> None:
     assert len(problems) == 1 and "cannot be read" in problems[0]
 
 
+def test_debug_directory_size_that_is_not_whole_entries_is_unreadable(tmp_path: Path) -> None:
+    for index, size in enumerate((8, 30)):
+        image = bytearray(make_pe(debug_pdb=None, sections=[".text"], payload=b"abc", debug_types=[16]))
+        struct.pack_into("<I", image, 0x13C, size)
+        _task(tmp_path, f"t{index}", bytes(image))
+    problems = validate_tree(tmp_path)
+    assert sorted(p.split(":")[0] for p in problems) == ["t0", "t1"]
+    assert all("cannot be read" in p for p in problems)
+
+
+def test_non_pe_file_is_scanned_for_user_and_store_paths(tmp_path: Path) -> None:
+    folder = tmp_path / "tasks" / "one"
+    folder.mkdir(parents=True)
+    data = b'{"a": "C:\\Users\\bob"}' + b"\x00\x01" + b'{"b": "rea-data"}'
+    (folder / "app.asar").write_bytes(data)
+    (folder / "task.toml").write_text(
+        'id = "one"\ntier = "crackme"\nquestion = "What is it?"\nfiles = ["app.asar"]\n'
+        'deterministic_build = true\n[fields]\nx = "a value"\n[sha256]\n'
+        f'"app.asar" = "{_digest(data)}"\n',
+        encoding="utf-8",
+    )
+    problems = validate_tree(tmp_path)
+    assert len(problems) == 2
+    assert any("a user-profile path" in p for p in problems)
+    assert any("a private-store path" in p for p in problems)
+
+
 def test_short_machine_code_run_is_not_a_source_name(tmp_path: Path) -> None:
     for name, text in [("p1", b"r.H"), ("p2", b"x.c"), ("p3", b"xy.cs")]:
         _task(tmp_path, name, make_pe(debug_pdb=None, sections=[".text"], payload=b"\x00" + text + b"\x00"))
