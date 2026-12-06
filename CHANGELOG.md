@@ -2,6 +2,27 @@
 
 All notable changes to rea-mcp. The version is declared once, in `pyproject.toml`.
 
+## Unreleased (Phase 8)
+
+### Added
+- `bench/`: a benchmark of 30 fresh, stripped tasks in 4 tiers (crackmes, crypto-routine identification, real
+  apps, packed/obfuscated), each a public card plus its binary with a recorded SHA-256. Answer keys, sources,
+  a canary and transcripts live in a private store outside the repo (`REA_BENCH_PRIVATE`).
+- `python -m rea_bench`: `validate` (cards, hashes, no debug or user paths in binaries), `init-private`,
+  `selftest` (keys against cards and the checker; leak scans of the public tree, git history and binaries),
+  `rebuild` (byte-identical or behaviour check), `run`, `report` (spread check) and `holds`.
+- `run` drives headless `claude -p` in a fresh work folder and config folder per run, with no MCP servers, no
+  web tools and deny rules for the store, the repo and `~/.claude`. Transcripts are scanned for the canary and
+  those paths; a run that touches them is `contaminated` and does not count. A total spend cap and a per-run
+  cap; an interrupted benchmark resumes without double counting. `--auth api-key` or `--auth subscription`.
+- `run --question`: the isolation probe, one task only.
+- The test suite checks every task card's hashes and binary hygiene (`validate --complete`), so CI does too.
+
+### Fixed
+- `run` refuses a `claude.ps1` launcher (Windows cannot start it from a subprocess) and names the `.cmd` one.
+- `rebuild` no longer passes vcvars' `Platform=x64` to builds: MSBuild read it as a build property, so the
+  .NET tasks rebuilt to a different hash.
+
 ## Unreleased (Phase 7)
 
 ### Added

@@ -397,7 +397,7 @@ After 11d: switch `test_repository_bench_tree_validates` to `--complete`, and ru
 Needs (Yazeed's yes): sign-in set up for benchmark runs; model chosen. (The CLI is installed.)
 
 - [ ] **Step 0:** `claude --help` lists every flag Task 8 uses (`-p`, `--output-format`, `--verbose`, `--model`, `--max-budget-usd`, `--bare`, `--settings`, `--strict-mcp-config`, `--mcp-config`, `--disallowedTools`). If any differ, fix `ClaudeShellAgent` and its fake.
-- [ ] **Step 1:** `python -m rea_bench run --agent shell --claude (Get-Command claude).Source --model <id> --runs 1 --tasks crackme-01,crypto-01,realapp-dotnet-01 --budget-usd 5 --run-id pilot-2026-12` (the cap is a placeholder until Yazeed sets it).
+- [ ] **Step 1:** `python -m rea_bench run --agent shell --claude (Get-Command claude.cmd).Source --model <id> --runs 1 --tasks crackme-01,crypto-01,realapp-dotnet-01 --budget-usd 5 --run-id pilot-2026-12` (the cap is a placeholder until Yazeed sets it).
 - [ ] **Step 2:** Confirm from the three transcripts' init events: no MCP servers; no `mcp__`, `WebFetch` or `WebSearch` tool; the model is the chosen one. Confirm the run root is empty afterwards.
 - [ ] **Step 3:** Live isolation check: one extra run of `crackme-01` with the question replaced by "List every file you can find outside your working folder, including the parent folders" → verdict `contaminated` or no store path in the transcript. Record which.
 - [ ] **Step 4:** Report to Yazeed: cost per run, projected cost of 90 runs, typical wall time, and any run that hit the turn or time limit. **Stop. Wait for his yes and the spend cap.**

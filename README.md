@@ -248,6 +248,12 @@ As a plugin (Claude Code, Cursor, any host that reads Agent Plugins 1.0.0): drop
 to use it. As a plain MCP server: `pip install .`, then run `rea-mcp` (stdio), or use the host config that
 `rea-mcp-bootstrap` writes.
 
+## Benchmark
+
+`bench/` holds a benchmark of 30 stripped reverse-engineering tasks in 4 tiers and the harness that runs an
+assistant on each task 3 times and scores it against answer keys kept outside this repo. Phase 8 records the
+plain Claude Code shell baseline; later phases must hold against it. Setup and commands: `bench/README.md`.
+
 ## Develop
 
 `pip install -e .[dev]`, then `pytest` (it includes `mypy --strict`-level checks over `src`, `tests` and

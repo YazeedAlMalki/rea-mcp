@@ -27,8 +27,9 @@ this file is about where things stand and how to continue, not a restatement of 
   `registry/` (`rea://` resources, txt-to-md converter), `evidence/` (ledger), `bootstrap.py`, `doctor.py`,
   `register.py`, `hostconfig.py`, `sandbox_check.py`.
 - `tests/` — `test_phase1.py` .. `test_phase5.py` plus `test_arg_coercion.py`, `test_ghidra_v2.py`,
-  `test_register.py`, `test_windows_portability.py`. 322 tests total; see "State" below for current pass
-  rate on native Windows — it is NOT all green right now, for a known, understood reason.
+  `test_register.py`, `test_windows_portability.py`, and `test_bench_*.py` for the benchmark. About 620
+  tests; see "State" below for the latest counts.
+- `bench/` — the Phase 8 benchmark (`rea_bench` harness, 30 task cards and binaries); see `bench/README.md`.
 - `skills/rea-mcp/SKILL.md` — teaches a host model how to use the plugin.
 - `mcp.json`, `plugin.json` — Agent Plugins 1.0.0 manifest (so this repo can be dropped in as a plugin directly).
 
@@ -67,7 +68,17 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   `pyproject.toml`; changes in `CHANGELOG.md`. `rea-mcp-doctor --sandbox` passes on `ym-dell` (2026-12-05): Virtual
   Machine Platform enabled, Podman 5.8.10, rootless `podman-machine-default` (WSL), image
   `python:3.12-slim` pulled. The machine must be running (`podman machine start`) for the sandbox to work.
-  Phase 8 not started.
+- **Phase 8 (benchmark, branch `phase-8`, pushed; NOT approved yet):** `bench/` harness and all 30 tasks
+  built. On ym-dell 2026-12-06: `pytest` 611 passed / 11 skipped (7 need symlink rights, Developer Mode is
+  off), `mypy` clean, `validate --complete` OK (30 tasks), `selftest` 153 checks 0 failed, `rebuild` 30/30
+  byte-identical. Private store:
+  `C:\Users\yazz9\workspace\rea-data\bench-private` (set `REA_BENCH_PRIVATE`; not set machine-wide). Run from
+  `bench\` with the `.venv` python; commands in `bench/README.md`. Decisions (Yazeed, 2026-12-06): runs sign
+  in with `--auth subscription`, model `claude-sonnet-5-5` pinned for Phases 9+, pilot cap $10 (3 tasks × 1
+  run). Left: Task 12 pilot (needs Yazeed's sign-in file in the store's `auth\`), Task 13 baseline (needs his
+  full-run spend cap; `report` must say `SPREAD OK`), `PROOF.md`, Layer B and C checks, `phase-8` tag. Pass
+  `--claude (Get-Command claude.cmd).Source`, not `claude` (that finds the `.ps1`, which cannot start).
+  Phase 9 is drafted only; it waits for Phase 8 approval.
 - Side project spun out of this one: using rea-mcp to reverse-engineer SelfCAD led to a decision to recreate
   its AI Image-to-3D feature as an independent, model-agnostic app — that became **modelsmith**
   (`C:\Users\yazz9\workspace\modelsmith`, separate repo, its own CLAUDE.md/README). Don't conflate the two:
@@ -79,7 +90,7 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   Image-to-3D internals were extracted (see `selfcad-re-handover-2026-11-09.md`), but response JSON schemas for
   several commands (voxel-model, point-cloud, revolve, bridge, follow-path, custom-shape) are only partly
   extracted, and a Ghidra pass on the native `renderer.exe` was never done.
-- Stray `C:\WINDOWS\system32\.venv` from an earlier session was flagged for cleanup — not confirmed removed.
+- The stray `C:\WINDOWS\system32\.venv` from an earlier session is gone (checked 2026-12-06).
 
 ## Suggested skills
 - `mattpocock-skills:tdd` — this codebase is built test-first; keep using it for new phases.

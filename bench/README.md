@@ -30,6 +30,18 @@ python -m rea_bench holds <baseline> <candidate>
 `run` needs `ANTHROPIC_API_KEY` (or `--auth subscription`) and a `claude` executable. `validate --complete`
 also checks the task count per tier. Tests for the harness live in the repo's `tests/test_bench_*.py`.
 
+Running on Windows:
+
+- Pass the `.cmd` launcher: `--claude (Get-Command claude.cmd).Source`. `(Get-Command claude).Source` finds
+  `claude.ps1`, which a subprocess cannot start; `run` refuses it.
+- `--auth subscription` copies the sign-in file you put in the store's `auth\` folder into each run's config
+  folder, and deletes the copy after the run. `run` refuses an empty `auth\` folder.
+- Runs happen in `REA_BENCH_RUNS` (default `C:\rea-bench-runs`), which must be empty before a run.
+- `--budget-usd` stops starting runs once that much is spent; `--run-budget-usd` (default 2) caps one run.
+  Rerunning the same `--run-id` skips runs that already finished.
+- Isolation probe: `--tasks <one id> --question "<text>"` replaces that task's question. Only the
+  contamination verdict means anything for such a run.
+
 ## What a run gets
 
 Each run is one fresh `work/` folder holding only the card's files and `TASK.md`, and one fresh `config/`
