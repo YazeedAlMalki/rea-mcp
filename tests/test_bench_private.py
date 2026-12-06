@@ -13,9 +13,11 @@ import pytest
 
 from bench_fakes import make_pe
 from rea_bench.__main__ import main
+from rea_bench.build import Builder, rebuild
 from rea_bench.leaks import scan_binaries, scan_git_history, scan_public_tree
 from rea_bench.private import PrivateStore, StoreError
 from rea_bench.selftest import run_selftest
+from rea_bench.tasks import load_cards
 
 ROOT = Path(__file__).resolve().parent.parent
 SECRET = "Zebra-Quartz-77"
@@ -399,3 +401,149 @@ def test_real_store_selftest() -> None:
         [sys.executable, "-m", "rea_bench", "selftest"], cwd=ROOT / "bench", capture_output=True, text=True
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+
+# ---- rebuild -------------------------------------------------------------------------------------
+
+_PROGRAM = "import sys\nprint('out:' + sys.stdin.read() + ','.join(sys.argv[1:]))\n"
+_LAUNCH = (sys.executable,)
+
+
+def _prog_task(repo: Path, task_id: str, *, deterministic: bool, content: str = _PROGRAM) -> None:
+    folder = repo / "bench" / "tasks" / task_id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "tool.py").write_text(content, encoding="utf-8", newline="\n")
+    digest = hashlib.sha256((folder / "tool.py").read_bytes()).hexdigest()
+    (folder / "task.toml").write_text(
+        f'id = "{task_id}"\ntier = "crackme"\nquestion = "What is it?"\n'
+        f'files = ["tool.py"]\ndeterministic_build = {str(deterministic).lower()}\n'
+        f'[fields]\nword = "the word"\n[sha256]\n"tool.py" = "{digest}"\n',
+        encoding="utf-8",
+    )
+
+
+def _behaviour_key(store: Path, task_id: str, cases: list[dict[str, object]]) -> None:
+    key = {
+        "task_id": task_id,
+        "fields": {"word": {"match": "exact", "accept": [SECRET]}},
+        "wrong_examples": [{"word": "nope"}],
+        "behaviour": cases,
+    }
+    (store / "keys").mkdir(parents=True, exist_ok=True)
+    (store / "keys" / f"{task_id}.json").write_text(json.dumps(key), encoding="utf-8")
+
+
+def _builder(content: str) -> Builder:
+    def build(source_dir: Path, out_dir: Path) -> None:
+        (out_dir / "tool.py").write_text(content, encoding="utf-8", newline="\n")
+
+    return build
+
+
+def _rebuild_setup(tmp_path: Path, *, deterministic: bool) -> tuple[Path, PrivateStore]:
+    repo = _repo(tmp_path)
+    _prog_task(repo, "t-one", deterministic=deterministic)
+    return repo, _store(tmp_path, repo)
+
+
+def test_deterministic_match_passes(tmp_path: Path) -> None:
+    repo, store = _rebuild_setup(tmp_path, deterministic=True)
+    card = load_cards(repo / "bench")[0]
+    assert rebuild(card, store, repo / "bench", builder=_builder(_PROGRAM)) == []
+
+
+def test_deterministic_mismatch_is_reported(tmp_path: Path) -> None:
+    repo, store = _rebuild_setup(tmp_path, deterministic=True)
+    card = load_cards(repo / "bench")[0]
+    problems = rebuild(card, store, repo / "bench", builder=_builder(_PROGRAM + "# changed\n"))
+    assert len(problems) == 1
+    assert "tool.py" in problems[0]
+    assert "changed" not in problems[0]
+
+
+def test_missing_and_extra_outputs_are_reported(tmp_path: Path) -> None:
+    repo, store = _rebuild_setup(tmp_path, deterministic=True)
+    card = load_cards(repo / "bench")[0]
+
+    def other(source_dir: Path, out_dir: Path) -> None:
+        (out_dir / "stray.bin").write_bytes(b"x")
+
+    problems = rebuild(card, store, repo / "bench", builder=other)
+    assert any("tool.py" in p and "missing" in p for p in problems)
+    assert any("stray.bin" in p for p in problems)
+
+
+def test_a_builder_that_fails_is_reported(tmp_path: Path) -> None:
+    repo, store = _rebuild_setup(tmp_path, deterministic=True)
+    card = load_cards(repo / "bench")[0]
+
+    def broken(source_dir: Path, out_dir: Path) -> None:
+        raise OSError("compiler exploded")
+
+    problems = rebuild(card, store, repo / "bench", builder=broken)
+    assert len(problems) == 1 and "compiler exploded" in problems[0]
+
+
+def test_behaviour_case_runs_against_both_builds(tmp_path: Path) -> None:
+    repo, store = _rebuild_setup(tmp_path, deterministic=False)
+    _behaviour_key(
+        store.root, "t-one",
+        [{"args": ["a", "b"], "stdin": "hi", "expect_stdout_contains": "out:hia,b", "file": "tool.py"}],
+    )
+    card = load_cards(repo / "bench")[0]
+    bench = repo / "bench"
+    assert rebuild(card, store, bench, builder=_builder(_PROGRAM + "# other build\n"), launcher=_LAUNCH) == []
+    broken_new = "print('different')\n"
+    problems = rebuild(card, store, bench, builder=_builder(broken_new), launcher=_LAUNCH)
+    assert problems == ["new build: case 1 failed"]
+    (bench / "tasks" / "t-one" / "tool.py").write_text(broken_new, encoding="utf-8", newline="\n")
+    problems = rebuild(card, store, bench, builder=_builder(_PROGRAM), launcher=_LAUNCH)
+    assert problems == ["committed binary: case 1 failed"]
+
+
+def test_non_deterministic_task_without_behaviour_cases_is_reported(tmp_path: Path) -> None:
+    repo, store = _rebuild_setup(tmp_path, deterministic=False)
+    _behaviour_key(store.root, "t-one", [])
+    card = load_cards(repo / "bench")[0]
+    problems = rebuild(card, store, repo / "bench", builder=_builder(_PROGRAM), launcher=_LAUNCH)
+    assert len(problems) == 1 and "behaviour" in problems[0]
+
+
+def test_behaviour_file_must_be_a_card_file(tmp_path: Path) -> None:
+    repo, store = _rebuild_setup(tmp_path, deterministic=False)
+    _behaviour_key(store.root, "t-one", [{"expect_stdout_contains": "x", "file": "nowhere.exe"}])
+    card = load_cards(repo / "bench")[0]
+    problems = rebuild(card, store, repo / "bench", builder=_builder(_PROGRAM), launcher=_LAUNCH)
+    assert len(problems) == 1 and "nowhere.exe" in problems[0]
+
+
+def test_a_slow_case_times_out_as_a_failure(tmp_path: Path) -> None:
+    repo, store = _rebuild_setup(tmp_path, deterministic=False)
+    _behaviour_key(store.root, "t-one", [{"expect_stdout_contains": "x", "file": "tool.py"}])
+    card = load_cards(repo / "bench")[0]
+    slow = "import time\ntime.sleep(30)\n"
+    problems = rebuild(card, store, repo / "bench", builder=_builder(slow), launcher=_LAUNCH, case_timeout=1)
+    assert problems == ["new build: case 1 failed", "committed binary: case 1 failed"]
+
+
+def test_old_keys_without_behaviour_still_load(tmp_path: Path) -> None:
+    store = PrivateStore(tmp_path / "private", repo=tmp_path / "repo", run_root=tmp_path / "runs")
+    store.init()
+    _key(store.root, "t-two")
+    assert store.key("t-two").behaviour == []
+
+
+def test_rebuild_cli_needs_a_store_and_reports_per_task(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("REA_BENCH_PRIVATE", raising=False)
+    assert main(["rebuild"]) == 2
+    assert "REA_BENCH_PRIVATE" in capsys.readouterr().out
+    repo, store = _rebuild_setup(tmp_path, deterministic=True)
+    monkeypatch.setenv("REA_BENCH_PRIVATE", str(store.root))
+    monkeypatch.setenv("REA_BENCH_RUNS", str(tmp_path / "runs"))
+    # No build script exists in the store, so the default builder fails: one FAIL line, exit 1.
+    assert main(["rebuild", "--bench-root", str(repo / "bench"), "--task", "t-one", "--repo", str(repo)]) == 1
+    assert "t-one: FAIL" in capsys.readouterr().out
+    assert main(["rebuild", "--bench-root", str(repo / "bench"), "--task", "nope", "--repo", str(repo)]) == 2

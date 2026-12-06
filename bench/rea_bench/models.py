@@ -114,12 +114,29 @@ class FieldRule(_Frozen):
         return self
 
 
+class BehaviourCase(_Frozen):
+    """One run of a built program that must print some text: how a rebuild is proved equivalent."""
+
+    args: list[str] = []
+    stdin: str = ""
+    expect_stdout_contains: str
+    file: str | None = None
+
+    @field_validator("expect_stdout_contains")
+    @classmethod
+    def _expects_something(cls, value: str) -> str:
+        if not value:
+            raise ValueError("expect_stdout_contains must not be empty")
+        return value
+
+
 class AnswerKey(_Frozen):
     """The private key for one task. Never shipped to the agent."""
 
     task_id: str
     fields: dict[str, FieldRule]
     wrong_examples: list[dict[str, str]]
+    behaviour: list[BehaviourCase] = []
 
     @field_validator("fields")
     @classmethod

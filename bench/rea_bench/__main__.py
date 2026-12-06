@@ -9,6 +9,7 @@ from pathlib import Path
 
 from rea_bench.agents.base import AuthError
 from rea_bench.agents.shell import ClaudeShellAgent
+from rea_bench.build import rebuild
 from rea_bench.models import AuthMode, RunRecord
 from rea_bench.private import PrivateStore, StoreError, default_run_root
 from rea_bench.report import IncompleteError, Summary, holds, spread_ok, summarise
@@ -70,6 +71,32 @@ def _selftest(bench_root: Path, repo: Path) -> int:
     for line in lines:
         print(line)
     return 0 if ok else 1
+
+
+def _rebuild(bench_root: Path, repo: Path, only: list[str]) -> int:
+    try:
+        store = PrivateStore.from_env(repo=repo)
+    except StoreError as error:
+        print(f"rebuild: {error}")
+        return 2
+    if store is None:
+        print(_NO_STORE)
+        return 2
+    cards = load_cards(bench_root)
+    unknown = sorted(set(only) - {card.id for card in cards})
+    if unknown:
+        print(f"rebuild: unknown task ids: {', '.join(unknown)}")
+        return 2
+    failed = False
+    for card in cards:
+        if only and card.id not in only:
+            continue
+        problems = rebuild(card, store, bench_root)
+        print(f"{card.id}: {'FAIL' if problems else 'OK'}")
+        for problem in problems:
+            print(f"  {problem}")
+        failed = failed or bool(problems)
+    return 1 if failed else 0
 
 
 def _print_progress(plan_records: list[RunRecord], spend: float, planned: int) -> None:
@@ -198,6 +225,10 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "selftest":
             sub.add_argument("--bench-root", type=Path, default=_DEFAULT_ROOT, help="the bench folder to check")
             sub.add_argument("--repo", type=Path, default=None, help="the repo to scan (default: the bench folder's parent)")
+        if name == "rebuild":
+            sub.add_argument("--bench-root", type=Path, default=_DEFAULT_ROOT, help="the bench folder")
+            sub.add_argument("--repo", type=Path, default=None, help="the repo (default: the bench folder's parent)")
+            sub.add_argument("--task", action="append", default=[], help="a task id to rebuild (repeatable; default: all)")
         if name == "run":
             sub.add_argument("--bench-root", type=Path, default=_DEFAULT_ROOT, help="the bench folder")
             sub.add_argument("--agent", choices=["shell"], default="shell", help="which agent to run")
@@ -231,6 +262,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command == "selftest":
         bench_root = Path(str(args.bench_root))
         return _selftest(bench_root, bench_root.parent if args.repo is None else Path(str(args.repo)))
+    if command == "rebuild":
+        bench_root = Path(str(args.bench_root))
+        repo = bench_root.parent if args.repo is None else Path(str(args.repo))
+        return _rebuild(bench_root, repo, [str(name) for name in args.task])
     if command == "run":
         return _run(args, Path(str(args.bench_root)))
     if command == "report":
