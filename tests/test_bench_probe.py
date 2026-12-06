@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from rea_bench.__main__ import probe_cards
+from rea_bench.__main__ import main, probe_cards
 from rea_bench.models import TaskCard
 
 DIGEST = "a" * 64
@@ -31,3 +31,12 @@ def test_probe_replaces_only_the_selected_question() -> None:
 def test_probe_needs_exactly_one_task(only: set[str] | None) -> None:
     with pytest.raises(ValueError, match="exactly one task"):
         probe_cards([_card("crackme-01"), _card("crackme-02")], only, "anything")
+
+
+def test_run_refuses_a_powershell_launcher_and_names_the_cmd_one(capsys: pytest.CaptureFixture[str]) -> None:
+    # In PowerShell, (Get-Command claude).Source finds claude.ps1, which a subprocess cannot start (WinError 193).
+    code = main(["run", "--claude", "npm/claude.ps1", "--model", "m", "--budget-usd", "1", "--run-id", "r"])
+    assert code == 2
+    out = capsys.readouterr().out
+    assert "claude.ps1" in out
+    assert "claude.cmd" in out

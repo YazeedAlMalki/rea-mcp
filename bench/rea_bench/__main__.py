@@ -116,6 +116,10 @@ def _print_progress(plan_records: list[RunRecord], spend: float, planned: int) -
 
 
 def _run(args: argparse.Namespace, bench_root: Path) -> int:
+    claude = Path(str(args.claude))
+    if claude.suffix.lower() == ".ps1":
+        print(f"run: {claude.name} is a PowerShell script and cannot be started; pass {claude.with_suffix('.cmd')}")
+        return 2
     repo = bench_root.parent
     try:
         store = PrivateStore.from_env(repo=repo)
@@ -142,7 +146,7 @@ def _run(args: argparse.Namespace, bench_root: Path) -> int:
     runs = int(args.runs)
     planned = len([card for card in cards if only is None or card.id in only]) * runs
     deny = [store.root, repo, Path.home() / ".claude"]
-    agent = ClaudeShellAgent(Path(str(args.claude)), str(args.model), run_budget, auth, deny=tuple(deny))
+    agent = ClaudeShellAgent(claude, str(args.model), run_budget, auth, deny=tuple(deny))
     budget = float(args.budget_usd)
     try:
         result = run_benchmark(
