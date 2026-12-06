@@ -27,11 +27,11 @@ def solved(**fields: str) -> AgentAnswer:
 
 
 def test_normalise_token_keeps_only_lowercase_letters_and_digits() -> None:
-    assert normalise_token("AES-128 (CBC)") == "aes128cbc"
+    assert normalise_token("Serpent-192 (OFB)") == "serpent192ofb"
 
 
 def test_token_match_ignores_case_and_punctuation() -> None:
-    assert score(solved(f="aes-128"), key_of(FieldRule(match="token", accept=["AES128"]), [{"f": "x"}])) == "solved"
+    assert score(solved(f="serpent-192"), key_of(FieldRule(match="token", accept=["SERPENT192"]), [{"f": "x"}])) == "solved"
 
 
 def test_token_matches_any_accepted_value() -> None:

@@ -6,7 +6,7 @@ from rea_bench.models import AgentAnswer, AnswerKey, FieldRule, VerdictKind
 
 
 def normalise_token(s: str) -> str:
-    """Casefold and keep only letters and digits, so 'AES-128' and 'aes128' compare equal."""
+    """Casefold and keep only letters and digits, so 'Serpent-192' and 'serpent192' compare equal."""
     return "".join(ch for ch in s.casefold() if ch.isalnum())
 
 
