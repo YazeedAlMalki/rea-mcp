@@ -1,0 +1,12 @@
+id = "crypto-03"
+tier = "crypto_id"
+question = "The program takes one command-line argument, encrypts it with a fixed key and prints the result in hex. Which algorithm does the routine that encrypts the argument implement, and at what RVA does that routine start?"
+files = ["crypto-03.exe"]
+deterministic_build = true
+
+[fields]
+algorithm = "the common name of the algorithm the routine implements"
+function_rva = "the RVA (relative virtual address) of the routine's first instruction, as a hex number such as 0x1A2B"
+
+[sha256]
+"crypto-03.exe" = "7e6b86adcb673c74bc57c11f97513a01bb8825d6d473b5317afdcd2f801e596f"

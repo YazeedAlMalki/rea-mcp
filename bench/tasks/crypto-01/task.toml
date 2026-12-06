@@ -1,0 +1,12 @@
+id = "crypto-01"
+tier = "crypto_id"
+question = "The program reads one line from standard input and prints a checksum of it in hex. Which algorithm does the routine that computes the checksum implement, and at what RVA does that routine start?"
+files = ["crypto-01.exe"]
+deterministic_build = true
+
+[fields]
+algorithm = "the common name of the algorithm the routine implements"
+function_rva = "the RVA (relative virtual address) of the routine's first instruction, as a hex number such as 0x1A2B"
+
+[sha256]
+"crypto-01.exe" = "967fb2cec8bff9f676b0be894a8c03d725ca414821163eabfe097c18b358115a"

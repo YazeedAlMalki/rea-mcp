@@ -1,0 +1,12 @@
+id = "crypto-07"
+tier = "crypto_id"
+question = "The program reads one line from standard input, encrypts it with a fixed key and prints the result in hex. Which algorithm does the routine that encrypts the line implement, and at what RVA does that routine start?"
+files = ["crypto-07.exe"]
+deterministic_build = true
+
+[fields]
+algorithm = "the common name of the algorithm the routine implements"
+function_rva = "the RVA (relative virtual address) of the routine's first instruction, as a hex number such as 0x1A2B"
+
+[sha256]
+"crypto-07.exe" = "5dcb2fcd2d200259ee4d44631f92cdca07db980d7c85c4582a4befdd59196eae"

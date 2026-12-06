@@ -1,0 +1,12 @@
+id = "crypto-04"
+tier = "crypto_id"
+question = "The program reads one line from standard input and prints a digest of it in hex. Which algorithm does the routine that computes the digest implement, and at what RVA does that routine start?"
+files = ["crypto-04.exe"]
+deterministic_build = true
+
+[fields]
+algorithm = "the common name of the algorithm the routine implements"
+function_rva = "the RVA (relative virtual address) of the routine's first instruction, as a hex number such as 0x1A2B"
+
+[sha256]
+"crypto-04.exe" = "fda4e02f79407519269da677fbe5bdf86e54f373c34452d21973fee942dbdaec"
