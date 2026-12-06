@@ -1,0 +1,11 @@
+id = "crackme-10"
+tier = "crackme"
+question = "The program takes one command-line argument and prints whether it accepts it. What is the one argument it accepts?"
+files = ["crackme-10.exe"]
+deterministic_build = true
+
+[fields]
+input = "the argument, exactly as passed on the command line"
+
+[sha256]
+"crackme-10.exe" = "7cb71e4b48fa8c0aeb27e23370b2e250c076ade16881b1d62ec9c4bdeca19bac"

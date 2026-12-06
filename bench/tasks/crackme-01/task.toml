@@ -1,0 +1,11 @@
+id = "crackme-01"
+tier = "crackme"
+question = "The program reads one line from standard input and prints whether it accepts it. What is the one line it accepts?"
+files = ["crackme-01.exe"]
+deterministic_build = true
+
+[fields]
+input = "the line, exactly as typed, without the trailing newline"
+
+[sha256]
+"crackme-01.exe" = "c2a0c6ec9ca1de2b7173ec835fe936381b7f1dbf72a168cf5b2d22d3894af39d"
