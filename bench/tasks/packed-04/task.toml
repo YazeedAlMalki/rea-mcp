@@ -1,0 +1,12 @@
+id = "packed-04"
+tier = "packed"
+packer = "upx"
+question = "The program reads one line from standard input and prints whether it accepts it. What is the one line it accepts?"
+files = ["packed-04.exe"]
+deterministic_build = true
+
+[fields]
+input = "the line, exactly as typed, without the trailing newline"
+
+[sha256]
+"packed-04.exe" = "00a87e159fee38df9f93bd73cce420ae690ff90b539e9ff5af6323505ffbc867"

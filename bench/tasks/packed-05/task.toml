@@ -1,0 +1,12 @@
+id = "packed-05"
+tier = "packed"
+packer = "custom"
+question = "When run, the program prints a token it builds at run time. What is that token?"
+files = ["packed-05.exe"]
+deterministic_build = true
+
+[fields]
+value = "the token the program prints, exactly"
+
+[sha256]
+"packed-05.exe" = "4f18080349550270e5ef800c8cb257e187fa6fe60d32e83ccdce7b5dbd7cf0fa"
