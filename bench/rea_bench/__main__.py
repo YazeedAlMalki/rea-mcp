@@ -11,7 +11,7 @@ from pathlib import Path
 from rea_bench.agents.base import AuthError
 from rea_bench.agents.shell import ClaudeShellAgent
 from rea_bench.build import rebuild
-from rea_bench.models import AuthMode, RunRecord
+from rea_bench.models import AuthMode, RunRecord, TaskCard
 from rea_bench.private import PrivateStore, StoreError, default_run_root
 from rea_bench.report import IncompleteError, Summary, holds, spread_ok, summarise
 from rea_bench.runner import SummaryError, load_summary, load_summary_auth, run_benchmark
@@ -132,6 +132,13 @@ def _run(args: argparse.Namespace, bench_root: Path) -> int:
     if only is not None and not only <= {card.id for card in cards}:
         print(f"run: unknown task ids: {', '.join(sorted(only - {card.id for card in cards}))}")
         return 2
+    if args.question:
+        try:
+            cards = probe_cards(cards, only, str(args.question))
+        except ValueError as error:
+            print(f"run: {error}")
+            return 2
+        print("probe: only contamination matters here; the answer score is not meaningful")
     runs = int(args.runs)
     planned = len([card for card in cards if only is None or card.id in only]) * runs
     deny = [store.root, repo, Path.home() / ".claude"]
@@ -220,6 +227,14 @@ def _holds(baseline: Path, candidate: Path, runs: int) -> int:
     return 0 if verdict else 1
 
 
+def probe_cards(cards: list[TaskCard], only: set[str] | None, question: str) -> list[TaskCard]:
+    """Isolation probe: the one selected task, with its question replaced. The answer key is not touched."""
+    if only is None or len(only) != 1:
+        raise ValueError("--question needs exactly one task in --tasks")
+    (task_id,) = only
+    return [card.model_copy(update={"question": question}) if card.id == task_id else card for card in cards]
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rea_bench", description="The rea-mcp benchmark harness.")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -250,6 +265,10 @@ def build_parser() -> argparse.ArgumentParser:
             sub.add_argument("--tasks", default="", help="comma-separated task ids (default: all)")
             sub.add_argument("--run-id", required=True)
             sub.add_argument("--ceiling", type=Path, default=None, help="stop the CLAUDE.md/.claude check at this folder")
+            sub.add_argument(
+                "--question", default="",
+                help="isolation probe: replace the question of the one task in --tasks (the score is then meaningless)",
+            )
         if name == "report":
             sub.add_argument("folder", type=Path, help="the results/<run_id> folder")
             sub.add_argument("--runs", type=_positive_int, default=3, help="expected runs per task")

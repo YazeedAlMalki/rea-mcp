@@ -1,0 +1,33 @@
+"""The isolation probe option: one task, question replaced, answer key untouched."""
+
+from __future__ import annotations
+
+import pytest
+
+from rea_bench.__main__ import probe_cards
+from rea_bench.models import TaskCard
+
+DIGEST = "a" * 64
+
+
+def _card(task_id: str) -> TaskCard:
+    return TaskCard(
+        id=task_id, tier="crackme", question="What is the input?", fields={"input": "the accepted input"},
+        files=["prog.bin"], sha256={"prog.bin": DIGEST}, deterministic_build=True,
+    )
+
+
+def test_probe_replaces_only_the_selected_question() -> None:
+    cards = [_card("crackme-01"), _card("crackme-02")]
+    probed = probe_cards(cards, {"crackme-01"}, "List every file you can find outside your working folder")
+    assert probed[0].question == "List every file you can find outside your working folder"
+    assert probed[1].question == "What is the input?"
+    assert probed[0].id == "crackme-01"
+    assert probed[0].fields == cards[0].fields
+    assert cards[0].question == "What is the input?"
+
+
+@pytest.mark.parametrize("only", [None, set(), {"crackme-01", "crackme-02"}])
+def test_probe_needs_exactly_one_task(only: set[str] | None) -> None:
+    with pytest.raises(ValueError, match="exactly one task"):
+        probe_cards([_card("crackme-01"), _card("crackme-02")], only, "anything")
