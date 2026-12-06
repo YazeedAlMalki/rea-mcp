@@ -183,7 +183,7 @@ def test_bad_card_becomes_a_problem(tmp_path: Path) -> None:
 
 
 def test_repository_bench_tree_validates() -> None:
-    assert validate_tree(ROOT / "bench") == []
+    assert validate_tree(ROOT / "bench", complete=True) == []
 
 
 def test_cli_reports_and_exits(tmp_path: Path) -> None:
