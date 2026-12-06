@@ -33,6 +33,7 @@ class RunFolders:
     work: Path  # the agent's working folder: only the task files and TASK.md
     config: Path  # CLAUDE_CONFIG_DIR for this run only
     settings: Path  # config/bench-settings.json, passed with --settings
+    temp: Path  # TEMP and TMP for this run only, so nothing an earlier run left in a temp folder is visible
 
 
 def _comparable(path: Path) -> Path:
@@ -107,8 +108,9 @@ def prepare_run(
     """Create fresh work and config folders for one run and fill them."""
     work = run_root / "work"
     config = run_root / "config"
-    if work.exists() or config.exists():
-        raise RunRootError(f"{run_root} already has a work or config folder; clear it first")
+    temp = run_root / "temp"
+    if work.exists() or config.exists() or temp.exists():
+        raise RunRootError(f"{run_root} already has a work, config or temp folder; clear it first")
     if auth_dir is not None:
         entries = list(auth_dir.iterdir()) if auth_dir.is_dir() else []
         for entry in entries:
@@ -120,6 +122,7 @@ def prepare_run(
     try:
         work.mkdir(parents=True)
         config.mkdir()
+        temp.mkdir()
         for name in card.files:
             if not (source / name).is_file():
                 raise RunRootError(f"task file {name!r} is missing from {source}")
@@ -138,7 +141,7 @@ def prepare_run(
     except BaseException:
         clear_run(run_root)
         raise
-    return RunFolders(work=work, config=config, settings=settings)
+    return RunFolders(work=work, config=config, settings=settings, temp=temp)
 
 
 def _make_writable_and_retry(function: Callable[[str], object], name: str, error: BaseException) -> None:
@@ -149,8 +152,8 @@ def _make_writable_and_retry(function: Callable[[str], object], name: str, error
 
 
 def clear_run(run_root: Path) -> None:
-    """Remove the work and config folders (read-only files included); missing folders are fine."""
-    for name in ("work", "config"):
+    """Remove the work, config and temp folders (read-only files included); missing folders are fine."""
+    for name in ("work", "config", "temp"):
         folder = run_root / name
         if folder.exists():
             shutil.rmtree(folder, onexc=_make_writable_and_retry)

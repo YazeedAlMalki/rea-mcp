@@ -211,6 +211,7 @@ class ClaudeShellAgent:
         """The child's environment, from the allowlist; raises AuthError when the chosen sign-in cannot work."""
         env = allowlisted_environment()
         env["CLAUDE_CONFIG_DIR"] = str(folders.config)
+        env["TEMP"] = env["TMP"] = str(folders.temp)
         if self.deny and "PATH" in env:
             kept = [e for e in env["PATH"].split(os.pathsep) if not e or not any(path_inside(Path(e), d) for d in self.deny)]
             env["PATH"] = os.pathsep.join(kept)

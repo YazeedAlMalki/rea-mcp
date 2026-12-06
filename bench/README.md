@@ -44,8 +44,9 @@ Running on Windows:
 
 ## What a run gets
 
-Each run is one fresh `work/` folder holding only the card's files and `TASK.md`, and one fresh `config/`
-folder used as `CLAUDE_CONFIG_DIR`. The settings file in `config/` pre-approves the file and shell tools,
+Each run is one fresh `work/` folder holding only the card's files and `TASK.md`, one fresh `config/`
+folder used as `CLAUDE_CONFIG_DIR`, and one fresh `temp/` folder used as `TEMP` and `TMP`; all three are
+deleted after the run. The settings file in `config/` pre-approves the file and shell tools,
 denies the private store, the repo and the user's `.claude` folder, and denies Bash commands that spell those
 paths; the CLI matches path rules through `Read` and `Edit` (a `Read` deny also covers `Write`, `Glob` and
 `Grep`), so those two carry the path rules. A scoped Bash deny also turns the PowerShell tool off. No MCP

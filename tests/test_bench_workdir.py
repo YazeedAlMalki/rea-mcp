@@ -100,7 +100,7 @@ def test_work_folder_holds_only_task_files_and_task_md(tmp_path: Path) -> None:
     assert folders.settings == folders.config / "bench-settings.json"
     assert "Zebra-77" not in folders.settings.read_text(encoding="utf-8")
     assert "Zebra-77" not in (folders.work / "TASK.md").read_text(encoding="utf-8")
-    assert sorted(p.name for p in run.iterdir()) == ["config", "work"]
+    assert sorted(p.name for p in run.iterdir()) == ["config", "temp", "work"]
 
 
 def test_prepare_refuses_existing_folders_and_missing_files(tmp_path: Path) -> None:
@@ -112,6 +112,19 @@ def test_prepare_refuses_existing_folders_and_missing_files(tmp_path: Path) -> N
     other = tmp_path / "run2"
     with pytest.raises(RunRootError):
         prepare_run(other, _card("gone.exe"), bench, "p", [], None)
+
+
+def test_each_run_gets_an_empty_temp_folder_that_clear_run_removes(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, **{"a.exe": b"MZ"})
+    run = tmp_path / "run"
+    first = prepare_run(run, _card("a.exe"), bench, "p", [], None)
+    assert first.temp == run / "temp" and list(first.temp.iterdir()) == []
+    (first.temp / "decoded.bin").write_bytes(b"left by run one")
+    clear_run(run)
+    assert list(run.iterdir()) == []
+    (run / "temp").mkdir()
+    with pytest.raises(RunRootError):
+        prepare_run(run, _card("a.exe"), bench, "p", [], None)
 
 
 @pytest.mark.parametrize("make_folder", [False, True])

@@ -26,9 +26,11 @@ def _folders(tmp_path: Path, run_name: str = "run") -> RunFolders:
     config = tmp_path / run_name / "config"
     work.mkdir(parents=True)
     config.mkdir()
+    temp = tmp_path / run_name / "temp"
+    temp.mkdir()
     settings = config / "bench-settings.json"
     settings.write_text("{}", encoding="utf-8")
-    return RunFolders(work=work, config=config, settings=settings)
+    return RunFolders(work=work, config=config, settings=settings, temp=temp)
 
 
 def _agent(tmp_path: Path, mode: FakeMode, auth: AuthMode = "api-key") -> ClaudeShellAgent:
@@ -77,6 +79,13 @@ def test_prompt_is_sent_on_stdin_not_argv(tmp_path: Path) -> None:
     argv = _argv(tmp_path)
     assert prompt not in argv
     assert not any(char in arg for arg in argv for char in '"%&^|')
+
+
+def test_temp_points_at_the_runs_own_temp_folder(tmp_path: Path) -> None:
+    # A shared TEMP would let a later run find what an earlier run of the same task left there.
+    folders = _folders(tmp_path)
+    assert _agent(tmp_path, "normal").run(folders, "go", 20).exit_code == 0
+    assert _record(tmp_path)["temp"] == [str(folders.temp), str(folders.temp)]
 
 
 def test_usage_is_read_from_the_result_event(tmp_path: Path) -> None:
