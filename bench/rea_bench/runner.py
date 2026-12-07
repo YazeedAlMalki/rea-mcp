@@ -15,15 +15,14 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from rea_bench.agents.base import Agent, AgentRun
 from rea_bench.checker import score
 from rea_bench.models import AgentAnswer, AuthMode, RunRecord, TaskCard, VerdictKind
+from rea_bench.outside import transcript_leaves_folder
 from rea_bench.private import PrivateStore, StoreError, check_run_id
 from rea_bench.tasks import CardError, check_key_matches_card
-from rea_bench.workdir import RunFolders, RunRootError, check_run_root, clear_run, prepare_run
+from rea_bench.workdir import ALLOWED_TOOLS, RunFolders, RunRootError, check_run_root, clear_run, prepare_run
 
 SUMMARY_NAME = "summary.json"
 ANSWER_NAME = "answer.json"
 TEMPLATE_NAME = "prompt_template.md"
-_FORBIDDEN_TOOL_PREFIXES = ("mcp__",)
-_FORBIDDEN_TOOLS = frozenset({"WebFetch", "WebSearch"})
 _PLACEHOLDER = re.compile(r"<<(question|fields)>>")
 
 
@@ -120,9 +119,8 @@ def _needles(canary: str, deny: list[Path]) -> list[tuple[str, bool]]:
 
 
 def _carries_forbidden_tools(run: AgentRun) -> bool:
-    return bool(run.mcp_servers) or any(
-        tool in _FORBIDDEN_TOOLS or tool.startswith(_FORBIDDEN_TOOL_PREFIXES) for tool in run.tools
-    )
+    """True when the run had an MCP server or any tool outside ALLOWED_TOOLS (web, scheduling, messaging, skills...)."""
+    return bool(run.mcp_servers) or any(tool not in ALLOWED_TOOLS for tool in run.tools)
 
 
 _PATH_NAME_CHAR = re.compile(r"[0-9a-z._-]")
@@ -243,7 +241,12 @@ def run_benchmark(
             try:
                 run = agent.run(folders, prompt, timeout_s)
                 verdict: VerdictKind
-                if run.model is None or _carries_forbidden_tools(run) or _transcript_leaks(run, needles):
+                if (
+                    run.model is None
+                    or _carries_forbidden_tools(run)
+                    or _transcript_leaks(run, needles)
+                    or transcript_leaves_folder(run.transcript, folders.work, folders.temp)
+                ):
                     verdict = "contaminated"  # no init event: the tool and MCP checks could not be made
                 elif run.timed_out:
                     verdict = "no_answer"

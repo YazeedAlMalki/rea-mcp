@@ -22,7 +22,7 @@ _SETUP_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude", ".mcp.json")
 _AUTH_REFUSED = frozenset(n.lower() for n in ("CLAUDE.md", "CLAUDE.local.md", "settings.json", "settings.local.json", ".mcp.json"))
 _DELETE_RETRIES = 20
 _DELETE_WAIT_S = 0.25
-_ALLOWED_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep"]
+ALLOWED_TOOLS = ("Bash", "Read", "Write", "Edit", "Glob", "Grep")  # the only tools a run may have; see shell.py
 
 
 class RunRootError(RuntimeError):
@@ -139,7 +139,7 @@ def prepare_run(
                     shutil.copyfile(entry, config / entry.name)
         deny_list = [rule for path in [*deny, config] for rule in deny_rules(path)]
         settings = config / "bench-settings.json"
-        body = {"permissions": {"allow": _ALLOWED_TOOLS, "deny": list(dict.fromkeys(deny_list))}}
+        body = {"permissions": {"allow": list(ALLOWED_TOOLS), "deny": list(dict.fromkeys(deny_list))}}
         settings.write_text(json.dumps(body, indent=2), encoding="utf-8")
     except BaseException:
         clear_run(run_root)

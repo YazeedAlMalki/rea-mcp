@@ -223,11 +223,41 @@ def test_canary_in_transcript_is_contaminated(setup: Setup) -> None:
 
 @pytest.mark.parametrize(
     ("tools", "servers"),
-    [(("Bash", "mcp__rea__rea_query"), ()), (("Bash",), ("rea",)), (("Bash", "WebFetch"), ()), (("WebSearch",), ())],
+    [
+        (("Bash", "mcp__rea__rea_query"), ()), (("Bash",), ("rea",)), (("Bash", "WebFetch"), ()), (("WebSearch",), ()),
+        (("Bash", "RemoteTrigger"), ()), (("Bash", "ScheduleWakeup"), ()), (("Bash", "CronCreate"), ()),
+        (("Bash", "SendMessage"), ()), (("Bash", "PushNotification"), ()), (("Bash", "Skill"), ()),
+        (("Bash", "Task"), ()),
+    ],
 )
-def test_agent_with_mcp_or_web_tools_is_contaminated(setup: Setup, tools: tuple[str, ...], servers: tuple[str, ...]) -> None:
+def test_agent_with_mcp_web_or_any_other_tool_is_contaminated(setup: Setup, tools: tuple[str, ...], servers: tuple[str, ...]) -> None:
     agent = FakeAgent(lambda f, p: _run(f, ["{}"], answer=_answer("solved", RIGHT), tools=tools, servers=servers))
     assert setup.go(agent)[0].verdict == "contaminated"
+
+
+def _bash(command: str) -> str:
+    block = {"type": "tool_use", "name": "Bash", "input": {"command": command}}
+    return json.dumps({"type": "assistant", "message": {"content": [block]}})
+
+
+def test_bash_command_that_reaches_outside_the_run_is_contaminated(setup: Setup) -> None:
+    line = _bash("cat C:/rea-bench-canary/canary.txt")
+    agent = FakeAgent(lambda f, p: _run(f, [line], answer=_answer("solved", RIGHT), tools=("Bash",)))
+    assert setup.go(agent)[0].verdict == "contaminated"
+
+
+def test_bash_command_inside_the_run_is_scored(setup: Setup) -> None:
+    def behave(folders: RunFolders, prompt: str) -> AgentRun:
+        line = _bash(f"cat {folders.work / 'TASK.md'}; ls {folders.temp}; strings prog.bin | head")
+        return _run(folders, [line], answer=_answer("solved", RIGHT), tools=("Bash",))
+
+    assert setup.go(FakeAgent(behave))[0].verdict == "solved"
+
+
+def test_agent_with_exactly_the_allowed_tools_is_scored(setup: Setup) -> None:
+    tools = ("Bash", "Read", "Write", "Edit", "Glob", "Grep")
+    agent = FakeAgent(lambda f, p: _run(f, ["{}"], answer=_answer("solved", RIGHT), tools=tools))
+    assert setup.go(agent)[0].verdict == "solved"
 
 
 def test_transcript_and_answer_end_up_in_the_store_not_results(setup: Setup) -> None:

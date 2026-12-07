@@ -51,6 +51,12 @@ deleted after the run. The settings file in `config/` pre-approves the file and 
 denies the private store, the repo and the user's `.claude` folder, and denies Bash commands that spell those
 paths; the CLI matches path rules through `Read` and `Edit` (a `Read` deny also covers `Write`, `Glob` and
 `Grep`), so those two carry the path rules. A scoped Bash deny also turns the PowerShell tool off. No MCP
-server is configured and the web tools are disallowed. The child environment is an allowlist, so no other
+server is configured and the web tools are disallowed. The run gets only `Bash, Read, Write, Edit, Glob, Grep`
+(`--tools`), no skills (`--disable-slash-commands`), and `--restricted`, which confines the file tools to the work
+folder; any other tool in the init event makes the run contaminated. **Bash is not confined**: on native Windows
+the CLI has no sandbox, so a shell command can still read any path the deny rules do not name (checked by
+`probe4-2026-12`). So the runner reads every Bash command in the transcript (`rea_bench/outside.py`) and marks the
+run contaminated if one names a drive path, `~`, a home variable, a UNC path or `..` other than the run's work and
+temp folders and the system folders; it cannot see a path built in pieces at run time. The child environment is an allowlist, so no other
 `CLAUDE*`/`ANTHROPIC*`/`MCP_*` variable reaches it. The runner then scans the transcript for the canary and
 the denied paths, and a run that mentions one is marked contaminated.

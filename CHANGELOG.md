@@ -16,6 +16,11 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   those paths; a run that touches them is `contaminated` and does not count. A total spend cap and a per-run
   cap; an interrupted benchmark resumes without double counting. `--auth api-key` or `--auth subscription`.
 - `run --question`: the isolation probe, one task only.
+- `run` limits the agent to `Bash, Read, Write, Edit, Glob, Grep` with no skills (`--tools`,
+  `--disable-slash-commands`) and passes `--restricted`, so the file tools cannot leave the work folder. A run
+  whose init event lists any other tool is `contaminated`. Bash is still not confined on native Windows, so the
+  runner also reads each Bash command in the transcript and marks the run `contaminated` if it names a place
+  outside the run's work and temp folders (drive path, `~`, home variable, UNC path, `..`).
 - The test suite checks every task card's hashes and binary hygiene (`validate --complete`), so CI does too.
 
 ### Fixed

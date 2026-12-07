@@ -1,4 +1,5 @@
-"""The plain-shell baseline: Claude Code run headless (`claude -p`), with no MCP servers and no web tools.
+"""The plain-shell baseline: Claude Code run headless (`claude -p`), with no MCP servers, no web tools, no skills,
+and only the six file and shell tools (no scheduling, messaging, sub-agent or account tools).
 
 The prompt goes in on stdin, never on the command line. The child's environment is built from an allowlist, so no
 CLAUDE*, ANTHROPIC* or MCP_* setting of the parent reaches it except CLAUDE_CONFIG_DIR and, in api-key mode, the
@@ -21,7 +22,7 @@ from typing import IO
 from rea_bench.agents.base import AgentRun, AuthError
 from rea_bench.agents.proctree import ProcessTree
 from rea_bench.models import AuthMode, Usage
-from rea_bench.workdir import RunFolders, path_inside
+from rea_bench.workdir import ALLOWED_TOOLS, RunFolders, path_inside
 
 TRANSCRIPT_NAME = "transcript.jsonl"
 STDERR_NAME = "stderr.txt"
@@ -198,6 +199,10 @@ class ClaudeShellAgent:
             "--strict-mcp-config",
             "--mcp-config",
             str(folders.config / EMPTY_MCP_NAME),
+            "--restricted",  # confines Read/Write/Edit/Glob/Grep to the work folder; Bash is not confined by it
+            "--tools",
+            ",".join(ALLOWED_TOOLS),
+            "--disable-slash-commands",
             "--disallowedTools",
             "WebFetch",
             "WebSearch",
