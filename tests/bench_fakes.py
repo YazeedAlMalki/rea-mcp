@@ -117,12 +117,13 @@ def make_pe(
     return out
 
 
-FakeMode = Literal["normal", "no_result", "hang", "orphan", "deaf"]
+FakeMode = Literal["normal", "no_result", "hang", "orphan", "deaf", "not_logged_in"]
 """What a fake claude does after its init event.
 
 normal: prints a result event and exits 0. no_result: exits 0 without one. hang: starts a heartbeat grandchild and
 sleeps. orphan: starts a heartbeat grandchild, prints a result event and exits 0, leaving the grandchild behind.
-deaf: never reads stdin and sleeps.
+deaf: never reads stdin and sleeps. not_logged_in: prints the events claude 2.1.337 prints with no sign-in and
+exits 1.
 """
 
 _FAKE_CLAUDE = '''\
@@ -178,6 +179,13 @@ emit({{
 print("not a json line", flush=True)
 print("[1, 2, 3]", flush=True)
 emit({{"type": "assistant", "message": {{"role": "assistant", "content": [{{"type": "text", "text": "working"}}]}}}})
+if MODE == "not_logged_in":
+    emit({{"type": "assistant", "error": "authentication_failed",
+           "message": {{"role": "assistant", "content": [{{"type": "text", "text": "Not logged in"}}]}}}})
+    emit({{"type": "result", "subtype": "success", "is_error": True, "api_error": "no_credential",
+           "terminal_reason": "api_error", "result": "Not logged in", "duration_ms": 501, "num_turns": 1,
+           "total_cost_usd": 0, "usage": {{"input_tokens": 0, "output_tokens": 0}}}})
+    sys.exit(1)
 if MODE in ("hang", "orphan"):
     start_heartbeat()
 if MODE in ("hang", "deaf"):

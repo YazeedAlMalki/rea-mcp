@@ -136,6 +136,35 @@ def test_transcript_parsing_keeps_server_names_and_rejects_a_malformed_result(tm
     assert facts.usage is None
 
 
+def test_a_run_that_is_not_signed_in_raises_instead_of_scoring(tmp_path: Path) -> None:
+    # Scored, it would look like the model gave no answer; the whole benchmark must stop instead.
+    with pytest.raises(AuthError, match="not signed in"):
+        _agent(tmp_path, "not_logged_in").run(_folders(tmp_path), "go", 20)
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        {"type": "assistant", "error": "authentication_failed"},
+        {"type": "result", "is_error": True, "api_error": "no_credential"},
+    ],
+)
+def test_either_sign_in_failure_event_is_enough(tmp_path: Path, event: dict[str, object]) -> None:
+    transcript = tmp_path / "transcript.jsonl"
+    transcript.write_text(json.dumps(event) + "\n", encoding="utf-8")
+    assert parse_transcript(transcript).auth_failed is True
+
+
+def test_other_api_errors_are_not_sign_in_failures(tmp_path: Path) -> None:
+    transcript = tmp_path / "transcript.jsonl"
+    events = [
+        {"type": "assistant", "error": "rate_limit"},
+        {"type": "result", "is_error": True, "api_error": "overloaded"},
+    ]
+    transcript.write_text("\n".join(json.dumps(event) for event in events) + "\n", encoding="utf-8")
+    assert parse_transcript(transcript).auth_failed is False
+
+
 def test_missing_token_counts_count_as_zero(tmp_path: Path) -> None:
     transcript = tmp_path / "transcript.jsonl"
     event = {"type": "result", "usage": {"output_tokens": 4}, "total_cost_usd": 1, "num_turns": 2, "duration_ms": 9}

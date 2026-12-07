@@ -50,6 +50,7 @@ class TranscriptFacts:
     model: str | None
     tools: tuple[str, ...]
     mcp_servers: tuple[str, ...]
+    auth_failed: bool = False  # claude could not sign in, so the model was never asked
 
 
 def _events(transcript: Path) -> list[dict[str, object]]:
@@ -108,7 +109,11 @@ def parse_transcript(transcript: Path) -> TranscriptFacts:
     servers: tuple[str, ...] = ()
     usage: Usage | None = None
     seen_init = False
+    auth_failed = False
     for event in _events(transcript):
+        # Two spellings claude 2.1.337 uses with no sign-in; an expired one may give only the first.
+        if event.get("error") == "authentication_failed" or event.get("api_error") == "no_credential":
+            auth_failed = True
         if event.get("type") == "system" and event.get("subtype") == "init" and not seen_init:
             seen_init = True
             raw_model = event.get("model")
@@ -122,7 +127,7 @@ def parse_transcript(transcript: Path) -> TranscriptFacts:
                 servers = tuple(name for name in names if isinstance(name, str))
         elif event.get("type") == "result":
             usage = _usage(event)
-    return TranscriptFacts(usage=usage, model=model, tools=tools, mcp_servers=servers)
+    return TranscriptFacts(usage=usage, model=model, tools=tools, mcp_servers=servers, auth_failed=auth_failed)
 
 
 def _copy_lines(source: IO[bytes], target: IO[bytes]) -> None:
@@ -265,6 +270,8 @@ class ClaudeShellAgent:
             with open(folders.config / STDERR_NAME, "a", encoding="utf-8") as errors_text:
                 errors_text.writelines(f"[rea-bench] {note}\n" for note in notes)
         facts = parse_transcript(transcript)
+        if facts.auth_failed:
+            raise AuthError(f"claude is not signed in ({self.auth} mode); no run was scored")
         return AgentRun(
             transcript=transcript,
             usage=facts.usage,

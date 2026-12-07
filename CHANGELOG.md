@@ -34,6 +34,7 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 - Cleaning up after a run waits a few seconds for a file a dying process still holds open (Windows refused the
   delete, and the benchmark stopped).
 - Results summaries are no longer git-ignored, so `selftest` scans them before they are committed.
+- A run where claude is not signed in stops the benchmark with an error; it was scored `no_answer`.
 
 ## Unreleased (Phase 7)
 
