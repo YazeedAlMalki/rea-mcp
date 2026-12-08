@@ -103,6 +103,21 @@ def summarise(records: list[RunRecord], tasks: int, *, runs: int = 3) -> Summary
     )
 
 
+def fill_contaminated(base: list[RunRecord], redo: list[RunRecord]) -> list[RunRecord]:
+    """The base records, with each contaminated one replaced by the re-run of the same task and run number.
+
+    A re-run may only stand in for a contaminated record: a replacement for a clean record, or for a run the base
+    does not have, is refused, so a good result cannot be swapped for a better one.
+    """
+    redone = {(r.task_id, r.n): r for r in redo}
+    known = {(r.task_id, r.n): r for r in base}
+    for (task, n), _ in redone.items():
+        old = known.get((task, n))
+        if old is None or old.verdict != "contaminated":
+            raise IncompleteError(f"the re-run has {task} run {n}, which is not a contaminated run of the base")
+    return [redone.get((r.task_id, r.n), r) for r in base]
+
+
 def spread_ok(s: Summary) -> tuple[bool, list[str]]:
     """True when the median solve rate is 20-60% (both ends included), with notes on tiers at 0% or 100%."""
     if s.incomplete:

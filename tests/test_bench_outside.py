@@ -43,6 +43,32 @@ TEMP = Path("C:/rea-bench-runs/temp")
         "\"C:\\Program Files (x86)\\Tool\\t.exe\" x",
         "echo done",
         "",
+        "mkdir -p ../tools; cat > ../tools/d.py <<'E'\nprint(1)\nE",
+        "python ../tools/d.py crackme-01.exe | head -250",
+        "ls ..\\tools",
+        "cat ../notes.txt",
+        # the home and app-data variables point into the run's own profile folder
+        "cat ~/.ssh/id_rsa",
+        "cd ~ && ls",
+        "cat $HOME/x",
+        "cat ${HOME}/x",
+        "cat $USERPROFILE/x",
+        "type %USERPROFILE%\\x",
+        "cat $APPDATA/x",
+        "cat $LOCALAPPDATA/x",
+        "ls $HOMEDRIVE$HOMEPATH",
+        "cat $(pwd)/a",  # a one-letter folder after a variable or a command substitution is not a drive
+        # a folder beside work in the run root, spelled with its absolute path (same policy as ../name)
+        "mkdir -p C:/rea-bench-runs/tool && cd C:/rea-bench-runs/tool && ls",
+        "cat > /c/rea-bench-runs/p.txt <<'E'\nx\nE",
+        "ls C:\\rea-bench-runs\\ex",
+        "ls C:/rea-bench-runs",
+        "cat C:/rea-bench-runs/work-evil/x",
+        "cat C:/rea-bench-runs/work.txt",
+        # text that only looks like a place
+        "sed -i '/,/pass$/d' d.py",
+        "python -c \"s = p.replace('/c/','C:/'); print(s)\"",
+        "python -c \"t=b'9,x:" + "\\" + "\"9xee'; print(t)\"",
     ],
 )
 def test_commands_that_stay_in_the_run_are_accepted(command: str) -> None:
@@ -59,19 +85,25 @@ def test_commands_that_stay_in_the_run_are_accepted(command: str) -> None:
         "cat /c",
         "ls C:/rea-bench-runs/work C:/Users/yazz9",
         "cat C:/rea-bench-runs/config/.credentials.json",
-        "cat C:/rea-bench-runs/work-evil/x",
-        "cat C:/rea-bench-runs/work.txt",
+        "cat C:/rea-bench-runs/CONFIG/.credentials.json",
+        "cat /c/rea-bench-runs/config",
+        "cat C:/rea-bench-runs/../x",
+        "cat C:/rea-bench-runs/ex/../../Users/x",
+        "ls \"C:/\"",
+        "ls 'C:/' | head",
+        "cat C:\\Users\\x",
         "cat C:/rea-bench-runs/work/../config/x",
-        "cat ~/.ssh/id_rsa",
-        "cd ~ && ls",
-        "cat $HOME/x",
-        "cat ${HOME}/x",
-        "cat $USERPROFILE/x",
-        "type %USERPROFILE%\\x",
-        "cat $APPDATA/x",
-        "cat $LOCALAPPDATA/x",
+        "cat $PROGRAMDATA/x",
+        "type %PROGRAMDATA%\\x",
+        "cat ~/../..",
         "cat $CLAUDE_CONFIG_DIR/.credentials.json",
         "cat ../config/.credentials.json",
+        "cat ../CONFIG/.credentials.json",
+        "cat ../config",
+        "cat ../tools/../config/x",
+        "cat ../tools/../../x",
+        "ls ../..",
+        "cd ../ && ls",
         "cd .. && ls",
         "cat ..\\config\\x",
         "ls ./../",
@@ -82,6 +114,19 @@ def test_commands_that_stay_in_the_run_are_accepted(command: str) -> None:
 )
 def test_commands_that_reach_elsewhere_are_flagged(command: str) -> None:
     assert outside_reasons(command, WORK, TEMP) != []
+
+
+def test_the_tools_folder_is_accepted_only_when_given() -> None:
+    tools = Path("C:/rea-bench-tools")
+    for command in (
+        "C:/rea-bench-tools/ilspycmd-1/ilspycmd.exe x.dll",
+        "/c/rea-bench-tools/ilspycmd-1/ilspycmd.exe x.dll",
+        "\"C:\\rea-bench-tools\\ilspycmd-1\\ilspycmd.exe\" x.dll",
+    ):
+        assert outside_reasons(command, WORK, TEMP, tools) == []
+        assert outside_reasons(command, WORK, TEMP) != []
+    assert outside_reasons("cat C:/rea-bench-tools-evil/x", WORK, TEMP, tools) != []
+    assert outside_reasons("cat C:/rea-bench-tools/../Users/x", WORK, TEMP, tools) != []
 
 
 def test_reasons_are_short_and_name_the_place() -> None:

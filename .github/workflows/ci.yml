@@ -29,6 +29,6 @@ jobs:
           python -m pip install --require-hashes -r requirements-dev.lock
           python -m pip install --no-deps --no-build-isolation -e .
       - name: pytest
-        run: python -m pytest -q
+        run: python -m pytest -q -rs
       - name: mypy
         run: python -m mypy src tests scripts bench

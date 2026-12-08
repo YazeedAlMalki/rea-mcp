@@ -22,6 +22,7 @@ from typing import IO
 from rea_bench.agents.base import AgentRun, AuthError
 from rea_bench.agents.proctree import ProcessTree
 from rea_bench.models import AuthMode, Usage
+from rea_bench.toolsdir import tool_folders
 from rea_bench.workdir import ALLOWED_TOOLS, RunFolders, path_inside
 
 TRANSCRIPT_NAME = "transcript.jsonl"
@@ -163,15 +164,46 @@ def allowlisted_environment() -> dict[str, str]:
     return {name: value for name, value in os.environ.items() if _allowed(name)}
 
 
+def _profile_environment(home: Path) -> dict[str, str]:
+    """Variables that put the run's home, app-data and package caches inside its own folder, and create them.
+
+    So a tool an agent installs (`dotnet tool install -g`, `pip install --user`, npm) lands in the run and is deleted
+    with it, and a later run cannot find it. `/tmp` in Git Bash is not covered: it maps to the user's real Temp folder
+    whatever these say, so the run's settings deny Bash commands that name it.
+    """
+    roaming = home / "AppData" / "Roaming"
+    local = home / "AppData" / "Local"
+    packages = home / ".nuget" / "packages"
+    for folder in (home, roaming, local, packages):
+        folder.mkdir(parents=True, exist_ok=True)
+    env = {
+        "HOME": str(home), "USERPROFILE": str(home), "APPDATA": str(roaming), "LOCALAPPDATA": str(local),
+        "DOTNET_CLI_HOME": str(home), "NUGET_PACKAGES": str(packages), "PYTHONUSERBASE": str(home / "python"),
+        "DOTNET_NOLOGO": "1", "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1",
+    }
+    if home.drive:
+        env["HOMEDRIVE"] = home.drive
+        env["HOMEPATH"] = str(home)[len(home.drive):]
+    return env
+
+
 class ClaudeShellAgent:
     """Runs the Claude Code CLI headless in a prepared run folder."""
 
     name = "shell"
 
     def __init__(
-        self, executable: Path, model: str, run_budget_usd: float, auth: AuthMode, *, deny: tuple[Path, ...] = ()
+        self,
+        executable: Path,
+        model: str,
+        run_budget_usd: float,
+        auth: AuthMode,
+        *,
+        deny: tuple[Path, ...] = (),
+        tools_dir: Path | None = None,
     ) -> None:
         self.deny = deny
+        self.tools_dir = tools_dir  # each subfolder goes on the front of the run's PATH
         self.executable = executable
         self.model = model
         self.run_budget_usd = run_budget_usd
@@ -221,10 +253,14 @@ class ClaudeShellAgent:
         """The child's environment, from the allowlist; raises AuthError when the chosen sign-in cannot work."""
         env = allowlisted_environment()
         env["CLAUDE_CONFIG_DIR"] = str(folders.config)
-        env["TEMP"] = env["TMP"] = str(folders.temp)
+        env["TEMP"] = env["TMP"] = env["TMPDIR"] = str(folders.temp)
+        env.update(_profile_environment(folders.temp / "home"))
         if self.deny and "PATH" in env:
             kept = [e for e in env["PATH"].split(os.pathsep) if not e or not any(path_inside(Path(e), d) for d in self.deny)]
             env["PATH"] = os.pathsep.join(kept)
+        if self.tools_dir is not None:
+            provided = [str(folder) for folder in tool_folders(self.tools_dir)]
+            env["PATH"] = os.pathsep.join([*provided, *([env["PATH"]] if env.get("PATH") else [])])
         if self.auth == "api-key":
             key = os.environ.get(_KEY)
             if not key:

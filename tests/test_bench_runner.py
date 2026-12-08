@@ -116,19 +116,30 @@ class Setup:
     def go_result(
         self, agent: FakeAgent, *, runs: int = 1, budget: float = 100.0, run_id: str = "r1",
         cards: list[TaskCard] | None = None, only: set[str] | None = None, unknown: float = 0.0,
-        on_record: Callable[[list[RunRecord], float], None] | None = None,
+        on_record: Callable[[list[RunRecord], float], None] | None = None, tools_dir: Path | None = None,
+        cells: set[tuple[str, int]] | None = None,
     ) -> BenchmarkResult:
         return run_benchmark(
             self.card_list(cards), self.store, agent, self.run_root, run_id, runs, 60, budget, self.results, only,
             bench_root=self.bench, deny=self.deny, ceiling=self.tmp, unknown_cost_usd=unknown, on_record=on_record,
+            tools_dir=tools_dir, cells=None if cells is None else frozenset(cells),
         )
+
+    def tools(self) -> Path:
+        """A tools folder with one tool in it, outside the run root."""
+        root = self.tmp / "bench-tools"
+        (root / "demo-tool-1.0").mkdir(parents=True, exist_ok=True)
+        (root / "demo-tool-1.0" / "demo.exe").write_bytes(b"demo")
+        return root
 
     def go(
         self, agent: FakeAgent, *, runs: int = 1, budget: float = 100.0, run_id: str = "r1",
         cards: list[TaskCard] | None = None, only: set[str] | None = None, unknown: float = 0.0,
+        tools_dir: Path | None = None,
     ) -> list[RunRecord]:
         return self.go_result(
-            agent, runs=runs, budget=budget, run_id=run_id, cards=cards, only=only, unknown=unknown
+            agent, runs=runs, budget=budget, run_id=run_id, cards=cards, only=only, unknown=unknown,
+            tools_dir=tools_dir,
         ).records
 
     def card_list(self, cards: list[TaskCard] | None) -> list[TaskCard]:
@@ -240,6 +251,56 @@ def _bash(command: str) -> str:
     return json.dumps({"type": "assistant", "message": {"content": [block]}})
 
 
+def test_the_prompt_tells_the_agent_to_keep_scratch_files_in_its_folder() -> None:
+    # /tmp is blocked (Git Bash maps it to the shared Temp folder), so say so before the agent wastes a turn on it.
+    template = (REPO_BENCH / "prompt_template.md").read_text(encoding="utf-8")
+    assert "/tmp" in template
+    assert "scratch" in template
+
+
+def test_the_summary_records_the_tools_the_runs_were_given(setup: Setup) -> None:
+    tools = setup.tools()
+    setup.go(FakeAgent(_honest), tools_dir=tools)
+    recorded = json.loads(setup.summary_path().read_text(encoding="utf-8"))["tools"]
+    assert [line.split()[0] for line in recorded] == ["demo-tool-1.0"]
+    setup.go(FakeAgent(_honest), run_id="plain")
+    assert json.loads(setup.summary_path("plain").read_text(encoding="utf-8"))["tools"] == []
+
+
+def test_resuming_with_other_tools_is_refused(setup: Setup) -> None:
+    tools = setup.tools()
+    setup.go(FakeAgent(_honest), tools_dir=tools)
+    (tools / "demo-tool-1.0" / "demo.exe").write_bytes(b"another build")
+    with pytest.raises(SummaryError, match="tools"):
+        setup.go(FakeAgent(_honest), runs=2, tools_dir=tools)
+    with pytest.raises(SummaryError, match="tools"):
+        setup.go(FakeAgent(_honest), runs=2)
+
+
+def test_a_tools_folder_inside_the_run_root_stops_the_benchmark(setup: Setup) -> None:
+    inside = setup.run_root / "tools"
+    (inside / "t-1").mkdir(parents=True)
+    with pytest.raises(RunRootError, match="tools"):
+        setup.go(FakeAgent(_honest), tools_dir=inside)
+
+
+def test_running_a_provided_tool_by_its_path_is_not_contamination(setup: Setup) -> None:
+    tools = setup.tools()
+    command = f"{tools}/demo-tool-1.0/demo.exe prog.bin".replace("\\", "/")
+    line = _bash(command)
+    agent = FakeAgent(lambda f, p: _run(f, [line], answer=_answer("solved", RIGHT), tools=("Bash",)))
+    assert setup.go(agent, tools_dir=tools)[0].verdict == "solved"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="drive paths are only recognised as such on Windows paths")
+def test_running_a_tool_from_another_folder_is_still_contamination(setup: Setup) -> None:
+    tools = setup.tools()
+    other = setup.tmp / "other-tools" / "x.exe"
+    line = _bash(f"{other} prog.bin".replace("\\", "/"))
+    agent = FakeAgent(lambda f, p: _run(f, [line], answer=_answer("solved", RIGHT), tools=("Bash",)))
+    assert setup.go(agent, tools_dir=tools)[0].verdict == "contaminated"
+
+
 def test_bash_command_that_reaches_outside_the_run_is_contaminated(setup: Setup) -> None:
     line = _bash("cat C:/rea-bench-canary/canary.txt")
     agent = FakeAgent(lambda f, p: _run(f, [line], answer=_answer("solved", RIGHT), tools=("Bash",)))
@@ -252,6 +313,18 @@ def test_bash_command_inside_the_run_is_scored(setup: Setup) -> None:
         return _run(folders, [line], answer=_answer("solved", RIGHT), tools=("Bash",))
 
     assert setup.go(FakeAgent(behave))[0].verdict == "solved"
+
+
+def test_a_folder_left_beside_work_does_not_stop_the_next_run(setup: Setup) -> None:
+    def behave(folders: RunFolders, prompt: str) -> AgentRun:
+        scratch = folders.work.parent / "tools"
+        scratch.mkdir()
+        (scratch / "d.py").write_text("scratch", encoding="utf-8")
+        return _run(folders, [_bash("mkdir -p ../tools")], answer=_answer("solved", RIGHT), tools=("Bash",))
+
+    records = setup.go(FakeAgent(behave), runs=2)
+    assert [(r.n, r.verdict) for r in records] == [(1, "solved"), (2, "solved")]
+    assert list(setup.run_root.iterdir()) == []
 
 
 def test_agent_with_exactly_the_allowed_tools_is_scored(setup: Setup) -> None:
@@ -636,3 +709,18 @@ def test_a_longer_name_that_starts_the_same_way_is_not_a_mention() -> None:
     assert runner_module._mentions("cat /work/rea-mcp/x", "/work/rea-mcp", boundary=True)
     assert runner_module._mentions("cat /work/rea-mcp", "/work/rea-mcp", boundary=True)
     assert runner_module._mentions("xx /work/rea-mcpzz", "/work/rea-mcp", boundary=False)
+
+
+def test_cells_run_only_the_named_task_and_run_numbers(setup: Setup) -> None:
+    agent = FakeAgent(_honest)
+    other = setup.second_card()
+    result = setup.go_result(agent, runs=3, cards=[setup.card, other], cells={("other-task", 2), ("demo-task", 3)})
+    assert sorted((r.task_id, r.n) for r in result.records) == [("demo-task", 3), ("other-task", 2)]
+    assert agent.calls == 2
+
+
+def test_cells_set_the_plan_the_budget_counts(setup: Setup) -> None:
+    agent = FakeAgent(_honest)  # each run costs 0.25
+    result = setup.go_result(agent, runs=3, budget=0.25, cells={("demo-task", 1), ("demo-task", 3)})
+    assert result.capped is True
+    assert [r.n for r in result.records] == [1]

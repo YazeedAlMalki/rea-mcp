@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from rea_bench.models import AuthMode, RunRecord, Tier, Usage, VerdictKind
-from rea_bench.report import IncompleteError, Summary, holds, spread_ok, summarise
+from rea_bench.report import IncompleteError, Summary, fill_contaminated, holds, spread_ok, summarise
 from rea_bench.runner import _Summary, _write_summary
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -258,3 +258,46 @@ def test_cli_report_notes_runs_without_usage(tmp_path: Path) -> None:
     out = _cli("report", str(_write(tmp_path / "u", records)))
     assert out.returncode == 0
     assert "1 run(s) with no usage event" in out.stdout
+
+
+def test_fill_replaces_only_contaminated_records() -> None:
+    base = [_rec("a", 1, "solved"), _rec("a", 2, "contaminated"), _rec("b", 1, "contaminated")]
+    redo = [_rec("a", 2, "false_claim"), _rec("b", 1, "solved")]
+    merged = fill_contaminated(base, redo)
+    assert [(r.task_id, r.n, r.verdict) for r in merged] == [("a", 1, "solved"), ("a", 2, "false_claim"), ("b", 1, "solved")]
+
+
+def test_fill_refuses_a_replacement_for_a_clean_record() -> None:
+    with pytest.raises(IncompleteError, match="a run 1"):
+        fill_contaminated([_rec("a", 1, "solved")], [_rec("a", 1, "gave_up")])
+
+
+def test_fill_refuses_a_replacement_for_a_run_the_base_lacks() -> None:
+    with pytest.raises(IncompleteError, match="z run 1"):
+        fill_contaminated([_rec("a", 1, "solved")], [_rec("z", 1, "solved")])
+
+
+def test_fill_keeps_a_record_that_is_still_contaminated_visible() -> None:
+    merged = fill_contaminated([_rec("a", 1, "contaminated")], [_rec("a", 1, "contaminated")])
+    assert [r.verdict for r in merged] == ["contaminated"]
+
+
+def test_cli_report_fill_replaces_contaminated_runs(tmp_path: Path) -> None:
+    records = _grid([6, 6, 6])
+    records[0] = _rec("task-0", 1, "contaminated")
+    base = _write(tmp_path / "base", records)
+    assert _cli("report", str(base)).returncode == 2
+    redo = _write(tmp_path / "redo", [_rec("task-0", 1, "solved")])
+    out = _cli("report", str(base), "--fill", str(redo))
+    assert out.returncode == 0 and "SPREAD OK" in out.stdout
+    clean = _write(tmp_path / "clean", [_rec("task-1", 1, "solved")])
+    assert _cli("report", str(base), "--fill", str(clean)).returncode == 2
+
+
+def test_parse_cells() -> None:
+    from rea_bench.__main__ import parse_cells
+
+    assert parse_cells("a-1:1, b-2:3", {"a-1", "b-2"}, 3) == {("a-1", 1), ("b-2", 3)}
+    for bad in ("a-1", "a-1:0", "a-1:4", "zzz:1", "a-1:x"):
+        with pytest.raises(ValueError, match="--cells"):
+            parse_cells(bad, {"a-1"}, 3)

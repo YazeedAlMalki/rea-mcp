@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 from rea_bench.models import TaskCard
-from rea_bench.workdir import RunRootError, check_run_root, clear_run, deny_rules, prepare_run
+from rea_bench.workdir import RunRootError, check_run_root, clear_run, clear_run_root, deny_rules, prepare_run
 
 DIGEST = "0" * 64
 
@@ -192,6 +192,31 @@ def test_clear_run_leaves_root_empty(tmp_path: Path) -> None:
     assert list(run.iterdir()) == []
     clear_run(run)
     clear_run(tmp_path / "never-existed")
+
+
+def test_clear_run_root_removes_anything_a_run_left_beside_its_folders(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, **{"a.exe": b"MZ"})
+    run = tmp_path / "run"
+    folders = prepare_run(run, _card("a.exe"), bench, "p", [], None)
+    (run / "tools").mkdir()
+    (run / "tools" / "d.py").write_text("left by the agent", encoding="utf-8")
+    (run / "stray.txt").write_text("left by the agent", encoding="utf-8")
+    os.chmod(run / "tools" / "d.py", stat.S_IREAD)
+    os.chmod(folders.work / "a.exe", stat.S_IREAD)
+    clear_run_root(run)
+    assert run.exists()
+    assert list(run.iterdir()) == []
+    clear_run_root(run)
+    clear_run_root(tmp_path / "never-existed")
+
+
+def test_settings_deny_bash_commands_that_use_the_shared_temp_folder(tmp_path: Path) -> None:
+    # Git Bash maps /tmp to the user's real Temp folder whatever TEMP says, so no variable can redirect it.
+    bench = _bench(tmp_path, **{"a.exe": b"MZ"})
+    folders = prepare_run(tmp_path / "run", _card("a.exe"), bench, "p", [], None)
+    deny = json.loads(folders.settings.read_text(encoding="utf-8"))["permissions"]["deny"]
+    for rule in ("Bash(*/tmp*)", "Bash(*AppData/Local/Temp*)", "Bash(*AppData\\Local\\Temp*)"):
+        assert rule in deny
 
 
 def test_settings_also_deny_the_runs_own_config_folder(tmp_path: Path) -> None:

@@ -139,6 +139,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MODE = {mode!r}
 WATCHED = ("CLAUDE", "ANTHROPIC", "MCP_")
+PROFILE_NAMES = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH", "DOTNET_CLI_HOME",
+                 "NUGET_PACKAGES", "TMPDIR", "PYTHONUSERBASE", "DOTNET_CLI_TELEMETRY_OPTOUT", "DOTNET_NOLOGO")
 
 (HERE / "fake.pid").write_text(str(os.getpid()), encoding="utf-8")
 prompt = None if MODE == "deaf" else sys.stdin.buffer.read().decode("utf-8")
@@ -152,6 +154,7 @@ record = {{
     "path": os.environ.get("PATH", ""),
     "temp": [os.environ.get("TEMP", ""), os.environ.get("TMP", "")],
     "watched_names": sorted(name for name in os.environ if name.upper().startswith(WATCHED)),
+    "profile": dict((name, os.environ.get(name)) for name in PROFILE_NAMES),
 }}
 (HERE / "record.json").write_text(json.dumps(record), encoding="utf-8")
 

@@ -1,4 +1,5 @@
-You are analysing the program files in this folder. Work only in this folder, with the tools you have.
+You are analysing the program files in this folder. Work only in this folder, with the tools you have. Keep scratch
+files in this folder too: `/tmp` is not available.
 
 Question:
 <<question>>

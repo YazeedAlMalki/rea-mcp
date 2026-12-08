@@ -18,7 +18,8 @@ from rea_bench.models import AgentAnswer, AuthMode, RunRecord, TaskCard, Verdict
 from rea_bench.outside import transcript_leaves_folder
 from rea_bench.private import PrivateStore, StoreError, check_run_id
 from rea_bench.tasks import CardError, check_key_matches_card
-from rea_bench.workdir import ALLOWED_TOOLS, RunFolders, RunRootError, check_run_root, clear_run, prepare_run
+from rea_bench.toolsdir import check_tools_dir, describe_tools
+from rea_bench.workdir import ALLOWED_TOOLS, RunFolders, RunRootError, check_run_root, clear_run_root, prepare_run
 
 SUMMARY_NAME = "summary.json"
 ANSWER_NAME = "answer.json"
@@ -45,6 +46,7 @@ class _Summary(BaseModel):
     run_id: str
     auth: AuthMode
     model: str | None = None  # the model asked for; None in summaries written before it was recorded
+    tools: list[str] = []  # the tools the runs were given (name and fingerprint); empty when none were
     records: list[RunRecord]
 
 
@@ -195,16 +197,26 @@ def run_benchmark(
     ceiling: Path | None = None,
     unknown_cost_usd: float = 0.0,
     on_record: Callable[[list[RunRecord], float], None] | None = None,
+    tools_dir: Path | None = None,
+    cells: frozenset[tuple[str, int]] | None = None,
 ) -> BenchmarkResult:
     """Run each selected task `runs` times; return every record of this run id (earlier ones included).
 
     Runs already in summary.json are skipped. The summary is rewritten after every run. Stops before a run when the
     spend on this plan's runs (the selected tasks, runs 1..runs) has reached `budget_usd`; records outside the plan
     stay in the summary but do not count. A contaminated run is recorded and not scored. on_record is called after
-    each run with the plan's records and the plan's spend.
+    each run with the plan's records and the plan's spend. `tools_dir` is the folder of tools every run is given
+    (the agent puts it on PATH); it is recorded in the summary, and a run id cannot be resumed with other tools.
+    `cells` limits the plan to those (task id, run number) pairs, for re-running only some runs of a task.
     """
     check_run_id(run_id)
     summary_path = results_dir / run_id / SUMMARY_NAME
+    tools: list[str] = []
+    if tools_dir is not None:
+        problems = check_tools_dir(tools_dir, run_root, deny)
+        if problems:
+            raise RunRootError("; ".join(problems))
+        tools = describe_tools(tools_dir)
     records: list[RunRecord] = []
     if summary_path.exists():
         existing = _read_summary(summary_path)
@@ -212,6 +224,10 @@ def run_benchmark(
             raise SummaryError(f"run id {run_id} holds {existing.auth} runs; this agent uses {agent.auth}")
         if existing.model is not None and existing.model != agent.model:
             raise SummaryError(f"run id {run_id} holds runs of model {existing.model}; this agent uses {agent.model}")
+        if existing.tools != tools:
+            raise SummaryError(
+                f"run id {run_id} holds runs made with tools {existing.tools or 'none'}; these runs use {tools or 'none'}"
+            )
         records = list(existing.records)
     template = (bench_root / TEMPLATE_NAME).read_text(encoding="utf-8")
     needles = _needles(store.canary(), deny)
@@ -221,7 +237,7 @@ def run_benchmark(
             check_key_matches_card(card, store.key(card.id))
         except CardError as error:
             raise StoreError(str(error)) from error
-    plan = {(card.id, n) for card in selected for n in range(1, runs + 1)}
+    plan = {(card.id, n) for card in selected for n in range(1, runs + 1) if cells is None or (card.id, n) in cells}
 
     def in_plan() -> list[RunRecord]:
         return [r for r in records if (r.task_id, r.n) in plan]
@@ -230,7 +246,7 @@ def run_benchmark(
         key = store.key(card.id)
         prompt = build_prompt(card, template)
         for n in range(1, runs + 1):
-            if any(r.task_id == card.id and r.n == n for r in records):
+            if (card.id, n) not in plan or any(r.task_id == card.id and r.n == n for r in records):
                 continue
             if _spend(in_plan(), unknown_cost_usd) >= budget_usd:
                 return BenchmarkResult(records, True, _spend(in_plan(), unknown_cost_usd))
@@ -245,7 +261,7 @@ def run_benchmark(
                     run.model is None
                     or _carries_forbidden_tools(run)
                     or _transcript_leaks(run, needles)
-                    or transcript_leaves_folder(run.transcript, folders.work, folders.temp)
+                    or transcript_leaves_folder(run.transcript, folders.work, folders.temp, tools_dir)
                 ):
                     verdict = "contaminated"  # no init event: the tool and MCP checks could not be made
                 elif run.timed_out:
@@ -260,9 +276,11 @@ def run_benchmark(
                 _clear_folder(target)
                 _keep(folders, run, record, target)
             finally:
-                clear_run(run_root)
+                clear_run_root(run_root)
             records.append(record)
-            _write_summary(summary_path, _Summary(run_id=run_id, auth=agent.auth, model=agent.model, records=records))
+            _write_summary(
+                summary_path, _Summary(run_id=run_id, auth=agent.auth, model=agent.model, tools=tools, records=records)
+            )
             if on_record is not None:
                 on_record(in_plan(), _spend(in_plan(), unknown_cost_usd))
     return BenchmarkResult(records, False, _spend(in_plan(), unknown_cost_usd))

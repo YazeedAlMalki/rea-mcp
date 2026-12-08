@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -13,10 +14,11 @@ from rea_bench.agents.shell import ClaudeShellAgent
 from rea_bench.build import rebuild
 from rea_bench.models import AuthMode, RunRecord, TaskCard
 from rea_bench.private import PrivateStore, StoreError, default_run_root
-from rea_bench.report import IncompleteError, Summary, holds, spread_ok, summarise
+from rea_bench.report import IncompleteError, Summary, fill_contaminated, holds, spread_ok, summarise
 from rea_bench.runner import SummaryError, load_summary, load_summary_auth, run_benchmark
 from rea_bench.selftest import run_selftest
 from rea_bench.tasks import load_cards, validate_tree
+from rea_bench.toolsdir import describe_tools
 from rea_bench.workdir import RunRootError
 
 SUBCOMMANDS: dict[str, str] = {
@@ -31,6 +33,7 @@ SUBCOMMANDS: dict[str, str] = {
 
 
 _DEFAULT_ROOT = Path(__file__).resolve().parent.parent
+_TOOLS_ENV = "REA_BENCH_TOOLS"
 _NO_STORE = "No private store: set REA_BENCH_PRIVATE to its folder (outside the repo and the run root)."
 
 
@@ -115,6 +118,25 @@ def _print_progress(plan_records: list[RunRecord], spend: float, planned: int) -
     )
 
 
+def parse_cells(text: str, known: set[str], runs: int) -> frozenset[tuple[str, int]]:
+    """`task-id:n,task-id:n` as a set of (task id, run number); raises ValueError on a bad or unknown entry."""
+    found: set[tuple[str, int]] = set()
+    for part in (p.strip() for p in text.split(",") if p.strip()):
+        task, _, number = part.rpartition(":")
+        if task not in known or not number.isdigit() or not 1 <= int(number) <= runs:
+            raise ValueError(f"bad --cells entry {part!r}: expected <task id>:<1..{runs}> with a known task id")
+        found.add((task, int(number)))
+    return frozenset(found)
+
+
+def _tools_dir(args: argparse.Namespace) -> Path | None:
+    """The tools folder: --tools-dir, else the REA_BENCH_TOOLS variable, else none."""
+    if args.tools_dir is not None:
+        return Path(str(args.tools_dir))
+    named = os.environ.get(_TOOLS_ENV)
+    return Path(named) if named else None
+
+
 def _run(args: argparse.Namespace, bench_root: Path) -> int:
     claude = Path(str(args.claude))
     if claude.suffix.lower() == ".ps1":
@@ -122,6 +144,10 @@ def _run(args: argparse.Namespace, bench_root: Path) -> int:
         return 2
     if args.question and (bench_root / "results" / str(args.run_id)).exists():
         print(f"run: the isolation probe needs a run id of its own; {args.run_id} is already used")
+        return 2
+    tools_dir = _tools_dir(args)
+    if tools_dir is not None and not tools_dir.is_dir():
+        print(f"run: tools folder {tools_dir} is not a folder")
         return 2
     repo = bench_root.parent
     try:
@@ -147,11 +173,20 @@ def _run(args: argparse.Namespace, bench_root: Path) -> int:
             return 2
         print("probe: only contamination matters here; the answer score is not meaningful")
     runs = int(args.runs)
-    planned = len([card for card in cards if only is None or card.id in only]) * runs
+    cells: frozenset[tuple[str, int]] | None = None
+    if args.cells:
+        try:
+            cells = parse_cells(str(args.cells), {card.id for card in cards}, runs)
+        except ValueError as error:
+            print(f"run: {error}")
+            return 2
+    planned = len(cells) if cells is not None else len([card for card in cards if only is None or card.id in only]) * runs
     deny = [store.root, repo, Path.home() / ".claude"]
-    agent = ClaudeShellAgent(claude, str(args.model), run_budget, auth, deny=tuple(deny))
+    agent = ClaudeShellAgent(claude, str(args.model), run_budget, auth, deny=tuple(deny), tools_dir=tools_dir)
     budget = float(args.budget_usd)
     try:
+        if tools_dir is not None:
+            print("tools given to every run: " + "; ".join(describe_tools(tools_dir)))
         result = run_benchmark(
             cards, store, agent, default_run_root(), str(args.run_id), runs, int(args.timeout), budget,
             bench_root / "results", only,
@@ -161,6 +196,7 @@ def _run(args: argparse.Namespace, bench_root: Path) -> int:
             auth_dir=store.root / "auth" if auth == "subscription" else None,
             unknown_cost_usd=run_budget,
             on_record=lambda done, spend: _print_progress(done, spend, planned),
+            tools_dir=tools_dir, cells=cells,
         )
     except (AuthError, RunRootError, StoreError, SummaryError, ValueError) as error:
         print(f"run: {error}")
@@ -183,15 +219,19 @@ def _positive_int(text: str) -> int:
     return value
 
 
-def _load_report(folder: Path, runs: int) -> Summary:
+def _load_report(folder: Path, runs: int, fill: Path | None = None) -> Summary:
     records = load_summary(folder / "summary.json")
+    if fill is not None:
+        if load_summary_auth(folder / "summary.json") != load_summary_auth(fill / "summary.json"):
+            raise SummaryError("runs with different auth modes are reported, not mixed")
+        records = fill_contaminated(records, load_summary(fill / "summary.json"))
     return summarise(records, len(load_cards(_DEFAULT_ROOT)), runs=runs)
 
 
-def _report(folder: Path, runs: int) -> int:
+def _report(folder: Path, runs: int, fill: Path | None = None) -> int:
     try:
-        s = _load_report(folder, runs)
-    except SummaryError as error:
+        s = _load_report(folder, runs, fill)
+    except (SummaryError, IncompleteError) as error:
         print(f"INCOMPLETE: {error}")
         return 2
     print(f"Tasks: {s.tasks}, runs per task: {s.runs}")
@@ -273,12 +313,24 @@ def build_parser() -> argparse.ArgumentParser:
             sub.add_argument("--run-id", required=True)
             sub.add_argument("--ceiling", type=Path, default=None, help="stop the CLAUDE.md/.claude check at this folder")
             sub.add_argument(
+                "--tools-dir", type=Path, default=None,
+                help=f"tools every run is given: each subfolder goes on PATH (default: {_TOOLS_ENV} if set, else none)",
+            )
+            sub.add_argument(
+                "--cells", default="",
+                help="run only these runs: comma-separated <task id>:<run number> (default: every run of the tasks)",
+            )
+            sub.add_argument(
                 "--question", default="",
                 help="isolation probe: replace the question of the one task in --tasks (the score is then meaningless)",
             )
         if name == "report":
             sub.add_argument("folder", type=Path, help="the results/<run_id> folder")
             sub.add_argument("--runs", type=_positive_int, default=3, help="expected runs per task")
+            sub.add_argument(
+                "--fill", type=Path, default=None,
+                help="a results folder whose runs stand in for the contaminated runs of the first (same task and run number)",
+            )
         if name == "holds":
             sub.add_argument("baseline", type=Path, help="the baseline results folder")
             sub.add_argument("candidate", type=Path, help="the candidate results folder")
@@ -303,7 +355,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command == "run":
         return _run(args, Path(str(args.bench_root)))
     if command == "report":
-        return _report(Path(str(args.folder)), int(args.runs))
+        return _report(Path(str(args.folder)), int(args.runs), None if args.fill is None else Path(str(args.fill)))
     if command == "holds":
         return _holds(Path(str(args.baseline)), Path(str(args.candidate)), int(args.runs))
     print(f"rea_bench {command}: not built yet", file=sys.stderr)

@@ -24,7 +24,7 @@ python -m rea_bench validate [--complete]      # cards, hashes and binary hygien
 python -m rea_bench selftest                   # keys vs cards vs checker, and leak scans
 python -m rea_bench rebuild [--task ID ...]    # rebuild task binaries from the private sources
 python -m rea_bench run --claude PATH --model ID --budget-usd N --run-id ID [--runs N] [--tasks a,b]
-python -m rea_bench report results/<run-id>    # headline numbers and the spread check
+python -m rea_bench report results/<run-id>    # headline numbers and the spread check (--fill <run-id> swaps in re-runs)
 python -m rea_bench holds <baseline> <candidate>
 ```
 
@@ -40,6 +40,15 @@ Running on Windows:
 - Runs happen in `REA_BENCH_RUNS` (default `C:\rea-bench-runs`), which must be empty before a run.
 - `--budget-usd` stops starting runs once that much is spent; `--run-budget-usd` (default 2) caps one run.
   Rerunning the same `--run-id` skips runs that already finished.
+- Tools the runs are given on purpose: `--tools-dir <folder>` (or `REA_BENCH_TOOLS`). Each subfolder of it goes on
+  the front of every run's PATH, and its name and a fingerprint of its files are written into `summary.json`
+  (`tools`), so a baseline and a later candidate can be shown to have had the same tools. A run id cannot be
+  resumed with other tools. The folder must be outside the run root, the repo and the store. The baseline uses
+  `C:\rea-bench-tools`, which holds `ilspycmd-11.2.0.10050` (the ILSpy command-line .NET decompiler, copied from
+  a global `dotnet tool` install). Running a tool from that folder by its path is not contamination.
+- Re-running only some runs: `--cells <task id>:<n>,...` limits the plan to those runs (the budget counts only them).
+  `report <run> --fill <other run>` then replaces each *contaminated* record of the first with the same task and run
+  number from the second; a replacement for a clean record, or for a run the first does not have, is refused.
 - Isolation probe: `--tasks <one id> --question "<text>"` replaces that task's question. Only the
   contamination verdict means anything for such a run.
 
@@ -56,7 +65,17 @@ server is configured and the web tools are disallowed. The run gets only `Bash, 
 folder; any other tool in the init event makes the run contaminated. **Bash is not confined**: on native Windows
 the CLI has no sandbox, so a shell command can still read any path the deny rules do not name (checked by
 `probe4-2026-12`). So the runner reads every Bash command in the transcript (`rea_bench/outside.py`) and marks the
-run contaminated if one names a drive path, `~`, a home variable, a UNC path or `..` other than the run's work and
-temp folders and the system folders; it cannot see a path built in pieces at run time. The child environment is an allowlist, so no other
+run contaminated if one names a drive path, a UNC path, `%PROGRAMDATA%` or a `..` other than the run's work and
+temp folders and the system folders (a plain `../name`, or the same folder by its absolute path under the run root,
+is allowed; `..` alone, `../..` and the config folder are not; the run root is emptied after every run); it cannot
+see a path built in pieces at run time. The child environment is an allowlist, so no other
 `CLAUDE*`/`ANTHROPIC*`/`MCP_*` variable reaches it. The runner then scans the transcript for the canary and
 the denied paths, and a run that mentions one is marked contaminated.
+
+**Nothing an agent installs outlives its run.** `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `DOTNET_CLI_HOME`,
+`NUGET_PACKAGES` and `PYTHONUSERBASE` point into `temp/home`, which is deleted with the run, so `~`, `dotnet tool
+install -g`, `pip install --user` (a Microsoft Store Python keeps its user site in a fixed folder that only
+`PYTHONUSERBASE` moves) and `npm -g` all land there. A run that wants `pefile` or `z3` installs it itself.
+`/tmp` is the exception: Git Bash maps it to your real Temp folder whatever `TEMP`, `TMP` and `TMPDIR` say, so Bash
+commands that name `/tmp` or that folder are denied, and the prompt tells the agent to keep scratch files in its folder
+(`probe-profile-2026-12` checked the deny, the profile and `ilspycmd` on PATH).

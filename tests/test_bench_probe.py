@@ -46,6 +46,24 @@ def test_probe_needs_a_run_id_of_its_own(tmp_path: Path, capsys: pytest.CaptureF
     assert "run id of its own" in capsys.readouterr().out
 
 
+def test_run_refuses_a_tools_folder_that_is_not_there(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = main([
+        "run", "--claude", "claude.cmd", "--model", "m", "--budget-usd", "1", "--run-id", "r",
+        "--tools-dir", str(tmp_path / "nope"),
+    ])
+    assert code == 2
+    assert "tools folder" in capsys.readouterr().out
+
+
+def test_run_takes_the_tools_folder_from_the_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("REA_BENCH_TOOLS", str(tmp_path / "from-env"))
+    code = main(["run", "--claude", "claude.cmd", "--model", "m", "--budget-usd", "1", "--run-id", "r"])
+    assert code == 2
+    assert "from-env" in capsys.readouterr().out
+
+
 def test_run_refuses_a_powershell_launcher_and_names_the_cmd_one(capsys: pytest.CaptureFixture[str]) -> None:
     # In PowerShell, (Get-Command claude).Source finds claude.ps1, which a subprocess cannot start (WinError 193).
     code = main(["run", "--claude", "npm/claude.ps1", "--model", "m", "--budget-usd", "1", "--run-id", "r"])

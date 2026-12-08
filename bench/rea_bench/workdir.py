@@ -20,9 +20,13 @@ from rea_bench.models import TaskCard
 _PATH_TOOLS = ("Read", "Edit")
 _SETUP_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude", ".mcp.json")
 _AUTH_REFUSED = frozenset(n.lower() for n in ("CLAUDE.md", "CLAUDE.local.md", "settings.json", "settings.local.json", ".mcp.json"))
+CONFIG_FOLDER = "config"  # the run folder that holds the sign-in file; outside.py keeps Bash away from it
 _DELETE_RETRIES = 20
 _DELETE_WAIT_S = 0.25
 ALLOWED_TOOLS = ("Bash", "Read", "Write", "Edit", "Glob", "Grep")  # the only tools a run may have; see shell.py
+# Git Bash maps /tmp to the user's real Temp folder (a `usertemp` mount that ignores TEMP, TMP and TMPDIR), which every
+# run shares. Nothing can redirect it, so a Bash command that names it is denied; the prompt says to use work/ instead.
+SHARED_TEMP_RULES = ("Bash(*/tmp*)", "Bash(*AppData/Local/Temp*)", "Bash(*AppData\\Local\\Temp*)")
 
 
 class RunRootError(RuntimeError):
@@ -110,7 +114,7 @@ def prepare_run(
 ) -> RunFolders:
     """Create fresh work and config folders for one run and fill them."""
     work = run_root / "work"
-    config = run_root / "config"
+    config = run_root / CONFIG_FOLDER
     temp = run_root / "temp"
     if work.exists() or config.exists() or temp.exists():
         raise RunRootError(f"{run_root} already has a work, config or temp folder; clear it first")
@@ -137,7 +141,7 @@ def prepare_run(
             for entry in auth_dir.iterdir():
                 if entry.is_file():
                     shutil.copyfile(entry, config / entry.name)
-        deny_list = [rule for path in [*deny, config] for rule in deny_rules(path)]
+        deny_list = [rule for path in [*deny, config] for rule in deny_rules(path)] + list(SHARED_TEMP_RULES)
         settings = config / "bench-settings.json"
         body = {"permissions": {"allow": list(ALLOWED_TOOLS), "deny": list(dict.fromkeys(deny_list))}}
         settings.write_text(json.dumps(body, indent=2), encoding="utf-8")
@@ -166,7 +170,24 @@ def _make_writable_and_retry(function: Callable[[str], object], name: str, error
 
 def clear_run(run_root: Path) -> None:
     """Remove the work, config and temp folders (read-only files included); missing folders are fine."""
-    for name in ("work", "config", "temp"):
+    for name in ("work", CONFIG_FOLDER, "temp"):
         folder = run_root / name
         if folder.exists():
             shutil.rmtree(folder, onexc=_make_writable_and_retry)
+
+
+def clear_run_root(run_root: Path) -> None:
+    """Remove everything in the run root, whatever the run left there (folders beside `work`, loose files).
+
+    The runner only starts a run in an empty root, so whatever is in it afterwards was made by that run.
+    """
+    if not run_root.is_dir():
+        return
+    for entry in run_root.iterdir():
+        if entry.is_symlink():
+            entry.unlink()
+        elif entry.is_dir():
+            shutil.rmtree(entry, onexc=_make_writable_and_retry)
+        else:
+            os.chmod(entry, stat.S_IWRITE | stat.S_IREAD)
+            entry.unlink()

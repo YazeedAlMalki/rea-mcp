@@ -20,10 +20,32 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   `--disable-slash-commands`) and passes `--restricted`, so the file tools cannot leave the work folder. A run
   whose init event lists any other tool is `contaminated`. Bash is still not confined on native Windows, so the
   runner also reads each Bash command in the transcript and marks the run `contaminated` if it names a place
-  outside the run's work and temp folders (drive path, `~`, home variable, UNC path, `..`).
+  outside the run's work and temp folders (drive path, UNC path, `%PROGRAMDATA%`, `..`; a plain `../name`, or
+  that folder by its absolute path under the run root, is allowed; the config folder is not). Text that only looks
+  like a place (`x:\"` in a script string, sed's `$/d'`, a quoted `'C:/'` passed to code) is not flagged. The runner empties the whole run root after each run, so a folder an agent made
+  beside `work` can no longer stop the next run.
+- `run --cells <task>:<n>,...` runs only those runs of a task, and `report --fill <run>` swaps each contaminated
+  record for its re-run (a clean record cannot be replaced), so contaminated baseline runs can be redone without
+  touching the rest.
+- CI prints why each test was skipped (`pytest -rs`).
+- `run --tools-dir` (or `REA_BENCH_TOOLS`): tools every run is given on purpose. Each subfolder goes on the front
+  of the run's PATH; their names and a fingerprint of their files are recorded in `summary.json`, a run id cannot
+  be resumed with other tools, and running a tool from that folder is not contamination. The first tool is
+  `ilspycmd` 11.2.0.10050, so the .NET tasks do not depend on whether an earlier run happened to install it.
 - The test suite checks every task card's hashes and binary hygiene (`validate --complete`), so CI does too.
 
+- Each run gets its own home, app-data, NuGet and Python user-site folders inside its `temp/` (`HOME`,
+  `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `DOTNET_CLI_HOME`, `NUGET_PACKAGES`, `PYTHONUSERBASE`), deleted with the
+  run. A tool an agent installs no longer reaches the next run: the baseline had `z3` and `unicorn` installed into
+  the shared Python user site by one run and used by the rest. `~` and the home variables are therefore no longer
+  flagged by the Bash check.
+- Bash commands that name `/tmp` (or the real Temp folder) are denied, and the prompt says to keep scratch files in
+  the work folder: Git Bash maps `/tmp` to the shared Temp folder whatever `TEMP` says, and 46 of the 90 baseline
+  runs used it.
+
 ### Fixed
+- The Bash outside-the-run check resolves `..` in absolute paths before judging them, so `C:/rea-bench-tools/../Users`
+  is no longer taken for a place inside the tools folder.
 - `run` refuses a `claude.ps1` launcher (Windows cannot start it from a subprocess) and names the `.cmd` one.
 - `rebuild` no longer passes vcvars' `Platform=x64` to builds: MSBuild read it as a build property, so the
   .NET tasks rebuilt to a different hash.

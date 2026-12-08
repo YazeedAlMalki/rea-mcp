@@ -336,6 +336,52 @@ def test_cmd_launcher_refuses_paths_cmd_exe_would_act_on(tmp_path: Path, char: s
     assert not (tmp_path / "fake" / "record.json").exists()
 
 
+def test_the_run_gets_its_own_home_and_app_data_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"):
+        monkeypatch.setenv(name, str(tmp_path / "real-profile"))
+    folders = _folders(tmp_path)
+    _agent(tmp_path, "normal").run(folders, "go", 20)
+    profile = _record(tmp_path)["profile"]
+    assert isinstance(profile, dict)
+    inside = [
+        profile[name]
+        for name in (
+            "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "DOTNET_CLI_HOME", "NUGET_PACKAGES", "TMPDIR",
+            "PYTHONUSERBASE",  # a Store Python's user site is a fixed folder that only this variable moves
+        )
+    ]
+    for value in inside:
+        assert isinstance(value, str) and value
+        assert Path(value).resolve().is_relative_to(folders.temp.resolve()), value
+    assert "real-profile" not in json.dumps(profile)
+    assert profile["HOME"] == profile["USERPROFILE"]
+    assert profile["DOTNET_CLI_TELEMETRY_OPTOUT"] == "1"
+    assert profile["DOTNET_NOLOGO"] == "1"
+    for name in ("APPDATA", "LOCALAPPDATA"):
+        assert Path(str(profile[name])).is_dir()
+    if sys.platform == "win32":
+        assert profile["HOMEDRIVE"] + profile["HOMEPATH"] == profile["HOME"]
+
+
+def test_tool_folders_come_first_on_the_path(tmp_path: Path) -> None:
+    tools = tmp_path / "tools"
+    (tools / "b-1").mkdir(parents=True)
+    (tools / "a-1").mkdir()
+    executable = write_fake_claude(tmp_path / "fake", "normal")
+    agent = ClaudeShellAgent(executable, MODEL, 1.5, "api-key", tools_dir=tools)
+    agent.run(_folders(tmp_path), "go", 20)
+    entries = str(_record(tmp_path)["path"]).split(os.pathsep)
+    assert entries[:2] == [str(tools / "a-1"), str(tools / "b-1")]
+
+
+def test_without_a_tools_folder_the_path_has_no_extra_entries(tmp_path: Path) -> None:
+    tools = tmp_path / "tools"
+    (tools / "a-1").mkdir(parents=True)
+    executable = write_fake_claude(tmp_path / "fake", "normal")
+    ClaudeShellAgent(executable, MODEL, 1.5, "api-key").run(_folders(tmp_path), "go", 20)
+    assert str(tools / "a-1") not in str(_record(tmp_path)["path"]).split(os.pathsep)
+
+
 def test_path_entries_inside_a_deny_path_are_dropped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     denied = tmp_path / "secret"
     inside = denied / "bin"
