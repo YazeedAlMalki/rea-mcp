@@ -74,6 +74,16 @@ def load_summary_auth(path: Path) -> AuthMode:
     return _read_summary(path).auth
 
 
+def load_summary_model(path: Path) -> str | None:
+    """The model a summary.json was made with; None in summaries written before it was recorded."""
+    return _read_summary(path).model
+
+
+def load_summary_tools(path: Path) -> list[str]:
+    """The tools folder entries (name and fingerprint) a summary.json's runs were given; empty when none."""
+    return _read_summary(path).tools
+
+
 def _write_summary(path: Path, summary: _Summary) -> None:
     """Write the summary to a temporary file in the same folder, then swap it in."""
     path.parent.mkdir(parents=True, exist_ok=True)

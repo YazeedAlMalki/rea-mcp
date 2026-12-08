@@ -36,7 +36,7 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 
 - Each run gets its own home, app-data, NuGet and Python user-site folders inside its `temp/` (`HOME`,
   `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `DOTNET_CLI_HOME`, `NUGET_PACKAGES`, `PYTHONUSERBASE`), deleted with the
-  run. A tool an agent installs no longer reaches the next run: the baseline had `z3` and `unicorn` installed into
+  run. A tool an agent installs no longer reaches the next run: the baseline had two Python packages installed into
   the shared Python user site by one run and used by the rest. `~` and the home variables are therefore no longer
   flagged by the Bash check.
 - Bash commands that name `/tmp` (or the real Temp folder) are denied, and the prompt says to keep scratch files in

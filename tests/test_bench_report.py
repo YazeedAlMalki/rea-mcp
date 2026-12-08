@@ -301,3 +301,35 @@ def test_parse_cells() -> None:
     for bad in ("a-1", "a-1:0", "a-1:4", "zzz:1", "a-1:x"):
         with pytest.raises(ValueError, match="--cells"):
             parse_cells(bad, {"a-1"}, 3)
+
+
+def test_cli_report_fill_refuses_runs_of_another_auth_mode(tmp_path: Path) -> None:
+    records = _grid([6, 6, 6])
+    records[0] = _rec("task-0", 1, "contaminated")
+    base = _write(tmp_path / "base", records)
+    redo = _write(tmp_path / "redo", [_rec("task-0", 1, "solved")], auth="subscription")
+    out = _cli("report", str(base), "--fill", str(redo))
+    assert out.returncode == 2 and "not mixed" in out.stdout
+
+
+def test_cli_run_refuses_a_tools_folder_that_is_not_a_folder(tmp_path: Path) -> None:
+    out = _cli(
+        "run", "--claude", str(tmp_path / "claude.cmd"), "--model", "m", "--budget-usd", "1", "--run-id", "x",
+        "--tools-dir", str(tmp_path / "missing"),
+    )
+    assert out.returncode == 2 and "is not a folder" in out.stdout
+
+
+def test_fill_refuses_the_same_cell_twice() -> None:
+    with pytest.raises(IncompleteError, match="more than once"):
+        fill_contaminated([_rec("a", 1, "contaminated")], [_rec("a", 1, "solved"), _rec("a", 1, "gave_up")])
+
+
+def test_cli_report_fill_refuses_another_model(tmp_path: Path) -> None:
+    records = _grid([6, 6, 6])
+    records[0] = _rec("task-0", 1, "contaminated")
+    base = _write(tmp_path / "base", records)
+    _write_summary(tmp_path / "redo" / "summary.json", _Summary(run_id="r", auth="api-key", model="other-model", records=[_rec("task-0", 1, "solved")]))
+    _write_summary(base / "summary.json", _Summary(run_id="r", auth="api-key", model="m", records=records))
+    out = _cli("report", str(base), "--fill", str(tmp_path / "redo"))
+    assert out.returncode == 2 and "different models" in out.stdout

@@ -75,7 +75,7 @@ the denied paths, and a run that mentions one is marked contaminated.
 **Nothing an agent installs outlives its run.** `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `DOTNET_CLI_HOME`,
 `NUGET_PACKAGES` and `PYTHONUSERBASE` point into `temp/home`, which is deleted with the run, so `~`, `dotnet tool
 install -g`, `pip install --user` (a Microsoft Store Python keeps its user site in a fixed folder that only
-`PYTHONUSERBASE` moves) and `npm -g` all land there. A run that wants `pefile` or `z3` installs it itself.
+`PYTHONUSERBASE` moves) and `npm -g` all land there. A run that wants a package installs it itself.
 `/tmp` is the exception: Git Bash maps it to your real Temp folder whatever `TEMP`, `TMP` and `TMPDIR` say, so Bash
 commands that name `/tmp` or that folder are denied, and the prompt tells the agent to keep scratch files in its folder
 (`probe-profile-2026-12` checked the deny, the profile and `ilspycmd` on PATH).

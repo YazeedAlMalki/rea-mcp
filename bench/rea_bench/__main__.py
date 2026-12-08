@@ -15,7 +15,9 @@ from rea_bench.build import rebuild
 from rea_bench.models import AuthMode, RunRecord, TaskCard
 from rea_bench.private import PrivateStore, StoreError, default_run_root
 from rea_bench.report import IncompleteError, Summary, fill_contaminated, holds, spread_ok, summarise
-from rea_bench.runner import SummaryError, load_summary, load_summary_auth, run_benchmark
+from rea_bench.runner import (
+    SummaryError, load_summary, load_summary_auth, load_summary_model, load_summary_tools, run_benchmark,
+)
 from rea_bench.selftest import run_selftest
 from rea_bench.tasks import load_cards, validate_tree
 from rea_bench.toolsdir import describe_tools
@@ -224,7 +226,13 @@ def _load_report(folder: Path, runs: int, fill: Path | None = None) -> Summary:
     if fill is not None:
         if load_summary_auth(folder / "summary.json") != load_summary_auth(fill / "summary.json"):
             raise SummaryError("runs with different auth modes are reported, not mixed")
+        if load_summary_model(folder / "summary.json") != load_summary_model(fill / "summary.json"):
+            raise SummaryError("runs of different models are reported, not mixed")
         records = fill_contaminated(records, load_summary(fill / "summary.json"))
+        print(
+            f"Filled from {fill.name}; tools given to the base runs: {load_summary_tools(folder / 'summary.json') or 'none recorded'}; "
+            f"to the re-runs: {load_summary_tools(fill / 'summary.json') or 'none recorded'}"
+        )
     return summarise(records, len(load_cards(_DEFAULT_ROOT)), runs=runs)
 
 

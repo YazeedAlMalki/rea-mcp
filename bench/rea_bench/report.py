@@ -109,6 +109,8 @@ def fill_contaminated(base: list[RunRecord], redo: list[RunRecord]) -> list[RunR
     A re-run may only stand in for a contaminated record: a replacement for a clean record, or for a run the base
     does not have, is refused, so a good result cannot be swapped for a better one.
     """
+    if len({(r.task_id, r.n) for r in redo}) != len(redo):
+        raise IncompleteError("the re-run has the same task and run number more than once")
     redone = {(r.task_id, r.n): r for r in redo}
     known = {(r.task_id, r.n): r for r in base}
     for (task, n), _ in redone.items():
