@@ -5,17 +5,19 @@ is still contaminated. This packet records what was measured; it is not a frozen
 answers.
 
 ## 1. Commits
-- Branch `phase-8`, from the `phase-7` tag (`613b80f`) to `94fee13` (50 commits). The 7 rebuilt task binaries from
+- Branch `phase-8`, from the `phase-7` tag (commit `a3afb4d`) to `8d8ae2e` (51 commits). The 7 rebuilt task binaries from
   recalibration 1 are in the working tree, not in these commits (see section 8).
 
 ## 2. Tests and CI
-- CI on `af11abd` (the last code commit; `94fee13` adds only results and this file): ubuntu and windows x Python 3.12 and 3.13, all four green:
-  https://github.com/YazeedAlMalki/rea-mcp/actions/runs/48002805057
-- Windows (3.12): 754 passed, 5 skipped, 8 deselected. The 5 skips: `REA_BENCH_PRIVATE` not set
+- CI on `8d8ae2e` (the last code commit; the commit after it only edits this file): ubuntu and windows x Python
+  3.12 and 3.13, all four green: https://github.com/YazeedAlMalki/rea-mcp/actions/runs/48006061122
+  (the run before it, on `af11abd`, is `.../runs/48002805057`, also green).
+- Windows (3.12): 758 passed, 5 skipped, 8 deselected. The 5 skips: `REA_BENCH_PRIVATE` not set
   (`test_bench_private.py:437`); permission bits are not meaningful on Windows (`test_bench_workdir.py:263`); needs a
   POSIX path (`test_bench_workdir.py:274`); podman not installed on the runner (`test_phase2.py:925`); no `O_NOFOLLOW`
   on Windows (`test_windows_portability.py:148`).
-- ym-dell (Windows 11, `REA_BENCH_PRIVATE` unset, as in CI): 748 passed, 11 skipped. The skips are the four Windows
+- ym-dell (Windows 11, `REA_BENCH_PRIVATE` unset, as in CI): 752 passed, 11 skipped, 8 deselected on `8d8ae2e`
+  (748 passed on `af11abd`); `mypy src tests scripts bench`: no issues in 76 files. The skips are the four Windows
   skips above that also apply here, and 7 that need symlink rights (Developer Mode is off here; the runner has them).
 
 ## 3. Task set
@@ -52,7 +54,7 @@ baseline, so its old runs do not match the current binary.
 - Solved per run: 28, 29, 29. Median solve rate 96.7%.
 - By tier: crackme 100%, crypto_id 87.5%, packed 100%, real_app 100%.
 - False claims per run: 1, 1, 1.
-- Contaminated runs: 1. Report says `INCOMPLETE`; it does not print `SPREAD OK`.
+- Contaminated runs: 1. Report says `INCOMPLETE`, exits with code 2, and does not print `SPREAD OK`.
 - Total cost $8.49 on the report's records; $9.98 with the discarded contaminated runs counted.
 
 ## 6. Spread
@@ -85,3 +87,6 @@ This session: $1.35 (the 15 re-runs). Earlier: baseline $8.63, pilots and probes
   - The Bash outside-the-run check misses `$HOMEDRIVE`/`$SYSTEMDRIVE` spellings and drive-less backslash paths;
     `/tmp` is denied by a rule but not detected after the fact.
   - The spend cap is per run id, not across run ids.
+- History note: the first version of this file (commit `94fee13`, pushed) named per-task outcomes and two packages; the
+  next commit removed them. They are still in git history on `origin/phase-8`.
+- The pilot, probe and `recal1-trial-a` results folders are named here but are not committed.
