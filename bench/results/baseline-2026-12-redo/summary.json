@@ -1,0 +1,280 @@
+{
+  "run_id": "baseline-2026-12-redo",
+  "auth": "subscription",
+  "model": "claude-sonnet-5-5",
+  "tools": [
+    "ilspycmd-11.2.0.10050 sha256:eb209f7650c72197"
+  ],
+  "records": [
+    {
+      "task_id": "crackme-03",
+      "tier": "crackme",
+      "n": 1,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 26,
+        "output_tokens": 1851,
+        "cache_creation_input_tokens": 8109,
+        "cache_read_input_tokens": 146984,
+        "cost_usd": 0.0656964,
+        "turns": 13,
+        "duration_ms": 41823
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "crackme-04",
+      "tier": "crackme",
+      "n": 2,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 30,
+        "output_tokens": 3022,
+        "cache_creation_input_tokens": 14814,
+        "cache_read_input_tokens": 212479,
+        "cost_usd": 0.1107839,
+        "turns": 15,
+        "duration_ms": 57430
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "crypto-01",
+      "tier": "crypto_id",
+      "n": 1,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 22,
+        "output_tokens": 2074,
+        "cache_creation_input_tokens": 7350,
+        "cache_read_input_tokens": 108122,
+        "cost_usd": 0.0609962,
+        "turns": 11,
+        "duration_ms": 41088
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "packed-02",
+      "tier": "packed",
+      "n": 1,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 34,
+        "output_tokens": 3833,
+        "cache_creation_input_tokens": 12672,
+        "cache_read_input_tokens": 204386,
+        "cost_usd": 0.1095246,
+        "turns": 17,
+        "duration_ms": 67917
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "packed-02",
+      "tier": "packed",
+      "n": 3,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 36,
+        "output_tokens": 4392,
+        "cache_creation_input_tokens": 21465,
+        "cache_read_input_tokens": 343847,
+        "cost_usd": 0.16423669999999999,
+        "turns": 18,
+        "duration_ms": 68360
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "packed-03",
+      "tier": "packed",
+      "n": 2,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 26,
+        "output_tokens": 3093,
+        "cache_creation_input_tokens": 18713,
+        "cache_read_input_tokens": 196567,
+        "cost_usd": 0.12549069999999998,
+        "turns": 13,
+        "duration_ms": 42861
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "packed-03",
+      "tier": "packed",
+      "n": 3,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 32,
+        "output_tokens": 4067,
+        "cache_creation_input_tokens": 12969,
+        "cache_read_input_tokens": 207264,
+        "cost_usd": 0.1133364,
+        "turns": 16,
+        "duration_ms": 58420
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "realapp-dotnet-02",
+      "tier": "real_app",
+      "n": 1,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 28,
+        "output_tokens": 1862,
+        "cache_creation_input_tokens": 16286,
+        "cache_read_input_tokens": 136252,
+        "cost_usd": 0.11547439999999999,
+        "turns": 14,
+        "duration_ms": 47046
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "realapp-dotnet-02",
+      "tier": "real_app",
+      "n": 2,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 1544,
+        "cache_creation_input_tokens": 8704,
+        "cache_read_input_tokens": 98134,
+        "cost_usd": 0.0743268,
+        "turns": 12,
+        "duration_ms": 39929
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "realapp-dotnet-02",
+      "tier": "real_app",
+      "n": 3,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 115,
+        "cache_creation_input_tokens": 985,
+        "cache_read_input_tokens": 13483,
+        "cost_usd": 0.09191980000000001,
+        "turns": 1,
+        "duration_ms": 3248
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "realapp-dotnet-03",
+      "tier": "real_app",
+      "n": 1,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 14,
+        "output_tokens": 1288,
+        "cache_creation_input_tokens": 6195,
+        "cache_read_input_tokens": 65396,
+        "cost_usd": 0.044227600000000006,
+        "turns": 7,
+        "duration_ms": 19415
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "realapp-dotnet-03",
+      "tier": "real_app",
+      "n": 2,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 18,
+        "output_tokens": 1456,
+        "cache_creation_input_tokens": 9581,
+        "cache_read_input_tokens": 103704,
+        "cost_usd": 0.0632904,
+        "turns": 9,
+        "duration_ms": 22885
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "realapp-dotnet-03",
+      "tier": "real_app",
+      "n": 3,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 18,
+        "output_tokens": 1590,
+        "cache_creation_input_tokens": 8488,
+        "cache_read_input_tokens": 98252,
+        "cost_usd": 0.059713199999999994,
+        "turns": 9,
+        "duration_ms": 23945
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "realapp-electron-02",
+      "tier": "real_app",
+      "n": 1,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 18,
+        "output_tokens": 1364,
+        "cache_creation_input_tokens": 9842,
+        "cache_read_input_tokens": 71477,
+        "cost_usd": 0.0674319,
+        "turns": 9,
+        "duration_ms": 33126
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "realapp-electron-02",
+      "tier": "real_app",
+      "n": 2,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 22,
+        "output_tokens": 1766,
+        "cache_creation_input_tokens": 10413,
+        "cache_read_input_tokens": 96797,
+        "cost_usd": 0.0794207,
+        "turns": 11,
+        "duration_ms": 38475
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    }
+  ]
+}
