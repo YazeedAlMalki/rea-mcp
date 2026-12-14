@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -48,6 +49,7 @@ class _Summary(BaseModel):
     model: str | None = None  # the model asked for; None in summaries written before it was recorded
     tools: list[str] = []  # the tools the runs were given (name and fingerprint); empty when none were
     no_installs: bool = False  # installs and downloads were denied to the runs
+    cards: dict[str, str] = {}  # task id -> fingerprint of the card the runs saw (question, files, hashes); empty in older summaries
     records: list[RunRecord]
 
 
@@ -56,6 +58,12 @@ def build_prompt(card: TaskCard, template: str) -> str:
     fields = "\n".join(f"- {name}: {description}" for name, description in card.fields.items())
     values = {"question": card.question, "fields": fields}
     return _PLACEHOLDER.sub(lambda match: values[match.group(1)], template)
+
+
+def card_fingerprint(card: TaskCard) -> str:
+    """A short hash of everything in a card (question, fields, file list and file hashes), so a task that was
+    rebuilt or reworded under the same id is not mistaken for the one an earlier run saw."""
+    return hashlib.sha256(card.model_dump_json().encode("utf-8")).hexdigest()[:16]
 
 
 def _read_summary(path: Path) -> _Summary:
@@ -244,6 +252,9 @@ def run_benchmark(
         if existing.no_installs != no_installs:
             raise SummaryError(f"run id {run_id} was made with no_installs={existing.no_installs}; this run uses {no_installs}")
         records = list(existing.records)
+        prints = existing.cards
+    else:
+        prints = {}
     template = (bench_root / TEMPLATE_NAME).read_text(encoding="utf-8")
     needles = _needles(store.canary(), deny)
     selected = [card for card in cards if only is None or card.id in only]
@@ -252,6 +263,13 @@ def run_benchmark(
             check_key_matches_card(card, store.key(card.id))
         except CardError as error:
             raise StoreError(str(error)) from error
+    for card in selected:
+        now = card_fingerprint(card)
+        if prints.get(card.id, now) != now and any(r.task_id == card.id for r in records):
+            raise SummaryError(
+                f"run id {run_id} holds runs of an earlier version of task {card.id} (its card has changed); use a new run id"
+            )
+        prints.setdefault(card.id, now)
     plan = {(card.id, n) for card in selected for n in range(1, runs + 1) if cells is None or (card.id, n) in cells}
 
     def in_plan() -> list[RunRecord]:
@@ -294,7 +312,7 @@ def run_benchmark(
                 clear_run_root(run_root)
             records.append(record)
             _write_summary(
-                summary_path, _Summary(run_id=run_id, auth=agent.auth, model=agent.model, tools=tools, no_installs=no_installs, records=records)
+                summary_path, _Summary(run_id=run_id, auth=agent.auth, model=agent.model, tools=tools, no_installs=no_installs, cards=prints, records=records)
             )
             if on_record is not None:
                 on_record(in_plan(), _spend(in_plan(), unknown_cost_usd))

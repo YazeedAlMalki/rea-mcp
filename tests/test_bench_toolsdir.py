@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from rea_bench.toolsdir import check_tools_dir, describe_tools, tool_folders
 
 
@@ -63,3 +65,11 @@ def test_a_tools_folder_in_a_denied_place_is_refused(tmp_path: Path) -> None:
     root = store / "tools"
     (root / "t-1").mkdir(parents=True)
     assert check_tools_dir(root, tmp_path / "runs", [store]) != []
+
+
+def test_a_relative_tools_folder_gives_absolute_tool_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _tools(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    found = tool_folders(Path(root.name))
+    assert found and all(folder.is_absolute() for folder in found)
+    assert [folder.name for folder in found] == [folder.name for folder in tool_folders(root)]

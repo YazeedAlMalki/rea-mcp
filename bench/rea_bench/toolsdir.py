@@ -16,8 +16,10 @@ _FINGERPRINT_CHARS = 16
 
 
 def tool_folders(tools_dir: Path) -> list[Path]:
-    """The tool folders (the immediate subfolders), in name order. Loose files are not tools."""
-    return sorted((entry for entry in tools_dir.iterdir() if entry.is_dir()), key=lambda entry: entry.name)
+    """The tool folders (the immediate subfolders), in name order, as absolute paths (a run starts in its own work
+    folder, so a relative PATH entry would not find them). Loose files are not tools."""
+    base = tools_dir.absolute()
+    return sorted((entry for entry in base.iterdir() if entry.is_dir()), key=lambda entry: entry.name)
 
 
 def _fingerprint(folder: Path) -> str:

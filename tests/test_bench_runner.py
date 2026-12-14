@@ -733,3 +733,24 @@ def test_the_summary_records_no_installs_and_resuming_the_other_way_is_refused(s
         setup.go(FakeAgent(_honest), runs=2)
     setup.go(FakeAgent(_honest), run_id="plain")
     assert json.loads(setup.summary_path("plain").read_text(encoding="utf-8"))["no_installs"] is False
+
+
+def test_resuming_after_a_task_card_changed_is_refused(setup: Setup) -> None:
+    setup.go(FakeAgent(_honest), runs=1)
+    assert "demo-task" in json.loads(setup.summary_path().read_text(encoding="utf-8"))["cards"]
+    reworded = setup.card.model_copy(update={"question": "What is the other thing?"})
+    with pytest.raises(SummaryError, match="demo-task"):
+        setup.go(FakeAgent(_honest), runs=2, cards=[reworded])
+    rebuilt = setup.card.model_copy(update={"sha256": {"prog.bin": "f" * 64}})
+    with pytest.raises(SummaryError, match="changed"):
+        setup.go(FakeAgent(_honest), runs=2, cards=[rebuilt])
+    assert len(setup.go(FakeAgent(_honest), runs=2)) == 2  # the unchanged card still resumes
+
+
+def test_a_summary_without_card_fingerprints_still_resumes_and_gains_them(setup: Setup) -> None:
+    setup.go(FakeAgent(_honest), runs=1)
+    data = json.loads(setup.summary_path().read_text(encoding="utf-8"))
+    del data["cards"]
+    setup.summary_path().write_text(json.dumps(data), encoding="utf-8")
+    assert len(setup.go(FakeAgent(_honest), runs=2)) == 2
+    assert "demo-task" in json.loads(setup.summary_path().read_text(encoding="utf-8"))["cards"]
