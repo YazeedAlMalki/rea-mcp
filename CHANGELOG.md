@@ -5,6 +5,9 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 ## Unreleased (Phase 8)
 
 ### Added
+- `bench`: the default `--timeout` is 15 minutes (900 s), down from 30.
+- `bench`: `--no-installs` denies installs and downloads to every run. A usage-limit cut-off now stops the
+  benchmark (resumable) instead of being scored as `no_answer`.
 - `bench/`: a benchmark of 30 fresh, stripped tasks in 4 tiers (crackmes, crypto-routine identification, real
   apps, packed/obfuscated), each a public card plus its binary with a recorded SHA-256. Answer keys, sources,
   a canary and transcripts live in a private store outside the repo (`REA_BENCH_PRIVATE`).
@@ -44,6 +47,8 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   runs used it.
 
 ### Fixed
+- A token field ignores text in parentheses, so `Simon (Simon64/128 block cipher)` scores as `Simon`; the crypto cards now say
+  "name only". The recalibration trial scored three correct answers as false claims for that reason.
 - The Bash outside-the-run check resolves `..` in absolute paths before judging them, so `C:/rea-bench-tools/../Users`
   is no longer taken for a place inside the tools folder.
 - `run` refuses a `claude.ps1` launcher (Windows cannot start it from a subprocess) and names the `.cmd` one.
@@ -62,6 +67,9 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   delete, and the benchmark stopped).
 - Results summaries are no longer git-ignored, so `selftest` scans them before they are committed.
 - A run where claude is not signed in stops the benchmark with an error; it was scored `no_answer`.
+- The Bash outside-the-run check treats a quoted `sed` or `perl` substitution (`s/../../flags`, `y/../../`) as script
+  text, so `sed -i "s/n <= 9; n++/n <= 8; n++/" f.c` is no longer read as the path `/n <= 8; n++/`; a file named after
+  the script, or a `w /path` flag, is still checked.
 
 ## Unreleased (Phase 7)
 

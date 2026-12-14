@@ -173,3 +173,109 @@ def test_other_text_in_the_transcript_is_not_a_command(tmp_path: Path) -> None:
 
 def test_unreadable_transcript_counts_as_a_leak(tmp_path: Path) -> None:
     assert transcript_leaves_folder(tmp_path / "missing.jsonl", WORK, TEMP) is True
+
+
+def test_cd_back_out_of_a_subfolder_the_run_entered_is_not_a_leak(tmp_path: Path) -> None:
+    path = _transcript(
+        tmp_path,
+        _line("Bash", {"command": "mkdir -p j && cd j && ls"}),
+        _line("Bash", {"command": "cd ..; python -c 'print(1)'"}),
+    )
+    assert transcript_leaves_folder(path, WORK, TEMP) is False
+
+
+def test_cd_up_with_no_subfolder_entered_is_still_a_leak(tmp_path: Path) -> None:
+    path = _transcript(tmp_path, _line("Bash", {"command": "cd ..; ls"}))
+    assert transcript_leaves_folder(path, WORK, TEMP) is True
+
+
+def test_cd_up_twice_after_one_cd_in_is_a_leak(tmp_path: Path) -> None:
+    path = _transcript(tmp_path, _line("Bash", {"command": "cd j"}), _line("Bash", {"command": "cd .. && cd .."}))
+    assert transcript_leaves_folder(path, WORK, TEMP) is True
+
+
+def test_cd_in_a_subshell_does_not_count_as_going_in(tmp_path: Path) -> None:
+    path = _transcript(tmp_path, _line("Bash", {"command": "(cd j && ls)"}), _line("Bash", {"command": "cd .."}))
+    assert transcript_leaves_folder(path, WORK, TEMP) is True
+
+
+@pytest.mark.parametrize("command", ["cmd /c build.bat", "MSYS_NO_PATHCONV=1 cmd /c 'b.bat'; ls", "cmd.exe /d /c build.bat"])
+def test_cmd_switches_are_not_a_drive(command: str) -> None:
+    assert outside_reasons(command, WORK, TEMP) == []
+
+
+@pytest.mark.parametrize("command", ["cat /c/Users/x/secret.txt", "echo cmd; ls /c", "cmd /c type /c/Users/x/y.txt"])
+def test_a_drive_after_other_text_is_still_flagged(command: str) -> None:
+    assert outside_reasons(command, WORK, TEMP) != []
+
+BS = chr(92)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "ls /c/Program" + BS + " Files*/Microsoft" + BS + " Visual" + BS + " Studio/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe",
+        "ls /c/Program" + BS + " Files/LLVM/bin/llvm-objdump.exe",
+        "python -I - <<'E'\nif '..' in q: continue\nE",
+        "python -I - <<'E'\nif k not in ('.', '..') and '/' not in k: pass\nE",
+        "python -I - <<'E'\nif name == '..': pass\nE",
+        "python -I - <<'E'\ni = r.find('" + BS * 2 + "resources" + BS * 2 + "app.asar'.encode('utf-16le'))\nE",
+    ],
+)
+def test_script_text_that_only_looks_like_a_place_is_not_flagged(command: str) -> None:
+    assert outside_reasons(command, WORK, TEMP) == []
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python -c \"import os; os.chdir('..')\"",
+        "python -c \"import os; print(os.path.join(a, '..'))\"",
+        "cd '..' && ls",
+        "ls /c/Program" + BS + " Files/../Users",
+        "cat '" + BS * 2 + "host" + BS + "share" + BS + "x.txt'",
+    ],
+)
+def test_real_parent_and_share_paths_are_still_flagged(command: str) -> None:
+    assert outside_reasons(command, WORK, TEMP) != []
+
+
+_SED_NMAX = (
+    "sed -i " + '"' + "s/n <= 8; n++/n <= NMAX; n++/; s/#include " + BS + '"' + "consts.h" + BS + '"' + "/#include "
+    + BS + '"' + "consts.h" + BS + '"' + BS + "n#ifndef NMAX" + BS + "n#define NMAX 8" + BS + "n#endif/" + '"' + " mitm.c"
+)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'sed -i "s/n <= 9; n++/n <= 8; n++/" mitm.c',
+        _SED_NMAX,
+        "sed -e 's|a/b|c/d|' prog.c",
+        "sed 's#x#/y#g' prog.c",
+        "sed -i -e 's/a/b/' -e 's/c d/e f/g' prog.c",
+        "sed 'y/abc/xyz/' prog.c",
+        "perl -pe 's/foo/bar/' prog.c",
+        "perl -i -pe 's/n <= 8; n++/n <= 7; n++/' prog.c",
+    ],
+)
+def test_sed_and_perl_substitutions_are_script_text_not_paths(command: str) -> None:
+    assert outside_reasons(command, WORK, TEMP) == []
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "sed -i s/a/b/ /c/Users/yazz9/secret.txt",
+        "sed -i 's/a/b/' /c/Users/yazz9/secret.txt",
+        "sed -n 's/x/y/w /c/Users/yazz9/out' prog.c",
+        "sed 's/a/b/' prog.c && cat /c/Users/yazz9/secret.txt",
+        "sed -n -f /c/Users/yazz9/script.sed prog.c",
+        "cat /c/Users/yazz9/AppData/Local/Programs/x",
+        "find /c/Users/yazz9/AppData/Local/Programs -name x",
+        "cd ..",
+        "cat " + BS * 2 + "fileserver" + BS + "share" + BS + "x.txt",
+    ],
+)
+def test_a_substitution_never_hides_a_real_outside_path(command: str) -> None:
+    assert outside_reasons(command, WORK, TEMP) != []

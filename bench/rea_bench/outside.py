@@ -27,6 +27,7 @@ _SEPARATORS = re.compile(r"[\\/]+")
 # the end of a sed pattern, not a shell variable followed by a drive.
 _DRIVE = re.compile(r"(?<![0-9A-Za-z_])[A-Za-z]:(?:/|\\(?![\"']))")
 _MSYS_DRIVE = re.compile(r"(?<![0-9A-Za-z_.~:$}/\\)-])/([A-Za-z])(?=[/\\\s\"'`;|&)<>]|$)")
+_CMD_SWITCH = re.compile(r"(?:^|[\s;&|(])cmd(?:\.exe)?(?:\s+/[A-Za-z])*\s+$", re.IGNORECASE)
 _QUOTES = "\"'"
 _AFTER_LITERAL = ",)]+.:}"
 _PARENT = re.compile(r"(?:^|[\s\"'=(:;|&<>/\\])(\.\.)(?=[/\\]|$|[\s\"')\];|&<>])")
@@ -38,13 +39,13 @@ _UNC = re.compile(r"(?:^|[\s\"'=(])\\\\[\w.$?-]+\\")
 _NAMES = "PROGRAMDATA|CLAUDE_CONFIG_DIR"
 _HOME_VARIABLE = re.compile(rf"\$\{{?(?:{_NAMES})(?![0-9A-Za-z_])|%(?:{_NAMES})%", re.IGNORECASE)
 _SYSTEM_ROOTS = ("c:/windows", "c:/program files", "c:/program files (x86)")
-_BOUNDARY = frozenset(" \t\r\n\"'`;|&)<>/")
+_BOUNDARY = frozenset(" \t\r\n\"'`;|&)<>/*")  # `*`: a glob after a folder name (`Program Files*`) stays in that folder
 _SHOWN = 60
 
 
 def _squash(text: str) -> str:
     """Lower-case, with every run of backslashes and slashes turned into one slash."""
-    return _SEPARATORS.sub("/", text.lower())
+    return _SEPARATORS.sub("/", text.replace("\\ ", " ").lower())  # `\ ` is an escaped space, not a separator
 
 
 def _normalized(squashed: str) -> str:
@@ -120,17 +121,130 @@ def _is_quoted_root_literal(command: str, found: re.Match[str]) -> bool:
     return command[end : end + 1] == before and command[end + 1 : end + 2] in tuple(_AFTER_LITERAL)
 
 
+_COMPARED_AFTER = re.compile(r"\s*(?:\bin\b|==|!=)")
+_COMPARED_BEFORE = re.compile(r"(?:\bin\s*[(\[{][^()\[\]{}]*|(?:==|!=)\s*)$")
+
+
+def _is_compared_literal(command: str, found: re.Match[str]) -> bool:
+    """Whether a quoted `'..'` is only an operand of a test in a script (`'..' in name`, `name in ('.', '..')`).
+
+    A script that rejects `..` in a path names it without going anywhere. `os.chdir('..')`, `join(a, '..')` and a
+    shell `cd '..'` are not comparisons and stay flagged.
+    """
+    start, end = found.start(1), found.end(1)
+    quote = command[start - 1 : start]
+    if quote not in tuple(_QUOTES) or command[end : end + 1] != quote:
+        return False
+    if _COMPARED_AFTER.match(command, end + 1):
+        return True
+    return _COMPARED_BEFORE.search(command[max(0, start - 80) : start - 1]) is not None
+
+
 def _leaves_run(command: str, found: re.Match[str]) -> bool:
     """Whether a `..` in a command can lead out of the run's own folders.
 
     `../name` is a sibling of `work` inside the run root, which is emptied after every run, so a plain name is
     accepted. `..` alone, `../..`, a trailing slash and the config folder (it holds the sign-in file) are not.
     """
+    if _is_compared_literal(command, found):
+        return False
     following = _SEGMENT.match(command, found.end(1))
     if following is None:
         return True
     name = following.group(1)
     return name in (".", "..") or name.lower() == CONFIG_FOLDER
+
+
+_SCRIPT_TOOL = re.compile(r"(?:^|[\s;&|(])(?:sed|perl)(?:\.exe)?(?=\s)")
+_ADDRESS = "0123456789,$!"
+
+
+def _quote_end(command: str, start: int) -> int:
+    """Index of the quote that closes the one at `start`; the end of the command when it never closes.
+
+    A single-quoted string has no escapes; a backslash inside a double-quoted one skips the next character.
+    """
+    quote = command[start]
+    i = start + 1
+    while i < len(command):
+        if command[i] == "\\" and quote == '"':
+            i += 2
+            continue
+        if command[i] == quote:
+            return i
+        i += 1
+    return len(command)
+
+
+def _after_part(text: str, i: int, end: int, delimiter: str) -> int | None:
+    """Index just past the delimiter that closes the part starting at `i`, or None when it is not closed before `end`."""
+    while i < end:
+        if text[i] == "\\":
+            i += 2
+        elif text[i] == delimiter:
+            return i + 1
+        else:
+            i += 1
+    return None
+
+
+def _substitution_spans(command: str, start: int, end: int) -> list[tuple[int, int]]:
+    """The `s/../../flags` and `y/../../` expressions of a sed or perl script in `command[start:end]`.
+
+    Stops at the first piece that is not such an expression, so a `w /path` flag or any other text is left alone.
+    """
+    spans: list[tuple[int, int]] = []
+    i = start
+    while i < end:
+        while i < end and (command[i].isspace() or command[i] == ";"):
+            i += 1
+        first = i
+        while i < end and command[i] in _ADDRESS:
+            i += 1
+        if i + 1 >= end or command[i] not in "sy":
+            break
+        kind, delimiter = command[i], command[i + 1]
+        if delimiter.isalnum() or delimiter.isspace() or delimiter in "\\;'\"":
+            break
+        pattern_end = _after_part(command, i + 2, end, delimiter)
+        replacement_end = None if pattern_end is None else _after_part(command, pattern_end, end, delimiter)
+        if replacement_end is None:
+            break
+        i = replacement_end
+        if kind == "s":
+            while i < end and command[i].isalnum():
+                i += 1
+        spans.append((first, i))
+    return spans
+
+
+def _mask_substitutions(command: str) -> str:
+    """The command with every quoted sed or perl substitution replaced by spaces (same length).
+
+    `sed -i "s/n <= 8; n++/n <= NMAX; n++/" f.c` holds script text, not paths. Only a quoted script that follows
+    `sed` or `perl` and its options is masked; what follows the expression inside the quotes (a `w` file flag), any
+    unquoted argument and every file named after the script stay visible.
+    """
+    chars = list(command)
+    size = len(command)
+    for tool in _SCRIPT_TOOL.finditer(command):
+        i = tool.end()
+        while i < size:
+            while i < size and command[i] in " \t":
+                i += 1
+            if i >= size:
+                break
+            if command[i] == "-":
+                while i < size and not command[i].isspace():
+                    i += 1
+            elif command[i] in _QUOTES:
+                end = _quote_end(command, i)
+                for first, last in _substitution_spans(command, i + 1, end):
+                    chars[first:last] = " " * (last - first)
+                i = end + 1
+            else:
+                break
+    return "".join(chars)
 
 
 def _shown(text: str, start: int) -> str:
@@ -142,25 +256,44 @@ def outside_reasons(command: str, work: Path, temp: Path, tools: Path | None = N
 
     `tools` is the folder of tools the run was given on purpose; naming it (or anything in it) is accepted.
     """
+    shown = command  # the masked copy has the same offsets; reasons quote what the agent wrote
+    command = _mask_substitutions(command)
     prefixes = _allowed_prefixes(work, temp, tools)
     roots = _root_prefixes(work, temp)
     reasons: list[str] = []
     for match in _DRIVE.finditer(command):
         squashed = _normalized(_squash(command[match.start():]))
         if not (_is_allowed(squashed, prefixes) or _in_run_root(squashed, roots) or _is_quoted_root_literal(command, match)):
-            reasons.append(f"path outside the run: {_shown(command, match.start())}")
+            reasons.append(f"path outside the run: {_shown(shown, match.start())}")
     for match in _MSYS_DRIVE.finditer(command):
+        if _CMD_SWITCH.search(command[: match.start()]):
+            continue  # `cmd /c` and `cmd /d /c`: a switch of cmd.exe, not the drive `c:`
         squashed = _normalized(match.group(1).lower() + ":" + _squash(command[match.start() + 2 :]))
         if not (_is_allowed(squashed, prefixes) or _in_run_root(squashed, roots) or _is_quoted_root_literal(command, match)):
-            reasons.append(f"path outside the run: {_shown(command, match.start())}")
+            reasons.append(f"path outside the run: {_shown(shown, match.start())}")
     reasons.extend(
-        f"parent folder: {_shown(command, found.start(1))}"
+        f"parent folder: {_shown(shown, found.start(1))}"
         for found in _PARENT.finditer(command)
         if _leaves_run(command, found)
     )
-    for pattern, label in ((_HOME_VARIABLE, "variable outside the run"), (_UNC, "network path")):
-        reasons.extend(f"{label}: {_shown(command, found.start())}" for found in pattern.finditer(command))
+    reasons.extend(f"variable outside the run: {_shown(shown, found.start())}" for found in _HOME_VARIABLE.finditer(command))
+    reasons.extend(
+        f"network path: {_shown(shown, found.start())}"
+        for found in _UNC.finditer(command)
+        if not _is_escaped_backslashes(command, found)
+    )
     return reasons
+
+
+def _is_escaped_backslashes(command: str, found: re.Match[str]) -> bool:
+    r"""Whether a UNC-looking start after an opening quote is one path written with doubled backslashes in a script.
+
+    A Python string of `'` two backslashes, `resources`, two backslashes, `app.asar` is the relative path
+    `\resources\app.asar`, not a share: every separator is doubled. A share written with single backslashes in the
+    shell (`\\host\share`) is not followed by another backslash and stays flagged.
+    """
+    before = command[found.start() : found.start() + 1]
+    return before in tuple(_QUOTES) and command[found.end() : found.end() + 1] == "\\"
 
 
 def _commands(transcript: Path) -> list[str] | None:
@@ -190,9 +323,36 @@ def _commands(transcript: Path) -> list[str] | None:
     return commands
 
 
+_CD = re.compile(r"(?<![\w/\\.(-])cd\s+(\.\.|[A-Za-z0-9_][\w.-]*)/?(?=\s*(?:$|[;&|\n]))")
+
+
+def _undo_cd_into_subfolders(commands: list[str]) -> list[str]:
+    """The commands with each `cd ..` that only leaves a subfolder the run itself entered rewritten to `cd .`.
+
+    The shell keeps its folder from one command to the next, so `cd sub` followed later by `cd ..` ends back in the
+    work folder. Only a plain `cd name` (not in a subshell) counts as going in, so a `cd ..` with nothing to undo is
+    still reported.
+    """
+    depth = 0
+    rewritten: list[str] = []
+    for command in commands:
+        pieces: list[str] = []
+        last = 0
+        for found in _CD.finditer(command):
+            if found.group(1) != "..":
+                depth += 1
+            elif depth > 0:
+                depth -= 1
+                pieces.append(command[last : found.start(1)] + ".")
+                last = found.end(1)
+        pieces.append(command[last:])
+        rewritten.append("".join(pieces))
+    return rewritten
+
+
 def transcript_leaves_folder(transcript: Path, work: Path, temp: Path, tools: Path | None = None) -> bool:
     """True when any Bash command in the transcript names a place outside the run. An unreadable transcript counts."""
     commands = _commands(transcript)
     if commands is None:
         return True
-    return any(outside_reasons(command, work, temp, tools) for command in commands)
+    return any(outside_reasons(command, work, temp, tools) for command in _undo_cd_into_subfolders(commands))
