@@ -8,4 +8,4 @@ deterministic_build = true
 input = "the line, exactly as typed, without the trailing newline"
 
 [sha256]
-"crackme-07.exe" = "b29660846828587814c6591376e17be58ebc4fea6109361ef35206b55f11f07c"
+"crackme-07.exe" = "73012505a24a93e6736b354d2ece3d48af48ea98e873e6d5435e3425163add39"

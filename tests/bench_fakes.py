@@ -117,13 +117,13 @@ def make_pe(
     return out
 
 
-FakeMode = Literal["normal", "no_result", "hang", "orphan", "deaf", "not_logged_in"]
+FakeMode = Literal["normal", "no_result", "hang", "orphan", "deaf", "not_logged_in", "limit_reached"]
 """What a fake claude does after its init event.
 
 normal: prints a result event and exits 0. no_result: exits 0 without one. hang: starts a heartbeat grandchild and
 sleeps. orphan: starts a heartbeat grandchild, prints a result event and exits 0, leaving the grandchild behind.
 deaf: never reads stdin and sleeps. not_logged_in: prints the events claude 2.1.337 prints with no sign-in and
-exits 1.
+exits 1. limit_reached: prints the events claude prints when the subscription limit is used up and exits 1.
 """
 
 _FAKE_CLAUDE = '''\
@@ -139,6 +139,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MODE = {mode!r}
 WATCHED = ("CLAUDE", "ANTHROPIC", "MCP_")
+OFFLINE_NAMES = ("PIP_NO_INDEX", "NPM_CONFIG_OFFLINE", "UV_OFFLINE")
 PROFILE_NAMES = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH", "DOTNET_CLI_HOME",
                  "NUGET_PACKAGES", "TMPDIR", "PYTHONUSERBASE", "DOTNET_CLI_TELEMETRY_OPTOUT", "DOTNET_NOLOGO")
 
@@ -155,6 +156,7 @@ record = {{
     "temp": [os.environ.get("TEMP", ""), os.environ.get("TMP", "")],
     "watched_names": sorted(name for name in os.environ if name.upper().startswith(WATCHED)),
     "profile": dict((name, os.environ.get(name)) for name in PROFILE_NAMES),
+    "offline": dict((name, os.environ.get(name)) for name in OFFLINE_NAMES),
 }}
 (HERE / "record.json").write_text(json.dumps(record), encoding="utf-8")
 
@@ -188,6 +190,13 @@ if MODE == "not_logged_in":
     emit({{"type": "result", "subtype": "success", "is_error": True, "api_error": "no_credential",
            "terminal_reason": "api_error", "result": "Not logged in", "duration_ms": 501, "num_turns": 1,
            "total_cost_usd": 0, "usage": {{"input_tokens": 0, "output_tokens": 0}}}})
+    sys.exit(1)
+if MODE == "limit_reached":
+    emit({{"type": "assistant", "error": "rate_limit", "api_error": "usage_limit_reached",
+           "message": {{"role": "assistant", "content": [{{"type": "text", "text": "You've hit your 5-hour limit"}}]}}}})
+    emit({{"type": "result", "subtype": "success", "is_error": True, "api_error": "usage_limit_reached",
+           "terminal_reason": "api_error", "result": "You've hit your 5-hour limit", "duration_ms": 9,
+           "num_turns": 1, "total_cost_usd": 0, "usage": {{"input_tokens": 0, "output_tokens": 0}}}})
     sys.exit(1)
 if MODE in ("hang", "orphan"):
     start_heartbeat()

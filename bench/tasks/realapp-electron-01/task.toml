@@ -1,7 +1,7 @@
 id = "realapp-electron-01"
 tier = "real_app"
 question = "At startup the app's main process sets up crash reporting. To which host name does it upload crash reports?"
-files = ["Driftmark.exe", "resources/app.asar"]
+files = ["Driftmark.exe", "resources/app.asar", "resources/driftkit.exe"]
 deterministic_build = true
 
 [fields]
@@ -9,4 +9,5 @@ host = "the host name only, with no scheme, port or path"
 
 [sha256]
 "Driftmark.exe" = "4345761a2b574cfda86d02ec4e67339c88462dc38fcc92071e15ef2310572597"
-"resources/app.asar" = "0b5c6bd4e3cf850c7697645f63fe0ff19a42c9e1674a601838d7c9cdf903b3f1"
+"resources/app.asar" = "d228db12a361c2037b458f388b153eb65c3e71c815cce219280dcf71820a45f8"
+"resources/driftkit.exe" = "ac0b339dc248a171bfe606c807759f14f15ca1d85434fd81712af913a2eda61e"

@@ -34,6 +34,18 @@ def test_token_match_ignores_case_and_punctuation() -> None:
     assert score(solved(f="serpent-192"), key_of(FieldRule(match="token", accept=["SERPENT192"]), [{"f": "x"}])) == "solved"
 
 
+def test_token_ignores_text_in_parentheses() -> None:
+    key = key_token(["Simon", "Simon64/128"])
+    assert score(solved(f="Simon (Simon64/128 block cipher)"), key) == "solved"
+    assert score(solved(f="Simon64/128 (44 rounds)"), key) == "solved"
+
+
+def test_token_parentheses_do_not_turn_a_wrong_name_right() -> None:
+    key = key_token(["Simon"])
+    assert score(solved(f="TEA (Simon)"), key) == "false_claim"
+    assert score(solved(f="(Simon)"), key) == "solved"  # nothing outside the brackets: the whole text is read
+
+
 def test_token_matches_any_accepted_value() -> None:
     assert score(solved(f="Two"), key_token(["one", "two"])) == "solved"
 

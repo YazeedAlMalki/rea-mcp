@@ -8,4 +8,4 @@ deterministic_build = true
 input = "the argument, exactly as passed on the command line"
 
 [sha256]
-"crackme-05.exe" = "6ead6b97e0f2c30fec65ae31c8d06eaac5614e12b0f6afea35bca057339bb0fb"
+"crackme-05.exe" = "d48601cd0c3830c21ccbadc8c20e1cbda4304158857db25be7974e53168785b0"

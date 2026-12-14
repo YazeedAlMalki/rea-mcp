@@ -19,7 +19,7 @@ from rea_bench.outside import transcript_leaves_folder
 from rea_bench.private import PrivateStore, StoreError, check_run_id
 from rea_bench.tasks import CardError, check_key_matches_card
 from rea_bench.toolsdir import check_tools_dir, describe_tools
-from rea_bench.workdir import ALLOWED_TOOLS, RunFolders, RunRootError, check_run_root, clear_run_root, prepare_run
+from rea_bench.workdir import ALLOWED_TOOLS, NO_INSTALL_RULES, RunFolders, RunRootError, check_run_root, clear_run_root, prepare_run
 
 SUMMARY_NAME = "summary.json"
 ANSWER_NAME = "answer.json"
@@ -47,6 +47,7 @@ class _Summary(BaseModel):
     auth: AuthMode
     model: str | None = None  # the model asked for; None in summaries written before it was recorded
     tools: list[str] = []  # the tools the runs were given (name and fingerprint); empty when none were
+    no_installs: bool = False  # installs and downloads were denied to the runs
     records: list[RunRecord]
 
 
@@ -209,6 +210,7 @@ def run_benchmark(
     on_record: Callable[[list[RunRecord], float], None] | None = None,
     tools_dir: Path | None = None,
     cells: frozenset[tuple[str, int]] | None = None,
+    no_installs: bool = False,
 ) -> BenchmarkResult:
     """Run each selected task `runs` times; return every record of this run id (earlier ones included).
 
@@ -217,6 +219,7 @@ def run_benchmark(
     stay in the summary but do not count. A contaminated run is recorded and not scored. on_record is called after
     each run with the plan's records and the plan's spend. `tools_dir` is the folder of tools every run is given
     (the agent puts it on PATH); it is recorded in the summary, and a run id cannot be resumed with other tools.
+    `no_installs` denies the runs installs and downloads; it is recorded, and a run id cannot be resumed the other way.
     `cells` limits the plan to those (task id, run number) pairs, for re-running only some runs of a task.
     """
     check_run_id(run_id)
@@ -238,6 +241,8 @@ def run_benchmark(
             raise SummaryError(
                 f"run id {run_id} holds runs made with tools {existing.tools or 'none'}; these runs use {tools or 'none'}"
             )
+        if existing.no_installs != no_installs:
+            raise SummaryError(f"run id {run_id} was made with no_installs={existing.no_installs}; this run uses {no_installs}")
         records = list(existing.records)
     template = (bench_root / TEMPLATE_NAME).read_text(encoding="utf-8")
     needles = _needles(store.canary(), deny)
@@ -263,7 +268,7 @@ def run_benchmark(
             problems = check_run_root(run_root, deny, ceiling=ceiling)
             if problems:
                 raise RunRootError("; ".join(problems))
-            folders = prepare_run(run_root, card, bench_root, prompt, deny, auth_dir)
+            folders = prepare_run(run_root, card, bench_root, prompt, deny, auth_dir, NO_INSTALL_RULES if no_installs else ())
             try:
                 run = agent.run(folders, prompt, timeout_s)
                 verdict: VerdictKind
@@ -289,7 +294,7 @@ def run_benchmark(
                 clear_run_root(run_root)
             records.append(record)
             _write_summary(
-                summary_path, _Summary(run_id=run_id, auth=agent.auth, model=agent.model, tools=tools, records=records)
+                summary_path, _Summary(run_id=run_id, auth=agent.auth, model=agent.model, tools=tools, no_installs=no_installs, records=records)
             )
             if on_record is not None:
                 on_record(in_plan(), _spend(in_plan(), unknown_cost_usd))

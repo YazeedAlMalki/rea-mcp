@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
-from rea_bench.agents.base import AgentRun, AuthError
+from rea_bench.agents.base import AgentRun, AuthError, UsageLimitError
 from rea_bench.agents.proctree import ProcessTree
 from rea_bench.models import AuthMode, Usage
 from rea_bench.toolsdir import tool_folders
@@ -53,6 +53,7 @@ class TranscriptFacts:
     tools: tuple[str, ...]
     mcp_servers: tuple[str, ...]
     auth_failed: bool = False  # claude could not sign in, so the model was never asked
+    limit_reached: bool = False  # the subscription's usage limit ran out, so the run was cut off
 
 
 def _events(transcript: Path) -> list[dict[str, object]]:
@@ -112,10 +113,13 @@ def parse_transcript(transcript: Path) -> TranscriptFacts:
     usage: Usage | None = None
     seen_init = False
     auth_failed = False
+    limit_reached = False
     for event in _events(transcript):
         # Two spellings claude 2.1.337 uses with no sign-in; an expired one may give only the first.
         if event.get("error") == "authentication_failed" or event.get("api_error") == "no_credential":
             auth_failed = True
+        if event.get("api_error") == "usage_limit_reached":
+            limit_reached = True
         if event.get("type") == "system" and event.get("subtype") == "init" and not seen_init:
             seen_init = True
             raw_model = event.get("model")
@@ -129,7 +133,8 @@ def parse_transcript(transcript: Path) -> TranscriptFacts:
                 servers = tuple(name for name in names if isinstance(name, str))
         elif event.get("type") == "result":
             usage = _usage(event)
-    return TranscriptFacts(usage=usage, model=model, tools=tools, mcp_servers=servers, auth_failed=auth_failed)
+    return TranscriptFacts(usage=usage, model=model, tools=tools, mcp_servers=servers, auth_failed=auth_failed,
+                           limit_reached=limit_reached)
 
 
 def _copy_lines(source: IO[bytes], target: IO[bytes]) -> None:
@@ -162,6 +167,15 @@ def _allowed(name: str) -> bool:
 def allowlisted_environment() -> dict[str, str]:
     """The current environment cut down to the allowlist: no keys, no CLAUDE*, ANTHROPIC*, MCP_* or private paths."""
     return {name: value for name, value in os.environ.items() if _allowed(name)}
+
+
+# Package managers told to use no index: an install fails whatever the command line says.
+OFFLINE_ENVIRONMENT = {
+    "PIP_NO_INDEX": "1",
+    "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+    "NPM_CONFIG_OFFLINE": "true",
+    "UV_OFFLINE": "1",
+}
 
 
 def _profile_environment(home: Path) -> dict[str, str]:
@@ -201,7 +215,9 @@ class ClaudeShellAgent:
         *,
         deny: tuple[Path, ...] = (),
         tools_dir: Path | None = None,
+        no_installs: bool = False,
     ) -> None:
+        self.no_installs = no_installs  # pip, npm and uv work offline in the child's environment
         self.deny = deny
         self.tools_dir = tools_dir  # each subfolder goes on the front of the run's PATH
         self.executable = executable
@@ -255,6 +271,8 @@ class ClaudeShellAgent:
         env["CLAUDE_CONFIG_DIR"] = str(folders.config)
         env["TEMP"] = env["TMP"] = env["TMPDIR"] = str(folders.temp)
         env.update(_profile_environment(folders.temp / "home"))
+        if self.no_installs:
+            env.update(OFFLINE_ENVIRONMENT)
         if self.deny and "PATH" in env:
             kept = [e for e in env["PATH"].split(os.pathsep) if not e or not any(path_inside(Path(e), d) for d in self.deny)]
             env["PATH"] = os.pathsep.join(kept)
@@ -313,6 +331,11 @@ class ClaudeShellAgent:
         facts = parse_transcript(transcript)
         if facts.auth_failed:
             raise AuthError(f"claude is not signed in ({self.auth} mode); no run was scored")
+        if facts.limit_reached:
+            raise UsageLimitError(
+                f"the usage limit ran out ({self.auth} mode); this run was not scored. "
+                "Wait for the limit to reset, then re-run the same run id to resume"
+            )
         return AgentRun(
             transcript=transcript,
             usage=facts.usage,

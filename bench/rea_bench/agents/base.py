@@ -14,6 +14,10 @@ class AuthError(RuntimeError):
     """The agent cannot sign in the way it was asked to, so it was not started."""
 
 
+class UsageLimitError(RuntimeError):
+    """The subscription's usage limit ran out mid-benchmark; the run was not scored and the benchmark can be resumed."""
+
+
 @dataclass(frozen=True)
 class AgentRun:
     """The outcome of one agent run."""

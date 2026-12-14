@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from bench_fakes import FakeMode, kill_recorded_pids, write_fake_claude
-from rea_bench.agents.base import AgentRun, AuthError
+from rea_bench.agents.base import AgentRun, AuthError, UsageLimitError
 from rea_bench.agents.shell import ClaudeShellAgent, parse_transcript
 from rea_bench.models import AuthMode, Usage
 from rea_bench.workdir import RunFolders
@@ -140,6 +140,21 @@ def test_a_run_that_is_not_signed_in_raises_instead_of_scoring(tmp_path: Path) -
     # Scored, it would look like the model gave no answer; the whole benchmark must stop instead.
     with pytest.raises(AuthError, match="not signed in"):
         _agent(tmp_path, "not_logged_in").run(_folders(tmp_path), "go", 20)
+
+
+def test_a_run_that_hits_the_usage_limit_raises_instead_of_scoring(tmp_path: Path) -> None:
+    # Scored, it would look like the model gave no answer; the benchmark must stop and be resumable instead.
+    with pytest.raises(UsageLimitError, match="usage limit"):
+        _agent(tmp_path, "limit_reached").run(_folders(tmp_path), "go", 20)
+
+
+def test_the_limit_event_is_not_a_sign_in_failure(tmp_path: Path) -> None:
+    transcript = tmp_path / "transcript.jsonl"
+    event = {"type": "result", "is_error": True, "api_error": "usage_limit_reached"}
+    transcript.write_text(json.dumps(event), encoding="utf-8")
+    facts = parse_transcript(transcript)
+    assert facts.limit_reached is True
+    assert facts.auth_failed is False
 
 
 @pytest.mark.parametrize(
@@ -395,3 +410,17 @@ def test_path_entries_inside_a_deny_path_are_dropped(tmp_path: Path, monkeypatch
     entries = str(_record(tmp_path)["path"]).split(os.pathsep)
     assert str(inside) not in entries
     assert str(other) in entries
+
+
+def test_no_installs_sets_the_package_managers_offline(tmp_path: Path) -> None:
+    executable = write_fake_claude(tmp_path / "fake", "normal")
+    ClaudeShellAgent(executable, MODEL, 1.5, "api-key", no_installs=True).run(_folders(tmp_path), "go", 20)
+    offline = _record(tmp_path)["offline"]
+    assert isinstance(offline, dict) and all(value for value in offline.values())
+
+
+def test_without_no_installs_the_package_managers_are_untouched(tmp_path: Path) -> None:
+    executable = write_fake_claude(tmp_path / "fake", "normal")
+    ClaudeShellAgent(executable, MODEL, 1.5, "api-key").run(_folders(tmp_path), "go", 20)
+    offline = _record(tmp_path)["offline"]
+    assert isinstance(offline, dict) and not any(offline.values())

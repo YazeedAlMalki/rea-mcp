@@ -26,6 +26,18 @@ _DELETE_WAIT_S = 0.25
 ALLOWED_TOOLS = ("Bash", "Read", "Write", "Edit", "Glob", "Grep")  # the only tools a run may have; see shell.py
 # Git Bash maps /tmp to the user's real Temp folder (a `usertemp` mount that ignores TEMP, TMP and TMPDIR), which every
 # run shares. Nothing can redirect it, so a Bash command that names it is denied; the prompt says to use work/ instead.
+# Bash commands that install a tool or fetch something from the network. Denied when a benchmark runs with --no-installs,
+# so the runs have the machine's own tools and the tools folder only. The rules match the command text, as the other Bash
+# rules do; the agent's environment also switches pip, npm and uv to offline.
+NO_INSTALL_RULES = tuple(
+    f"Bash(*{text}*)"
+    for text in (
+        "pip install", "pip3 install", "pip download", "-m pip", "pip.exe", "ensurepip", "easy_install", "uv pip", "uvx",
+        "npm install", "npm i ", "npm add", "npx ", "yarn add", "pnpm ", "winget", "choco ", "scoop ", "dotnet tool",
+        "dotnet add package", "nuget", "curl", "wget", "Invoke-WebRequest", "Invoke-RestMethod", "iwr ", "Start-BitsTransfer",
+        "bitsadmin", "certutil", "git clone", "urllib", "requests.get", "http://", "https://",
+    )
+)
 SHARED_TEMP_RULES = ("Bash(*/tmp*)", "Bash(*AppData/Local/Temp*)", "Bash(*AppData\\Local\\Temp*)")
 
 
@@ -110,7 +122,8 @@ def deny_rules(path: Path) -> list[str]:
 
 
 def prepare_run(
-    run_root: Path, card: TaskCard, bench_root: Path, prompt: str, deny: list[Path], auth_dir: Path | None
+    run_root: Path, card: TaskCard, bench_root: Path, prompt: str, deny: list[Path], auth_dir: Path | None,
+    extra_deny_rules: tuple[str, ...] = (),
 ) -> RunFolders:
     """Create fresh work and config folders for one run and fill them."""
     work = run_root / "work"
@@ -141,7 +154,7 @@ def prepare_run(
             for entry in auth_dir.iterdir():
                 if entry.is_file():
                     shutil.copyfile(entry, config / entry.name)
-        deny_list = [rule for path in [*deny, config] for rule in deny_rules(path)] + list(SHARED_TEMP_RULES)
+        deny_list = [rule for path in [*deny, config] for rule in deny_rules(path)] + list(SHARED_TEMP_RULES) + list(extra_deny_rules)
         settings = config / "bench-settings.json"
         body = {"permissions": {"allow": list(ALLOWED_TOOLS), "deny": list(dict.fromkeys(deny_list))}}
         settings.write_text(json.dumps(body, indent=2), encoding="utf-8")

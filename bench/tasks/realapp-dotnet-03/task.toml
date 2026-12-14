@@ -1,13 +1,14 @@
 id = "realapp-dotnet-03"
 tier = "real_app"
 question = "When the program runs its status command, it loads a set of default settings. What update channel do the settings it loads name?"
-files = ["Tallyhouse.dll", "Tallyhouse.runtimeconfig.json", "Tallyhouse.deps.json"]
+files = ["Tallyhouse.dll", "Tallyhouse.runtimeconfig.json", "Tallyhouse.deps.json", "tallyseal.dll"]
 deterministic_build = true
 
 [fields]
 channel = "the name of the update channel"
 
 [sha256]
-"Tallyhouse.dll" = "282b65a946f4076952854f055d52a40c87b1db9afe1a1dc34036f5f4f19a7466"
+"Tallyhouse.dll" = "0c5965c0299c7c9715d451f1222eb5f4dc8337502fe6a036b056fedc8570f254"
 "Tallyhouse.runtimeconfig.json" = "2ca90a18bac3b48286c20acd3c1ae4f83fa38de5acf4b2f8cdd277bf90dc9bd7"
 "Tallyhouse.deps.json" = "c5128e562d4d172888e20668cbb0210bd0437407d3d5bd4ae19773999bb88fbf"
+"tallyseal.dll" = "0eb0f9ef631c1f9858d86ea790ebee1f4e1aafd4401d0a3bb27df750e0b17fb9"

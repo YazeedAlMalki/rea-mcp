@@ -10,6 +10,20 @@ def normalise_token(s: str) -> str:
     return "".join(ch for ch in s.casefold() if ch.isalnum())
 
 
+def _without_parentheses(s: str) -> str:
+    """The text with every (...) group removed, so 'Simon (Simon64/128 block cipher)' reads as 'Simon'."""
+    out: list[str] = []
+    depth = 0
+    for ch in s:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            out.append(ch)
+    return "".join(out)
+
+
 def _parse_int(value: str) -> int | None:
     try:
         return int(value.strip(), 0)
@@ -21,8 +35,9 @@ def _field_matches(rule: FieldRule, value: str) -> bool:
     if rule.match == "exact":
         return value.strip() in rule.accept
     if rule.match == "token":
-        token = normalise_token(value)
-        return token != "" and any(token == normalise_token(item) for item in rule.accept)
+        accepted = {normalise_token(item) for item in rule.accept}
+        tokens = {normalise_token(value), normalise_token(_without_parentheses(value))}
+        return any(token != "" and token in accepted for token in tokens)
     number = _parse_int(value)
     if number is None:
         return False

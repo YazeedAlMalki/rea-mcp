@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 from rea_bench.models import TaskCard
-from rea_bench.workdir import RunRootError, check_run_root, clear_run, clear_run_root, deny_rules, prepare_run
+from rea_bench.workdir import NO_INSTALL_RULES, RunRootError, check_run_root, clear_run, clear_run_root, deny_rules, prepare_run
 
 DIGEST = "0" * 64
 
@@ -291,3 +291,12 @@ def test_clear_run_waits_for_a_file_a_dying_process_still_holds(tmp_path: Path) 
     threading.Timer(0.5, held.close).start()
     clear_run(run)
     assert list(run.iterdir()) == []
+
+
+def test_extra_deny_rules_reach_the_settings_file(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, **{"a.exe": b"MZ"})
+    folders = prepare_run(tmp_path / "run", _card("a.exe"), bench, "p", [], None, NO_INSTALL_RULES)
+    deny = json.loads(folders.settings.read_text(encoding="utf-8"))["permissions"]["deny"]
+    assert "Bash(*pip install*)" in deny and "Bash(*curl*)" in deny and "Bash(*https://*)" in deny
+    plain = prepare_run(tmp_path / "run2", _card("a.exe"), bench, "p", [], None)
+    assert "Bash(*pip install*)" not in json.loads(plain.settings.read_text(encoding="utf-8"))["permissions"]["deny"]

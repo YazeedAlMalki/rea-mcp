@@ -46,6 +46,14 @@ Running on Windows:
   resumed with other tools. The folder must be outside the run root, the repo and the store. The baseline uses
   `C:\rea-bench-tools`, which holds `ilspycmd-11.2.0.10050` (the ILSpy command-line .NET decompiler, copied from
   a global `dotnet tool` install). Running a tool from that folder by its path is not contamination.
+- `--timeout <seconds>`: the longest one run may take; the default is 900 (15 minutes). A run that hits it is stopped
+  and scored `no_answer`, even if it had written an answer. Use the same value for a baseline and a later candidate.
+- `--no-installs`: denies every run package installs and downloads (`pip install`, `npm install`, `curl`,
+  `git clone`, web addresses and similar, as Bash deny rules, with package managers also set offline). It reads
+  command text only, so a script that downloads through its own code could slip past. It is recorded in
+  `summary.json` (`no_installs`); a run id cannot be resumed the other way.
+- When the subscription's usage limit runs out, the run stops with a message and is not scored. Wait for the
+  reset and run the same `--run-id` again to resume; the finished tasks are kept.
 - Re-running only some runs: `--cells <task id>:<n>,...` limits the plan to those runs (the budget counts only them).
   `report <run> --fill <other run>` then replaces each *contaminated* record of the first with the same task and run
   number from the second; a replacement for a clean record, or for a run the first does not have, is refused.

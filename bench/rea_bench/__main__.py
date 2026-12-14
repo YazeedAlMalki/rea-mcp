@@ -9,7 +9,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from rea_bench.agents.base import AuthError
+from rea_bench.agents.base import AuthError, UsageLimitError
 from rea_bench.agents.shell import ClaudeShellAgent
 from rea_bench.build import rebuild
 from rea_bench.models import AuthMode, RunRecord, TaskCard
@@ -184,9 +184,11 @@ def _run(args: argparse.Namespace, bench_root: Path) -> int:
             return 2
     planned = len(cells) if cells is not None else len([card for card in cards if only is None or card.id in only]) * runs
     deny = [store.root, repo, Path.home() / ".claude"]
-    agent = ClaudeShellAgent(claude, str(args.model), run_budget, auth, deny=tuple(deny), tools_dir=tools_dir)
+    agent = ClaudeShellAgent(claude, str(args.model), run_budget, auth, deny=tuple(deny), tools_dir=tools_dir, no_installs=bool(args.no_installs))
     budget = float(args.budget_usd)
     try:
+        if args.no_installs:
+            print("installs and downloads are denied to every run (--no-installs)")
         if tools_dir is not None:
             print("tools given to every run: " + "; ".join(describe_tools(tools_dir)))
         result = run_benchmark(
@@ -198,9 +200,9 @@ def _run(args: argparse.Namespace, bench_root: Path) -> int:
             auth_dir=store.root / "auth" if auth == "subscription" else None,
             unknown_cost_usd=run_budget,
             on_record=lambda done, spend: _print_progress(done, spend, planned),
-            tools_dir=tools_dir, cells=cells,
+            tools_dir=tools_dir, cells=cells, no_installs=bool(args.no_installs),
         )
-    except (AuthError, RunRootError, StoreError, SummaryError, ValueError) as error:
+    except (AuthError, UsageLimitError, RunRootError, StoreError, SummaryError, ValueError) as error:
         print(f"run: {error}")
         return 2
     if result.capped:
@@ -314,7 +316,7 @@ def build_parser() -> argparse.ArgumentParser:
             sub.add_argument("--model", required=True, help="model id")
             sub.add_argument("--auth", choices=["api-key", "subscription"], default="api-key")
             sub.add_argument("--runs", type=_positive_int, default=3)
-            sub.add_argument("--timeout", type=int, default=1800, help="seconds per run")
+            sub.add_argument("--timeout", type=int, default=900, help="seconds per run (default 15 minutes)")
             sub.add_argument("--budget-usd", type=float, required=True, help="stop starting runs once this much is spent")
             sub.add_argument("--run-budget-usd", type=float, default=2.0, help="cap for one run")
             sub.add_argument("--tasks", default="", help="comma-separated task ids (default: all)")
@@ -323,6 +325,10 @@ def build_parser() -> argparse.ArgumentParser:
             sub.add_argument(
                 "--tools-dir", type=Path, default=None,
                 help=f"tools every run is given: each subfolder goes on PATH (default: {_TOOLS_ENV} if set, else none)",
+            )
+            sub.add_argument(
+                "--no-installs", action="store_true",
+                help="deny the runs installs and downloads (pip, npm, winget, curl, URLs) and set the package managers offline",
             )
             sub.add_argument(
                 "--cells", default="",

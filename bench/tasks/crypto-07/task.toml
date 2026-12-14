@@ -5,8 +5,8 @@ files = ["crypto-07.exe"]
 deterministic_build = true
 
 [fields]
-algorithm = "the common name of the algorithm the routine implements"
+algorithm = "the common name of the algorithm the routine implements: the name only, with no explanation or extra words"
 function_rva = "the RVA (relative virtual address) of the routine's first instruction, as a hex number such as 0x1A2B"
 
 [sha256]
-"crypto-07.exe" = "5dcb2fcd2d200259ee4d44631f92cdca07db980d7c85c4582a4befdd59196eae"
+"crypto-07.exe" = "b364910f9b4f7bfc6f458e1b342554b356516df929862743d19deaffd39f34ac"

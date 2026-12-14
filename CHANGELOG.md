@@ -8,6 +8,9 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 - `bench`: the default `--timeout` is 15 minutes (900 s), down from 30.
 - `bench`: `--no-installs` denies installs and downloads to every run. A usage-limit cut-off now stops the
   benchmark (resumable) instead of being scored as `no_answer`.
+- `bench`: real-app tasks dotnet-02, dotnet-03, electron-02 and electron-03 were rebuilt so the check lives
+  in a native helper (`tallyseal.dll`, `driftkit.exe`) that prints no plaintext; all six real-app cards
+  gained that file and new checksums. Not yet measured against the baseline.
 - `bench/`: a benchmark of 30 fresh, stripped tasks in 4 tiers (crackmes, crypto-routine identification, real
   apps, packed/obfuscated), each a public card plus its binary with a recorded SHA-256. Answer keys, sources,
   a canary and transcripts live in a private store outside the repo (`REA_BENCH_PRIVATE`).

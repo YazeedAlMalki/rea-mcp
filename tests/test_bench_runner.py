@@ -117,12 +117,12 @@ class Setup:
         self, agent: FakeAgent, *, runs: int = 1, budget: float = 100.0, run_id: str = "r1",
         cards: list[TaskCard] | None = None, only: set[str] | None = None, unknown: float = 0.0,
         on_record: Callable[[list[RunRecord], float], None] | None = None, tools_dir: Path | None = None,
-        cells: set[tuple[str, int]] | None = None,
+        cells: set[tuple[str, int]] | None = None, no_installs: bool = False,
     ) -> BenchmarkResult:
         return run_benchmark(
             self.card_list(cards), self.store, agent, self.run_root, run_id, runs, 60, budget, self.results, only,
             bench_root=self.bench, deny=self.deny, ceiling=self.tmp, unknown_cost_usd=unknown, on_record=on_record,
-            tools_dir=tools_dir, cells=None if cells is None else frozenset(cells),
+            tools_dir=tools_dir, cells=None if cells is None else frozenset(cells), no_installs=no_installs,
         )
 
     def tools(self) -> Path:
@@ -135,11 +135,11 @@ class Setup:
     def go(
         self, agent: FakeAgent, *, runs: int = 1, budget: float = 100.0, run_id: str = "r1",
         cards: list[TaskCard] | None = None, only: set[str] | None = None, unknown: float = 0.0,
-        tools_dir: Path | None = None,
+        tools_dir: Path | None = None, no_installs: bool = False,
     ) -> list[RunRecord]:
         return self.go_result(
             agent, runs=runs, budget=budget, run_id=run_id, cards=cards, only=only, unknown=unknown,
-            tools_dir=tools_dir,
+            tools_dir=tools_dir, no_installs=no_installs,
         ).records
 
     def card_list(self, cards: list[TaskCard] | None) -> list[TaskCard]:
@@ -724,3 +724,12 @@ def test_cells_set_the_plan_the_budget_counts(setup: Setup) -> None:
     result = setup.go_result(agent, runs=3, budget=0.25, cells={("demo-task", 1), ("demo-task", 3)})
     assert result.capped is True
     assert [r.n for r in result.records] == [1]
+
+
+def test_the_summary_records_no_installs_and_resuming_the_other_way_is_refused(setup: Setup) -> None:
+    setup.go(FakeAgent(_honest), no_installs=True)
+    assert json.loads(setup.summary_path().read_text(encoding="utf-8"))["no_installs"] is True
+    with pytest.raises(SummaryError, match="no_installs"):
+        setup.go(FakeAgent(_honest), runs=2)
+    setup.go(FakeAgent(_honest), run_id="plain")
+    assert json.loads(setup.summary_path("plain").read_text(encoding="utf-8"))["no_installs"] is False
