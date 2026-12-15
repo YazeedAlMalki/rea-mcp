@@ -6,7 +6,7 @@ answers.
 
 ## 1. Commits
 - Branch `phase-8`, from the `phase-7` tag (commit `a3afb4d`) to `8d8ae2e` (51 commits). The 7 rebuilt task binaries from
-  recalibration 1 are in the working tree, not in these commits (see section 8).
+  recalibration 1 are now committed, in `f949979` with the recalibration 2 rebuilds (see section 8).
 
 ## 2. Tests and CI
 - CI on `8d8ae2e` (the last code commit; the commit after it only edits this file): ubuntu and windows x Python
@@ -68,8 +68,37 @@ This session: $1.35 (the 15 re-runs). Earlier: baseline $8.63, pilots and probes
 ## 8. Recalibrations
 - Recalibration 1: 7 tasks rebuilt after the baseline (`crackme-08`, `crackme-09`, `crackme-10`, `crypto-06`,
   `crypto-07`, `packed-04`, `packed-06`) because the shell baseline solved them 3 of 3. Trial `recal1-trial-a`
-  (21 runs, $3.85): 18 solved, 3 false claims. Still too easy. Not committed.
-- One recalibration of the two allowed is used; the second is not used.
+  (21 runs, $3.85): 18 solved, 3 false claims. Still too easy.
+- Recalibration 2 (committed in `f949979`): the last one allowed. Rebuilt: `crackme-06` to `crackme-10`, `packed-04`
+  to `packed-06` (longer inputs, so searching all inputs fails), `crypto-03` to `crypto-07`, and the six real_app
+  tasks (they now call a native helper that prints no plaintext). Reason: the shell baseline solved nearly all of them.
+- Trials after recalibration 2, all with `--no-installs` and not counted as baseline: `recal2-trial-a` (30 runs,
+  $3.38; made on earlier builds of these tasks): 25 solved, 5 contaminated. `noinst-a` (30 tasks, stopped early,
+  $2.34): 5 solved, 3 gave up, 22 not run. `recal3-trial-a` (4 real_app tasks on the rebuilt binaries, $2.32): 3
+  solved, 1 no answer. The real_app tier is still mostly solved.
+- Both recalibrations are now used. If the baseline still fails the spread check, it goes back to Yazeed.
+- After recalibration 2, another session rebuilt the six real_app helpers again (harder virtual machine) and changed
+  the questions of `realapp-dotnet-03` and `realapp-electron-03` (they now ask for a value that is only checked,
+  never stored). Committed in `b575438` on 2026-12-15 at Yazeed's word; `validate --complete` OK, `rebuild` 30/30
+  byte-identical. Whether this counts as a third recalibration is Yazeed's call.
+
+## 10. Second baseline `baseline-2026-12b` (in progress, 2026-12-15)
+- Partial: 35 of 90 runs, all crackme and crypto-01/02. `report`: median 23.3% over those 12 tasks (crackme 50%,
+  crypto_id 100%), 5 contaminated, `INCOMPLETE` (18 tasks with no records, `crypto-02` run 3 missing). Recorded cost
+  $10.08 plus one timed-out run (`crackme-09` run 3) with no usage event.
+- The five contaminated runs, replayed through the checks on their stored transcripts (model, tools and canary checks
+  all clean; each was flagged by the Bash outside-the-run check):
+  - `crackme-10` run 2: real. `ls` of a folder under the user's home. Must be re-run.
+  - `crackme-08` run 1: false positive. A debugger switch (`/f`) inside a Python string read as drive F:. The check is
+    left as is, because telling it apart would also let `bash -c 'ls /c'` through. Re-run.
+  - `crackme-06` run 3, `crackme-09` run 2, `crackme-10` run 3: false positives. A quoted sed address command
+    (`/regex/p`, `/regex/q`) read as a drive. Fixed in the check, with tests; the records stay contaminated, so they
+    are re-run too.
+- Re-runs go in a separate run id and are swapped in with `report --fill` (the runner skips a cell that has a record).
+- The summary held fingerprints of the six real_app cards from before their rebuild, with no runs. The runner kept
+  them, so the first resume after a real_app run would have been refused. Fixed: a card with no runs takes its
+  current fingerprint.
+- Not resumed yet: no spend cap given, and the sign-in file expired at 12:17 on 2026-12-15.
 
 ## 9. Not done / not verified
 - No baseline that passes the spread check, so no frozen baseline.

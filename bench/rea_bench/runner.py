@@ -265,10 +265,13 @@ def run_benchmark(
             raise StoreError(str(error)) from error
     for card in selected:
         now = card_fingerprint(card)
-        if prints.get(card.id, now) != now and any(r.task_id == card.id for r in records):
+        has_runs = any(r.task_id == card.id for r in records)
+        if prints.get(card.id, now) != now and has_runs:
             raise SummaryError(
                 f"run id {run_id} holds runs of an earlier version of task {card.id} (its card has changed); use a new run id"
             )
+        if not has_runs:
+            prints[card.id] = now  # no run used the earlier card yet, so the summary takes the current one
         prints.setdefault(card.id, now)
     plan = {(card.id, n) for card in selected for n in range(1, runs + 1) if cells is None or (card.id, n) in cells}
 

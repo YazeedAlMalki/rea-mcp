@@ -50,6 +50,12 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   runs used it.
 
 ### Fixed
+- `bench`: the Bash check reads a quoted sed command that takes no file name (`/regex/p`, `/a/,+45q`) as script
+  text, not a drive; three baseline runs were marked contaminated for that reason. A sed `w` or `r` command and
+  every file argument are still checked.
+- `bench`: a task card that changed before any run of it used the earlier card now takes its new fingerprint
+  when a run id resumes. Before, the summary kept the old one, so the first resume after its runs started was
+  refused.
 - A token field ignores text in parentheses, so `Simon (Simon64/128 block cipher)` scores as `Simon`; the crypto cards now say
   "name only". The recalibration trial scored three correct answers as false claims for that reason.
 - The Bash outside-the-run check resolves `..` in absolute paths before judging them, so `C:/rea-bench-tools/../Users`

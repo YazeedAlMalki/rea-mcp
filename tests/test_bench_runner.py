@@ -747,6 +747,17 @@ def test_resuming_after_a_task_card_changed_is_refused(setup: Setup) -> None:
     assert len(setup.go(FakeAgent(_honest), runs=2)) == 2  # the unchanged card still resumes
 
 
+def test_a_changed_card_with_no_runs_yet_takes_the_new_fingerprint(setup: Setup) -> None:
+    other = setup.second_card()
+    setup.go_result(FakeAgent(_honest), runs=1, cards=[setup.card, other], cells={("demo-task", 1)})
+    reworded = other.model_copy(update={"question": "What is the other thing?"})
+    setup.go_result(FakeAgent(_honest), runs=1, cards=[setup.card, reworded])
+    stored = json.loads(setup.summary_path().read_text(encoding="utf-8"))["cards"]
+    assert stored["other-task"] == runner_module.card_fingerprint(reworded)
+    result = setup.go_result(FakeAgent(_honest), runs=2, cards=[setup.card, reworded])  # resumes over the new card
+    assert sorted((r.task_id, r.n) for r in result.records if r.task_id == "other-task") == [("other-task", 1), ("other-task", 2)]
+
+
 def test_a_summary_without_card_fingerprints_still_resumes_and_gains_them(setup: Setup) -> None:
     setup.go(FakeAgent(_honest), runs=1)
     data = json.loads(setup.summary_path().read_text(encoding="utf-8"))
