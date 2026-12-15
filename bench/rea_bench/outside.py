@@ -6,8 +6,9 @@ the commands the agent ran and reports any that point at a drive path, a home-fo
 parent folder, other than the run's work and temp folders and the system folders. A plain `../name` is accepted:
 it is a sibling of `work` inside the run root, which the runner empties after every run, and so is the same folder
 spelled with its absolute path (`C:/rea-bench-runs/name`). `..` alone, `../..` and the config folder (which holds
-the sign-in file), in either spelling, are flagged. A backslash before a quote, a sed `$/d'` and a quoted bare
-drive root used as a code argument (`.replace('/c/','C:/')`) are not paths and are not flagged.
+the sign-in file), in either spelling, are flagged. A backslash before a quote, a sed `$/d'`, a quoted sed or perl
+substitution, a quoted sed address command (`/regex/p`, `/a/,+45q`) and a quoted bare drive root used as a code
+argument (`.replace('/c/','C:/')`) are not paths and are not flagged.
 
 Limit: it matches the text of the command. A path built in pieces at run time (`python -c "'C'+':/'+..."`) is not
 seen, and a short word in a script that looks like `x:/` can be flagged by mistake.
@@ -157,6 +158,7 @@ def _leaves_run(command: str, found: re.Match[str]) -> bool:
 
 _SCRIPT_TOOL = re.compile(r"(?:^|[\s;&|(])(?:sed|perl)(?:\.exe)?(?=\s)")
 _ADDRESS = "0123456789,$!"
+_SED_PLAIN = "pdqPDQlnNgGhHxz="  # sed commands that take no argument, so no file name can follow them
 
 
 def _quote_end(command: str, start: int) -> int:
@@ -188,10 +190,29 @@ def _after_part(text: str, i: int, end: int, delimiter: str) -> int | None:
     return None
 
 
-def _substitution_spans(command: str, start: int, end: int) -> list[tuple[int, int]]:
-    """The `s/../../flags` and `y/../../` expressions of a sed or perl script in `command[start:end]`.
+def _address_end(command: str, i: int, end: int, sed: bool) -> int:
+    """Index just past the line address at `i`: numbers, `$`, `!`, ranges and, in sed, `+N`, `~N` and `/regex/`."""
+    while i < end:
+        if command[i] in _ADDRESS or (sed and command[i] in "+~"):
+            i += 1
+        elif sed and command[i] == "/":
+            after = _after_part(command, i + 1, end, "/")
+            if after is None:
+                return i
+            i = after
+            while i < end and command[i] in "IM":  # GNU sed regex flags
+                i += 1
+        else:
+            break
+    return i
 
-    Stops at the first piece that is not such an expression, so a `w /path` flag or any other text is left alone.
+
+def _substitution_spans(command: str, start: int, end: int, sed: bool) -> list[tuple[int, int]]:
+    """The `s/../../flags` and `y/../../` expressions of a sed or perl script in `command[start:end]`, and in sed
+    the commands that take no file name (`/regex/p`, `/a/,+45d`, `/x/!q`...).
+
+    Stops at the first piece that is not such an expression, so a `w /path` flag or command, an `r /path` command or
+    any other text is left alone.
     """
     spans: list[tuple[int, int]] = []
     i = start
@@ -199,8 +220,13 @@ def _substitution_spans(command: str, start: int, end: int) -> list[tuple[int, i
         while i < end and (command[i].isspace() or command[i] == ";"):
             i += 1
         first = i
-        while i < end and command[i] in _ADDRESS:
+        i = _address_end(command, i, end, sed)
+        while sed and i < end and command[i] == " ":
             i += 1
+        if sed and i < end and command[i] in _SED_PLAIN and (i + 1 == end or command[i + 1].isspace() or command[i + 1] in ";}"):
+            i += 1
+            spans.append((first, i))
+            continue
         if i + 1 >= end or command[i] not in "sy":
             break
         kind, delimiter = command[i], command[i + 1]
@@ -219,7 +245,8 @@ def _substitution_spans(command: str, start: int, end: int) -> list[tuple[int, i
 
 
 def _mask_substitutions(command: str) -> str:
-    """The command with every quoted sed or perl substitution replaced by spaces (same length).
+    """The command with every quoted sed or perl substitution, and every sed command that takes no file name
+    (`/regex/p`), replaced by spaces (same length).
 
     `sed -i "s/n <= 8; n++/n <= NMAX; n++/" f.c` holds script text, not paths. Only a quoted script that follows
     `sed` or `perl` and its options is masked; what follows the expression inside the quotes (a `w` file flag), any
@@ -228,6 +255,7 @@ def _mask_substitutions(command: str) -> str:
     chars = list(command)
     size = len(command)
     for tool in _SCRIPT_TOOL.finditer(command):
+        sed = "sed" in tool.group().lower()
         i = tool.end()
         while i < size:
             while i < size and command[i] in " \t":
@@ -239,7 +267,7 @@ def _mask_substitutions(command: str) -> str:
                     i += 1
             elif command[i] in _QUOTES:
                 end = _quote_end(command, i)
-                for first, last in _substitution_spans(command, i + 1, end):
+                for first, last in _substitution_spans(command, i + 1, end, sed):
                     chars[first:last] = " " * (last - first)
                 i = end + 1
             else:

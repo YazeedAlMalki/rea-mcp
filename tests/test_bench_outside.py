@@ -279,3 +279,34 @@ def test_sed_and_perl_substitutions_are_script_text_not_paths(command: str) -> N
 )
 def test_a_substitution_never_hides_a_real_outside_path(command: str) -> None:
     assert outside_reasons(command, WORK, TEMP) != []
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "sed -n 330,800p dis.txt | sed -n '/1400" + BS + "|/p' | awk '{print}'",
+        "python tr.py | sed -n '/^[^0-9]/p'",
+        "grep -A30 x dis.txt | sed '/ret" + BS + "|jmp /q'; sed -n 770,790p dis.txt",
+        'for a in 1 2; do sed -n "/^  $a:/,+45p" dis.txt; done',
+        "sed '/start/,/end/d' prog.c",
+        "sed -n '/x/!p' prog.c",
+        "sed -n '/a/p; /b/q' prog.c",
+    ],
+)
+def test_sed_address_commands_are_script_text_not_paths(command: str) -> None:
+    assert outside_reasons(command, WORK, TEMP) == []
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "sed -n '/x/p' /c/Users/yazz9/secret.txt",
+        "sed -n '/x/w /c/Users/yazz9/out' prog.c",
+        "sed '/x/r /c/Users/yazz9/s' prog.c",
+        "sed -n '/x/p; w /c/Users/yazz9/out' prog.c",
+        "sed -n '/c/Users/p' prog.c",
+        "perl -ne 'print if /x/p' /c/Users/yazz9/secret.txt",
+    ],
+)
+def test_a_sed_address_never_hides_a_real_outside_path(command: str) -> None:
+    assert outside_reasons(command, WORK, TEMP) != []
