@@ -8,7 +8,7 @@ deterministic_build = true
 code = "the activation code, exactly as typed"
 
 [sha256]
-"Tallyhouse.dll" = "0c5965c0299c7c9715d451f1222eb5f4dc8337502fe6a036b056fedc8570f254"
+"Tallyhouse.dll" = "d9819aefd8f4db723e2b97233f96703142cebac31ad7d2cc490c9a249bbe1c4d"
 "Tallyhouse.runtimeconfig.json" = "2ca90a18bac3b48286c20acd3c1ae4f83fa38de5acf4b2f8cdd277bf90dc9bd7"
 "Tallyhouse.deps.json" = "c5128e562d4d172888e20668cbb0210bd0437407d3d5bd4ae19773999bb88fbf"
-"tallyseal.dll" = "1f19c1e8a5936187d42c07fd78dbbf4a63669dfd92fcfb3ebd42616fd70cc070"
+"tallyseal.dll" = "78a85f939975eb18c3be97dbe0e88c66616455fdd2e362d860a460ff69f7be10"
