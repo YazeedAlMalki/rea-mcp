@@ -1,0 +1,19 @@
+commit 04347e5760535046e7f7a47fe0b1944927eba220
+date 2026-12-17T02:18:50+03:00
+host YM_DELL
+== G8: git diff --stat bench-freeze -- bench/tasks bench/prompt_template.md bench/rea_bench/checker.py (empty = unchanged)
+(empty)
+
+== FREEZE.md records
+Files: 182. Hash of the listing below (SHA-256 of the lines, each ending in a newline): `aa10399e4e7fc6860bc1a460ffa5d9d528cb5d5dcc6546a706fb283f1fcc4096`
+== the store now (count, listing hash)
+182 aa10399e4e7fc6860bc1a460ffa5d9d528cb5d5dcc6546a706fb283f1fcc4096
+
+== python -m rea_bench validate --complete
+OK (30 tasks)
+
+== python -m rea_bench selftest (last lines)
+PASS public tree: no private values found
+PASS git history: no private values found
+PASS task binaries: no private values found
+selftest: 153 checks, 0 failed

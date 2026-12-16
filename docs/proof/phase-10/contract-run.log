@@ -1,0 +1,33 @@
+commit 04347e5760535046e7f7a47fe0b1944927eba220
+date 2026-12-17T02:14:53+03:00
+host YM_DELL
+image b256317277390c5ad8a11d631477ca6727130d9624e1e1d05bc11eee1b042eac
+labels {"io.buildah.version":"1.43.5","io.rea-mcp.base":"docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016","io.rea-mcp.capa.sha256":"96cb5115f495024a478b0e9f9f77f9027058155589235fbd4c50e7382055fcca","io.rea-mcp.die-libs.sha256":"0191d4c5564dc6602130b9642e695abc0055c471a699d85b7bf03d3a63515a17","io.rea-mcp.die.sha256":"4d85614dd169c0d23f52084f86e05a503c30429df5fb5ec14de50f23808bc2d4","io.rea-mcp.floss.sha256":"c449366960b688769b6510662cd6db6a3bf9edada4e8a8878056becd324df52c","io.rea-mcp.ghidra.sha256":"ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db","io.rea-mcp.jdk.sha256":"bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e","io.rea-mcp.lief.sha256":"41ff868f5328fc8e5237a9e1f4718590e0ee9180c1422b3e4948b7116ba4517c","io.rea-mcp.yara.sha256":"e5eae935b05a9f8dc71df55a79c38f52abd93f8840310fe4e0d75fbd78284f24"}
+command: REA_GHIDRA_CONTRACT=1 pytest -m ghidra -v -rs tests/test_phase9_contract.py tests/test_phase10_contract.py
+
+============================= test session starts =============================
+platform win32 -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\yazz9\workspace\rea-mcp-phase-10\.venv\Scripts\python.exe
+rootdir: C:\Users\yazz9\workspace\rea-mcp-phase-10
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 17 items
+
+tests/test_phase9_contract.py::test_open_reports_the_program PASSED      [  5%]
+tests/test_phase9_contract.py::test_listings_find_the_known_names PASSED [ 11%]
+tests/test_phase9_contract.py::test_bytes_decompile_and_disassembly PASSED [ 17%]
+tests/test_phase9_contract.py::test_edits_show_up_in_later_reads PASSED  [ 23%]
+tests/test_phase9_contract.py::test_patch_and_save_write_only_a_new_copy PASSED [ 29%]
+tests/test_phase9_contract.py::test_a_folder_opens_an_exe_and_its_three_dlls_in_one_call PASSED [ 35%]
+tests/test_phase9_contract.py::test_inside_the_container_there_is_no_network_and_every_mount_is_read_only PASSED [ 41%]
+tests/test_phase9_contract.py::test_the_server_process_never_opens_the_target_it_analyses PASSED [ 47%]
+tests/test_phase9_contract.py::test_close_the_fixture_database_last PASSED [ 52%]
+tests/test_phase10_contract.py::test_file_identify_names_upx_on_the_packed_sample PASSED [ 58%]
+tests/test_phase10_contract.py::test_pe_elf_info_reads_the_fixture PASSED [ 64%]
+tests/test_phase10_contract.py::test_entropy_map_sees_the_compressed_body_of_the_packed_sample PASSED [ 70%]
+tests/test_phase10_contract.py::test_capa_scan_finds_capabilities_in_the_fixture PASSED [ 76%]
+tests/test_phase10_contract.py::test_floss_strings_finds_the_fixture_banner PASSED [ 82%]
+tests/test_phase10_contract.py::test_yara_scan_matches_the_operators_rule PASSED [ 88%]
+tests/test_phase10_contract.py::test_signature_match_names_the_runtimes_library_functions PASSED [ 94%]
+tests/test_phase10_contract.py::test_inside_the_triage_container_only_the_scratch_folder_can_run_programs PASSED [100%]
+
+======================= 17 passed in 213.12s (0:03:33) ========================

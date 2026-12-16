@@ -1,0 +1,68 @@
+commit 04347e5760535046e7f7a47fe0b1944927eba220
+date 2026-12-17T02:18:44+03:00
+host YM_DELL
+rea_capabilities on YM_DELL with REA_GHIDRA_HEADLESS=on, no GhidraMCP URL (Ghidra GUI closed), REA_YARA_RULES unset
+56/63 enabled
+list_databases               read_only              enabled  read-only default
+decompile                    read_only              enabled  read-only default
+disasm                       read_only              enabled  read-only default
+xrefs_to                     read_only              enabled  read-only default
+xrefs_from                   read_only              enabled  read-only default
+callees                      read_only              enabled  read-only default
+basic_blocks                 read_only              enabled  read-only default
+stack_frame                  read_only              enabled  read-only default
+function_info                read_only              enabled  read-only default
+list_functions               read_only              enabled  read-only default
+list_globals                 read_only              enabled  read-only default
+list_segments                read_only              enabled  read-only default
+list_imports                 read_only              enabled  read-only default
+list_exports                 read_only              enabled  read-only default
+list_strings                 read_only              enabled  read-only default
+list_namespaces              read_only              enabled  read-only default
+search_functions             read_only              enabled  read-only default
+find_regex                   read_only              enabled  read-only default
+find_bytes                   read_only              enabled  read-only default
+get_bytes                    read_only              enabled  read-only default
+callgraph                    read_only              enabled  read-only default
+read_struct                  read_only              enabled  read-only default
+signature_match              read_only              enabled  read-only default
+file_identify                read_only              enabled  read-only default
+pe_elf_info                  read_only              enabled  read-only default
+entropy_map                  read_only              enabled  read-only default
+capa_scan                    read_only              enabled  read-only default
+floss_strings                read_only              enabled  read-only default
+yara_scan                    read_only              off      no backend supports this
+ledger_list                  read_only              enabled  read-only default
+ledger_get                   read_only              enabled  read-only default
+ledger_summary               read_only              enabled  read-only default
+scan_hotspots                read_only              enabled  read-only default
+source_outline               read_only              enabled  read-only default
+source_read                  read_only              enabled  read-only default
+open_database                mutate_safe            enabled  requires per-session approval
+close_database               mutate_safe            enabled  requires per-session approval
+rename_symbol                mutate_safe            enabled  requires per-session approval
+rename_variable              mutate_safe            enabled  requires per-session approval
+set_comment                  mutate_safe            enabled  requires per-session approval
+set_type                     mutate_safe            enabled  requires per-session approval
+set_function_prototype       mutate_safe            enabled  requires per-session approval
+set_variable_type            mutate_safe            enabled  requires per-session approval
+declare_type                 mutate_safe            enabled  requires per-session approval
+add_bookmark                 mutate_safe            enabled  requires per-session approval
+define_function              mutate_safe            enabled  requires per-session approval
+define_code                  mutate_safe            enabled  requires per-session approval
+undefine                     mutate_safe            enabled  requires per-session approval
+declare_stack_var            mutate_safe            enabled  requires per-session approval
+delete_stack_var             mutate_safe            enabled  requires per-session approval
+ledger_record_fact           mutate_safe            enabled  requires per-session approval
+ledger_record_hypothesis     mutate_safe            enabled  requires per-session approval
+ledger_promote               mutate_safe            enabled  requires per-session approval
+ledger_refute                mutate_safe            enabled  requires per-session approval
+ledger_declare_gap           mutate_safe            enabled  requires per-session approval
+ledger_close_gap             mutate_safe            enabled  requires per-session approval
+import_sarif                 mutate_safe            enabled  requires per-session approval
+patch_bytes                  privileged_dangerous   off      hard-disabled; operator override and allow-list required
+patch_asm                    privileged_dangerous   off      hard-disabled; operator override and allow-list required
+write_memory                 privileged_dangerous   off      hard-disabled; operator override and allow-list required
+save_database                privileged_dangerous   off      hard-disabled; operator override and allow-list required
+script_eval                  privileged_dangerous   off      hard-disabled; operator override and allow-list required
+debugger_control             privileged_dangerous   off      hard-disabled; operator override and allow-list required
