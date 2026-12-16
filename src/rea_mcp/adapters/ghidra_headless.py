@@ -52,6 +52,7 @@ from rea_mcp.adapters.podman_runner import (
     forwarded_environment,
     machine_path,
 )
+from rea_mcp.core.fsafe import open_nofollow
 from rea_mcp.core.models import (
     BackendItem,
     BackendKind,
@@ -112,6 +113,7 @@ PRIVILEGED: Final[frozenset[Capability]] = frozenset({
     Capability.PATCH_BYTES, Capability.PATCH_ASM, Capability.SAVE_DATABASE,
 })
 SUPPORTED: Final = READS | EDITS | PRIVILEGED
+DEADLINE_MARGIN_S: Final = 30.0  # the router waits this much longer than the sandbox, so the sandbox's own timeout fires first
 
 
 class SettingsError(ValueError):
@@ -307,6 +309,8 @@ class _PodmanWorker:
         self._env = dict(env)
         self._stderr: collections.deque[str] = collections.deque(maxlen=40)
         self._drain = asyncio.create_task(self._read_stderr())
+        self._dead = False  # set once a request was cut off: the pipe may hold a late reply, so it is never read again
+        self._cleanup: asyncio.Task[None] | None = None
 
     async def _read_stderr(self) -> None:
         assert self._proc.stderr is not None
@@ -318,6 +322,8 @@ class _PodmanWorker:
 
     async def request(self, line: bytes, timeout_s: float) -> bytes:
         assert self._proc.stdin is not None and self._proc.stdout is not None
+        if self._dead:
+            raise BackendError("the Ghidra sandbox was stopped after a request was cut off")
         if self._proc.returncode is not None:
             raise BackendError("the Ghidra sandbox has exited: " + self.diagnostics())
         try:
@@ -325,6 +331,13 @@ class _PodmanWorker:
                 self._proc.stdin.write(line)
                 await self._proc.stdin.drain()
                 reply = await self._proc.stdout.readline()
+        except asyncio.CancelledError:
+            # Cut off from outside (the router's deadline): kill it now and remove the container in the background.
+            self._dead = True
+            if self._proc.returncode is None:
+                self._proc.kill()
+            self._cleanup = asyncio.get_running_loop().create_task(self.stop())
+            raise
         except TimeoutError as exc:
             await self.stop()
             raise BackendError("the Ghidra sandbox did not answer in time; it was stopped", retryable=True) from exc
@@ -475,8 +488,11 @@ class GhidraHeadlessBackend:
         return self._ready and capability in SUPPORTED
 
     def timeout_for(self, capability: Capability) -> float:
+        """The router's deadline: above the sandbox's own, so the sandbox times out (and is stopped) first.
+        A save is several chunked calls, so it gets the long deadline, as an open does."""
         limits = self._settings.limits
-        return limits.open_timeout_s if capability is Capability.OPEN_DATABASE else limits.call_timeout_s
+        long = capability in (Capability.OPEN_DATABASE, Capability.SAVE_DATABASE)
+        return (limits.open_timeout_s if long else limits.call_timeout_s) + DEADLINE_MARGIN_S
 
     async def execute(self, call: BackendCall) -> BackendResult:
         await self.start()
@@ -588,23 +604,36 @@ class GhidraHeadlessBackend:
 
     # ---- requests ------------------------------------------------------------
 
+    async def _discard(self, database: _Database) -> None:
+        """Stop a sandbox whose pipe can no longer be trusted, and forget its database (and its batch programs)."""
+        self._databases.pop(database.base_id, None)
+        await database.worker.stop()
+
     async def _ask(self, database: _Database, op: str, args: Mapping[str, JsonValue], timeout_s: float) -> WorkerReply:
         request_id = database.next_id
         database.next_id += 1
         line = json.dumps({"id": request_id, "op": op, "args": dict(args)}, separators=(",", ":")).encode() + b"\n"
-        raw = await database.worker.request(line, timeout_s)
+        try:
+            raw = await database.worker.request(line, timeout_s)
+        except asyncio.CancelledError:
+            self._databases.pop(database.base_id, None)  # the worker stopped itself; see _PodmanWorker.request
+            raise
+        except BackendError as exc:
+            await self._discard(database)
+            raise BackendError(f"{exc.message}; the database was closed", retryable=exc.retryable) from exc
         try:
             reply = WorkerReply.model_validate_json(raw)
         except ValidationError as exc:
-            raise BackendError("the Ghidra sandbox sent a malformed reply") from exc
+            await self._discard(database)
+            raise BackendError("the Ghidra sandbox sent a malformed reply; the database was closed") from exc
         if reply.id != request_id:
-            raise BackendError("the Ghidra sandbox answered out of order")
+            await self._discard(database)
+            raise BackendError("the Ghidra sandbox answered out of order; the database was closed")
         if reply.ok:
             return reply
         message = (reply.error or "unknown failure")[:240]
         if reply.kind == "original_changed":
-            await database.worker.stop()
-            self._databases.pop(database.base_id, None)
+            await self._discard(database)
             raise BackendError("an original file changed while it was open; the database was closed: " + message)
         if reply.kind == "not_found":
             raise RefusedError(ErrorCategory.NOT_FOUND, message)
@@ -669,7 +698,9 @@ class GhidraHeadlessBackend:
         out.mkdir(parents=True, exist_ok=True)
         stem = re.sub(r"[^A-Za-z0-9_.-]", "_", program_name)[:80] or "program"
         target = out / f"{stem}.{database.base_id}.patched-{database.exports}.bin"
-        with target.open("xb") as handle:  # a new file only: never replaces anything, the original included
+        # A new file only (never replaces anything, the original included), not through a link, owner-only.
+        fd = open_nofollow(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as handle:
             handle.write(data)
         return target
 

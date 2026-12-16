@@ -156,8 +156,10 @@ def test_listings_find_the_known_names(live: Live, fixture_db: dict[str, object]
     assert any(r["value"] == "rea-mcp phase 9 fixture" for r in strings)
     found = live.records("rea_query", {**q, "args": {"capability": "find_regex", "pattern": r"phase \d fixture"}})
     assert found and found[0]["value"] == "rea-mcp phase 9 fixture"
-    for capability in ("list_globals", "list_namespaces"):
-        assert live.call("rea_query", {**q, "args": {"capability": capability}}).status == "ok", capability
+    assert live.records("rea_query", {**q, "args": {"capability": "list_globals", "limit": 1000}})
+    assert live.call("rea_query", {**q, "args": {"capability": "list_namespaces"}}).status == "ok"
+    databases = live.records("rea_query", {"args": {"capability": "list_databases"}})
+    assert any(json.dumps(r).find("fixture.exe") >= 0 and r.get("database") == db for r in databases)
 
 
 def test_bytes_decompile_and_disassembly(live: Live, fixture_db: dict[str, object]) -> None:
@@ -184,8 +186,10 @@ def test_bytes_decompile_and_disassembly(live: Live, fixture_db: dict[str, objec
     assert "check_key" in callees
     graph = live.records("rea_query", {**q, "args": {"capability": "callgraph", "roots": [caller_addr], "max_depth": 2}})
     assert any(e["callee"] == "check_key" for e in graph)
-    assert live.call("rea_query", {**q, "args": {"capability": "stack_frame", "address": caller_addr}}).status == "ok"
-    assert live.call("rea_query", {**q, "args": {"capability": "xrefs_from", "address": key}}).status == "ok"
+    assert live.records("rea_query", {**q, "args": {"capability": "stack_frame", "address": caller_addr}})
+    call_site = next(str(r["from"]) for r in callers if r["function"] == caller)
+    outgoing = live.records("rea_query", {**q, "args": {"capability": "xrefs_from", "address": call_site}})
+    assert any(r["to"] == key for r in outgoing)  # the call in the caller refers to check_key
 
 
 # --------------------------------------------------------------------------- #
@@ -214,10 +218,19 @@ def test_edits_show_up_in_later_reads(live: Live, fixture_db: dict[str, object])
     live.ok("rea_mutate", {**q, "args": {"capability": "declare_stack_var", "function_address": magic, "frame_offset": -16, "name": "scratch", "declaration": "int"}})
     assert any(v["name"] == "scratch" for v in live.records("rea_query", {**q, "args": {"capability": "stack_frame", "address": magic}}))
     live.ok("rea_mutate", {**q, "args": {"capability": "delete_stack_var", "function_address": magic, "name": "scratch"}})
+    def first_instruction() -> str:
+        [listing] = live.ok("rea_query", {**q, "args": {"capability": "disasm", "address": magic}})
+        return listing.split(":", 1)[0]
+
+    assert first_instruction() == magic
     live.ok("rea_mutate", {**q, "args": {"capability": "undefine", "address": magic, "size": 1}})
+    assert first_instruction() != magic  # the first instruction is gone
     live.ok("rea_mutate", {**q, "args": {"capability": "define_code", "address": magic}})
-    live.ok("rea_mutate", {**q, "args": {"capability": "define_function", "start": magic}})
-    assert addr_of(live, db, "read_magic") == magic or live.records("rea_query", {**q, "args": {"capability": "function_info", "address": magic}})
+    assert first_instruction() == magic  # and back
+    [defined] = live.ok("rea_mutate", {**q, "args": {"capability": "define_function", "start": magic}})
+    assert f"defined at {magic}" in defined
+    info = live.records("rea_query", {**q, "args": {"capability": "function_info", "address": magic}})[0]
+    assert info["address"] == magic and int(str(info["size"])) > 1
 
 
 # --------------------------------------------------------------------------- #
@@ -233,13 +246,15 @@ def test_patch_and_save_write_only_a_new_copy(live: Live, fixture_db: dict[str, 
     key = addr_of(live, db, "check_key")
     live.ok("rea_privileged", {**q, "args": {"capability": "patch_bytes", "address": key, "data": KEY_CHECK_PATCH, "justification": "accept every key"}})
     assert live.ok("rea_query", {**q, "args": {"capability": "get_bytes", "address": key, "size": 6}}) == [KEY_CHECK_PATCH]
-    live.ok("rea_privileged", {**q, "args": {"capability": "patch_asm", "address": f"0x{int(key, 16) + 6:x}", "asm": "NOP", "justification": "pad after the patch"}})
+    after = f"0x{int(key, 16) + 6:x}"
+    live.ok("rea_privileged", {**q, "args": {"capability": "patch_asm", "address": after, "asm": "NOP", "justification": "pad after the patch"}})
+    assert live.ok("rea_query", {**q, "args": {"capability": "get_bytes", "address": after, "size": 1}}) == ["90"]
     [saved] = live.ok("rea_privileged", {**q, "args": {"capability": "save_database", "justification": "keep the patched copy"}})
     body = json.loads(saved)
     copy = Path(str(body["saved_copy"]))
     data = copy.read_bytes()
     assert copy.parent == live.out and len(data) == original.stat().st_size and _sha(copy) == body["sha256"]
-    assert KEY_CHECK_PATCH in data.hex() and data != original.read_bytes()
+    assert KEY_CHECK_PATCH + "90" in data.hex() and data != original.read_bytes()  # both patches are in the copy
     assert _sha(original) == before
     audit = live.audit.read_text(encoding="utf-8")
     assert all(name in audit for name in ("patch_bytes", "patch_asm", "save_database"))

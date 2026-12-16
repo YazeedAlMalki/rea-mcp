@@ -568,7 +568,7 @@ async def run_checks(
     checks = list(await smoke_test(env))
     headless_on = HeadlessSettings.enabled(env)
     if headless_on:
-        checks += headless(env)
+        checks += await asyncio.to_thread(headless, env)  # podman image inspect blocks
     isolation: list[Check] = list(await sandbox()) if args.sandbox else []
     checks += [Check(f"sandbox: {c.name}", c.ok, c.detail) for c in isolation]
     for check in checks:

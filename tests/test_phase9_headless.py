@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -15,16 +16,19 @@ import pytest
 from ghidra_fakes import InProcessSpawner, LocalRootlessMachine
 from platform_support import dir_link, file_symlink
 from rea_mcp.adapters.ghidra_headless import (
+    DEADLINE_MARGIN_S,
     GhidraHeadlessBackend,
     HeadlessLimits,
     HeadlessSettings,
+    PodmanWorkerSpawner,
     SettingsError,
     TargetFile,
     build_worker_argv,
     select_targets,
 )
+from rea_mcp.core.fsafe import is_private
 from rea_mcp.core.models import BackendKind, Capability, CapabilityListing, ErrorCategory, ToolResponse
-from rea_mcp.core.router import RefusedError, SandboxUnavailableError, ToolName
+from rea_mcp.core.router import BackendError, RefusedError, SandboxUnavailableError, ToolName
 from rea_mcp.ghidra_worker.handler import parse_byte_pattern
 from rea_mcp.server import ReaApp, build_app, load_config
 
@@ -283,6 +287,37 @@ def test_bad_replies_from_the_container_are_refused(tmp_path: Path, reply: bytes
     rig.spawner.workers[0].tamper = reply
     response = rig.call("rea_query", {"args": {"capability": "list_functions"}})
     assert response.error is not None and response.error.category is ErrorCategory.BACKEND_ERROR
+    # the pipe can no longer be trusted to line up: the sandbox is stopped and the database closed
+    assert rig.spawner.workers[0].stopped
+    later = rig.call("rea_query", {"args": {"capability": "list_functions"}})
+    assert later.error is not None and later.error.category is not ErrorCategory.BACKEND_ERROR
+
+
+SLOW_ECHO = "import sys, time\nfor line in sys.stdin:\n    time.sleep(1.5)\n    sys.stdout.write(line)\n    sys.stdout.flush()\n"
+
+
+def test_a_request_cancelled_from_outside_stops_the_sandbox_so_no_late_reply_is_read() -> None:
+    # The router's own deadline cancels the request; the late reply must never answer the next request.
+    async def scenario() -> None:
+        env = {k: v for k, v in os.environ.items() if k.upper() in {"SYSTEMROOT", "PATH", "TEMP", "TMP"}}
+        worker = await PodmanWorkerSpawner(1 << 20).spawn([sys.executable, "-I", "-c", SLOW_ECHO], env)
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.3):
+                await worker.request(b"first\n", 30)
+        with pytest.raises(BackendError):
+            await worker.request(b"second\n", 30)
+        await worker.stop()
+
+    asyncio.run(scenario())
+
+
+def test_the_routers_deadline_leaves_room_for_the_sandboxs_own(tmp_path: Path) -> None:
+    rig = make_rig(tmp_path)
+    limits = HeadlessLimits()
+    assert rig.backend.timeout_for(Capability.DECOMPILE) > limits.call_timeout_s
+    assert rig.backend.timeout_for(Capability.OPEN_DATABASE) > limits.open_timeout_s
+    # a save is several chunked calls, so it gets the long deadline
+    assert rig.backend.timeout_for(Capability.SAVE_DATABASE) > limits.open_timeout_s
 
 
 def test_a_changed_original_closes_the_database(tmp_path: Path) -> None:
@@ -333,6 +368,7 @@ def test_allowed_patch_and_save_write_a_new_copy_and_leave_the_original(tmp_path
     copy = Path(str(body["saved_copy"]))
     assert copy.parent == rig.out and copy.read_bytes().startswith(b"MZ-copy-\x90\x90\x90")
     assert body["sha256"] == hashlib.sha256(copy.read_bytes()).hexdigest()
+    assert is_private(copy)  # a patched target can hold secrets: owner-only, like the server's other private files
     rig.ok("rea_privileged", {"args": {"capability": "save_database", "justification": "keep the patched copy"}})
     assert len(list(rig.out.iterdir())) == 2  # a second save is a second new file
     assert hashlib.sha256(rig.target.read_bytes()).hexdigest() == before
@@ -465,7 +501,7 @@ def test_the_server_never_opens_a_target_file(tmp_path: Path, opened: list[str])
 
 def test_open_database_gets_the_backends_long_deadline(tmp_path: Path) -> None:
     rig = make_rig(tmp_path)
-    assert rig.backend.timeout_for(Capability.OPEN_DATABASE) == 1_800.0
+    assert rig.backend.timeout_for(Capability.OPEN_DATABASE) == 1_800.0 + DEADLINE_MARGIN_S
     asyncio.run(rig.app.router.start())
     rig.app.router._call_timeout = 0.000_001  # far too short for anything; open still succeeds on its own deadline
     assert open_target(rig)

@@ -147,3 +147,8 @@ def test_the_live_check_reports_a_missing_podman_and_reads_the_image_labels(
     monkeypatch.setattr(doctor, "inspect_image", lambda podman: ImageFacts(present=False, labels={}))
     [image] = doctor.live_headless({"PATH": str(tmp_path)})
     assert not image.ok
+
+def test_the_containerfile_rechecks_exactly_the_pinned_inputs() -> None:
+    # The pins are written twice (here and in the Containerfile's sha256sum check); a version bump must change both.
+    checked = dict((name, digest) for digest, name in re.findall(r"([0-9a-f]{64}) /in/(\S+)", CONTAINERFILE.read_text(encoding="utf-8")))
+    assert checked == {pin.name: pin.sha256 for pin in ghidra_image.PINNED_INPUTS}
