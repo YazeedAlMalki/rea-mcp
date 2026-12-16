@@ -333,3 +333,13 @@ def test_cli_report_fill_refuses_another_model(tmp_path: Path) -> None:
     _write_summary(base / "summary.json", _Summary(run_id="r", auth="api-key", model="m", records=records))
     out = _cli("report", str(base), "--fill", str(tmp_path / "redo"))
     assert out.returncode == 2 and "different models" in out.stdout
+
+
+def test_cli_report_fill_refuses_runs_of_another_agent(tmp_path: Path) -> None:
+    records = _grid([6, 6, 6])
+    records[0] = _rec("task-0", 1, "contaminated")
+    base = _write(tmp_path / "base", records)
+    _write_summary(tmp_path / "redo" / "summary.json", _Summary(run_id="r", auth="api-key", agent="rea-mcp", records=[_rec("task-0", 1, "solved")]))
+    _write_summary(base / "summary.json", _Summary(run_id="r", auth="api-key", records=records))
+    out = _cli("report", str(base), "--fill", str(tmp_path / "redo"))
+    assert out.returncode == 2 and "different agents" in out.stdout

@@ -10,3 +10,4 @@ stderr, so nothing Ghidra or Java prints can corrupt the protocol.
 """
 
 PROTOCOL_VERSION = 1
+BATCH_FILES_CEILING = 1_000  # the most files one open_database may carry; the server's setting cannot exceed it

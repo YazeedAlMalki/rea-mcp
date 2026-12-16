@@ -21,7 +21,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import BinaryIO, Final
 
-from . import PROTOCOL_VERSION
+from . import BATCH_FILES_CEILING, PROTOCOL_VERSION
 from .session import (
     CommentKind,
     ListingKind,
@@ -116,8 +116,8 @@ def _ints(args: Mapping[str, object], key: str) -> list[int]:
 
 def _strs(args: Mapping[str, object], key: str) -> list[str]:
     value = args.get(key)
-    if not isinstance(value, list) or not 0 < len(value) <= 64:
-        raise WorkerError(f"argument {key!r} must be a list of paths")
+    if not isinstance(value, list) or not 0 < len(value) <= BATCH_FILES_CEILING:
+        raise WorkerError(f"argument {key!r} must be a list of 1-{BATCH_FILES_CEILING} paths")
     return [_str({"v": v}, "v", limit=512) for v in value]
 
 

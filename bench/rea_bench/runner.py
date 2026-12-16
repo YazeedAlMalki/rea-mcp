@@ -89,6 +89,11 @@ def load_summary_model(path: Path) -> str | None:
     return _read_summary(path).model
 
 
+def load_summary_agent(path: Path) -> str:
+    """The agent a summary.json's runs used; "shell" in summaries written before it was recorded."""
+    return _read_summary(path).agent
+
+
 def load_summary_tools(path: Path) -> list[str]:
     """The tools folder entries (name and fingerprint) a summary.json's runs were given; empty when none."""
     return _read_summary(path).tools

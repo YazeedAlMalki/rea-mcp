@@ -29,6 +29,7 @@ from rea_mcp.adapters.ghidra_headless import (
 from rea_mcp.core.fsafe import is_private
 from rea_mcp.core.models import BackendKind, Capability, CapabilityListing, ErrorCategory, ToolResponse
 from rea_mcp.core.router import BackendError, RefusedError, SandboxUnavailableError, ToolName
+from rea_mcp.ghidra_worker import BATCH_FILES_CEILING
 from rea_mcp.ghidra_worker.handler import parse_byte_pattern
 from rea_mcp.server import ReaApp, build_app, load_config
 
@@ -438,6 +439,23 @@ def test_a_batch_over_a_limit_is_refused_before_any_container_starts(
     response = rig.call("rea_mutate", {"args": {"capability": "open_database", "input_path": str(batch_folder(tmp_path))}})
     assert response.error is not None and word in response.error.message
     assert rig.spawner.argvs == []
+
+
+def test_a_batch_at_the_highest_configurable_limit_opens(tmp_path: Path) -> None:
+    rig = make_rig(tmp_path, settings=HeadlessSettings(output_dir=tmp_path / "exports", batch_max_files=BATCH_FILES_CEILING))
+    folder = rig.target.parent / "big"
+    folder.mkdir()
+    (folder / "app.exe").write_bytes(b"MZ" + bytes(100))
+    for i in range(1, BATCH_FILES_CEILING):
+        (folder / f"m{i:04}.dll").write_bytes(b"MZ" + bytes(10))
+    opened = [p for p in open_target(rig, folder) if "database" in p]
+    assert opened[0]["name"] == "app.exe"
+    assert len([a for a in rig.spawner.argvs[0] if "/target/" in a]) == BATCH_FILES_CEILING
+    last = f"{opened[0]['database']}:{BATCH_FILES_CEILING - 1}"
+    assert rig.ok("rea_query", {"database": last, "args": {"capability": "list_functions"}}).fragments
+    over = {"REA_BATCH_MAX_FILES": str(BATCH_FILES_CEILING + 1)}
+    with pytest.raises(SettingsError):
+        HeadlessSettings.from_environ(over)
 
 
 def test_batch_limits_come_from_the_config(tmp_path: Path) -> None:

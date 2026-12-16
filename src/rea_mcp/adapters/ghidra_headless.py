@@ -93,7 +93,7 @@ WORKER_START: Final = (
 )
 _SAFE_NAME: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.+()-]{0,127}$")
 _MOUNT_SOURCE: Final = re.compile(r"^/[^\x00-\x1f:,]{1,1024}$")
-_DB_ID: Final = re.compile(r"^(gh-[0-9a-f]{8})(?::(\d{1,2}))?$")
+_DB_ID: Final = re.compile(r"^(gh-[0-9a-f]{8})(?::(\d{1,3}))?$")  # program index < BATCH_FILES_CEILING
 _EXPORT_MAX_BYTES: Final = 512 << 20
 
 READS: Final[frozenset[Capability]] = frozenset({
@@ -156,7 +156,7 @@ class HeadlessSettings:
             raise SettingsError(f"{OUTPUT_DIR_ENV}: must be an absolute path")
         return cls(
             output_dir=output_dir,
-            batch_max_files=_positive(env, BATCH_FILES_ENV, 50, 1_000),
+            batch_max_files=_positive(env, BATCH_FILES_ENV, 50, ghidra_worker.BATCH_FILES_CEILING),
             batch_max_bytes=_positive(env, BATCH_MB_ENV, 500, 100_000) * 1_000_000,
         )
 
