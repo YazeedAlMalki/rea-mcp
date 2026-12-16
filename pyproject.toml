@@ -32,6 +32,7 @@ testpaths = ["tests"]
 markers = [
     "frozen_ida: tests of the frozen IDA adapters; left out of normal runs and CI (run with -m frozen_ida)",
     "bench_private: tests that need the private benchmark store (REA_BENCH_PRIVATE); skipped when it is unset",
+    "ghidra: contract tests against the real sandbox image and Ghidra; run with REA_GHIDRA_CONTRACT=1 (then a skip is a failure)",
 ]
 addopts = "-m 'not frozen_ida'"
 

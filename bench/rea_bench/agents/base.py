@@ -37,5 +37,6 @@ class Agent(Protocol):
     name: str
     auth: AuthMode
     model: str  # the model asked for
+    mcp_server: str | None  # the one MCP server the agent is given (its name in tool names), or None for none
 
     def run(self, folders: RunFolders, prompt: str, timeout_s: int) -> AgentRun: ...

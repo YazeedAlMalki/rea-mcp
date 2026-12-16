@@ -40,7 +40,8 @@ class FakeAgent:
 
     name = "fake"
 
-    def __init__(self, behaviour: Behaviour, auth: AuthMode = "api-key") -> None:
+    def __init__(self, behaviour: Behaviour, auth: AuthMode = "api-key", mcp_server: str | None = None) -> None:
+        self.mcp_server = mcp_server
         self.behaviour = behaviour
         self.auth: AuthMode = auth
         self.model = "fake-model"
@@ -383,6 +384,7 @@ def test_run_without_usage_counts_the_unknown_cost(setup: Setup) -> None:
         name = "fake"
         auth: AuthMode = "api-key"
         model = "fake-model"
+        mcp_server: str | None = None
         calls = 0
 
         def run(self, folders: RunFolders, prompt: str, timeout_s: int) -> AgentRun:
@@ -635,11 +637,13 @@ def _cli_world(tmp_path: Path) -> tuple[Path, dict[str, str], Path]:
     return bench, env, claude
 
 
-def _cli(tmp_path: Path, env: dict[str, str], claude: Path, bench: Path) -> subprocess.CompletedProcess[str]:
+def _cli(
+    tmp_path: Path, env: dict[str, str], claude: Path, bench: Path, extra: tuple[str, ...] = ()
+) -> subprocess.CompletedProcess[str]:
     args = [
         sys.executable, "-m", "rea_bench", "run", "--bench-root", str(bench), "--claude", str(claude),
         "--model", "m", "--runs", "1", "--timeout", "60", "--budget-usd", "5", "--run-id", "cli1",
-        "--ceiling", str(tmp_path),
+        "--ceiling", str(tmp_path), *extra,
     ]
     return subprocess.run(
         args, cwd=REPO_BENCH, env=env, capture_output=True, text=True, timeout=120, check=False
@@ -656,6 +660,26 @@ def test_cli_run_end_to_end(tmp_path: Path) -> None:
     assert re.search(r"demo-task run 1: no_answer\. Spent so far \$0\.01; projected for 1 runs \$0\.01\.", done.stdout)
     records = load_summary(bench / "results" / "cli1" / "summary.json")
     assert [(r.task_id, r.verdict) for r in records] == [("demo-task", "no_answer")]
+
+
+def test_cli_runs_the_rea_mcp_agent_and_a_run_without_its_server_is_contaminated(tmp_path: Path) -> None:
+    # The fake claude reports no MCP server, as a real one would if rea-mcp failed to start.
+    bench, env, claude = _cli_world(tmp_path)
+    done = _cli(tmp_path, env, claude, bench, ("--agent", "rea-mcp", "--server", str(tmp_path / "rea-mcp.exe")))
+    assert done.returncode == 0, done.stdout + done.stderr
+    summary = json.loads((bench / "results" / "cli1" / "summary.json").read_text(encoding="utf-8"))
+    assert summary["agent"] == "rea-mcp"
+    assert [r["verdict"] for r in summary["records"]] == ["contaminated"]
+
+
+def test_cli_the_ghidramcp_agent_needs_its_bridge_and_a_loopback_ghidra(tmp_path: Path) -> None:
+    bench, env, claude = _cli_world(tmp_path)
+    done = _cli(tmp_path, env, claude, bench, ("--agent", "ghidramcp"))
+    assert done.returncode == 2 and "--server" in done.stdout
+    bridge = ("--agent", "ghidramcp", "--server", str(tmp_path / "bridge_mcp_ghidra.py"))
+    done = _cli(tmp_path, env, claude, bench, (*bridge, "--ghidra-url", "http://10.0.0.1:8080/"))
+    assert done.returncode == 2 and "loopback" in done.stdout
+    assert not (bench / "results" / "cli1").exists()
 
 
 def test_cli_maps_a_missing_sign_in_to_exit_2(tmp_path: Path) -> None:
@@ -765,3 +789,69 @@ def test_a_summary_without_card_fingerprints_still_resumes_and_gains_them(setup:
     setup.summary_path().write_text(json.dumps(data), encoding="utf-8")
     assert len(setup.go(FakeAgent(_honest), runs=2)) == 2
     assert "demo-task" in json.loads(setup.summary_path().read_text(encoding="utf-8"))["cards"]
+
+
+# --------------------------------------------------------------------------- #
+# Agents with one MCP server (rea-mcp, GhidraMCP): exactly that server and its tools are allowed
+# --------------------------------------------------------------------------- #
+
+
+def _with_server(tools: tuple[str, ...], servers: tuple[str, ...]) -> FakeAgent:
+    return FakeAgent(
+        lambda f, p: _run(f, ["{}"], answer=_answer("solved", RIGHT), tools=tools, servers=servers), mcp_server="rea"
+    )
+
+
+def test_an_mcp_agent_may_use_its_own_server_and_its_tools(setup: Setup) -> None:
+    agent = _with_server(("Bash", "Read", "mcp__rea__rea_query", "mcp__rea__rea_capabilities"), ("rea",))
+    assert setup.go(agent)[0].verdict == "solved"
+
+
+def test_an_mcp_agent_may_use_its_server_in_the_run_settings(setup: Setup) -> None:
+    seen: list[object] = []
+
+    def behaviour(folders: RunFolders, prompt: str) -> AgentRun:
+        seen.append(json.loads(folders.settings.read_text(encoding="utf-8"))["permissions"]["allow"])
+        return _run(folders, ["{}"], answer=_answer("solved", RIGHT), tools=("Bash", "mcp__rea__rea_query"), servers=("rea",))
+
+    setup.go(FakeAgent(behaviour, mcp_server="rea"))
+    assert seen == [["Bash", "Read", "Write", "Edit", "Glob", "Grep", "mcp__rea"]]
+    seen.clear()
+    setup.go(FakeAgent(lambda f, p: behaviour(f, p)), run_id="plain")
+    assert seen == [["Bash", "Read", "Write", "Edit", "Glob", "Grep"]]
+
+
+@pytest.mark.parametrize(
+    ("tools", "servers"),
+    [
+        (("Bash", "mcp__rea__rea_query"), ()),  # the server is missing from the init event
+        (("Bash",), ("rea",)),  # listed but it offered no tools: it failed to start
+        (("Bash", "mcp__rea__rea_query", "mcp__other__x"), ("rea", "other")),  # a second server
+        (("Bash", "mcp__rea__rea_query", "mcp__other__x"), ("rea",)),  # a tool of another server
+        (("Bash", "mcp__rea__rea_query", "WebFetch"), ("rea",)),  # web tools stay forbidden
+        (("Bash", "mcp__reax__rea_query"), ("rea",)),  # a name that only starts the same
+    ],
+)
+def test_an_mcp_agent_with_anything_else_or_a_dead_server_is_contaminated(
+    setup: Setup, tools: tuple[str, ...], servers: tuple[str, ...]
+) -> None:
+    assert setup.go(_with_server(tools, servers))[0].verdict == "contaminated"
+
+
+def test_the_summary_records_the_agent_and_a_run_id_cannot_mix_agents(setup: Setup) -> None:
+    rea = _with_server(("Bash", "mcp__rea__rea_query"), ("rea",))
+    rea.name = "rea-mcp"
+    setup.go(rea, runs=1)
+    assert json.loads(setup.summary_path().read_text(encoding="utf-8"))["agent"] == "rea-mcp"
+    with pytest.raises(SummaryError, match="rea-mcp"):
+        setup.go(FakeAgent(_honest), runs=2)
+
+
+def test_older_summaries_without_an_agent_were_shell_runs(setup: Setup) -> None:
+    shell = FakeAgent(_honest)
+    shell.name = "shell"
+    setup.go(shell, runs=1)
+    body = json.loads(setup.summary_path().read_text(encoding="utf-8"))
+    del body["agent"]
+    setup.summary_path().write_text(json.dumps(body), encoding="utf-8")
+    assert len(setup.go(shell, runs=2)) == 2

@@ -13,6 +13,7 @@ import pytest
 
 from bench_fakes import FakeMode, kill_recorded_pids, write_fake_claude
 from rea_bench.agents.base import AgentRun, AuthError, UsageLimitError
+from rea_bench.agents.mcp import ghidramcp_server, rea_mcp_server
 from rea_bench.agents.shell import ClaudeShellAgent, parse_transcript
 from rea_bench.models import AuthMode, Usage
 from rea_bench.workdir import RunFolders
@@ -424,3 +425,66 @@ def test_without_no_installs_the_package_managers_are_untouched(tmp_path: Path) 
     ClaudeShellAgent(executable, MODEL, 1.5, "api-key").run(_folders(tmp_path), "go", 20)
     offline = _record(tmp_path)["offline"]
     assert isinstance(offline, dict) and not any(offline.values())
+
+
+# --------------------------------------------------------------------------- #
+# The rea-mcp and GhidraMCP agents: the shell agent plus exactly one MCP server
+# --------------------------------------------------------------------------- #
+
+
+def _config(folders: RunFolders) -> dict[str, object]:
+    loaded: object = json.loads((folders.config / "mcp.json").read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict)
+    servers = loaded["mcpServers"]
+    assert isinstance(servers, dict)
+    return {str(key): value for key, value in servers.items()}
+
+
+def test_the_rea_mcp_agent_gives_claude_one_server_confined_to_the_work_folder(tmp_path: Path) -> None:
+    server = tmp_path / "venv" / "rea-mcp.exe"
+    agent = ClaudeShellAgent(write_fake_claude(tmp_path / "fake", "normal"), MODEL, 1.5, "api-key", server=rea_mcp_server(server))
+    assert (agent.name, agent.mcp_server) == ("rea-mcp", "rea")
+    folders = _folders(tmp_path)
+    assert agent.run(folders, "go", 20).exit_code == 0
+    servers = _config(folders)
+    assert list(servers) == ["rea"]
+    entry = servers["rea"]
+    assert isinstance(entry, dict)
+    assert entry["command"] == str(server) and entry["args"] == []
+    env = entry["env"]
+    assert isinstance(env, dict)
+    assert env["REA_ALLOWED_ROOTS"] == str(folders.work)
+    assert Path(str(env["REA_LEDGER_DIR"])).parent == folders.temp
+    assert env["REA_GHIDRA_HEADLESS"] == "on" and env["REA_AUTO_GRANT_MUTATE"] == "1"
+    assert not any(name.startswith(("REA_PRIVILEGED", "REA_IDA", "REA_GHIDRA_URL")) for name in env)
+    argv = _argv(tmp_path)
+    assert argv[argv.index("--mcp-config") + 1] == str(folders.config / "mcp.json")
+    assert "--strict-mcp-config" in argv
+    assert argv[argv.index("--tools") + 1] == "Bash,Read,Write,Edit,Glob,Grep"
+    assert not (folders.config / "empty-mcp.json").exists()
+
+
+def test_the_ghidramcp_agent_runs_the_bridge_against_a_loopback_ghidra(tmp_path: Path) -> None:
+    python, bridge = tmp_path / "python.exe", tmp_path / "bridge_mcp_ghidra.py"
+    agent = ClaudeShellAgent(
+        write_fake_claude(tmp_path / "fake", "normal"), MODEL, 1.5, "api-key",
+        server=ghidramcp_server(python, bridge, "http://127.0.0.1:8080/"),
+    )
+    assert (agent.name, agent.mcp_server) == ("ghidramcp", "ghidra")
+    folders = _folders(tmp_path)
+    assert agent.run(folders, "go", 20).exit_code == 0
+    entry = _config(folders)["ghidra"]
+    assert isinstance(entry, dict)
+    assert entry["command"] == str(python)
+    assert entry["args"] == [str(bridge), "--ghidra-server", "http://127.0.0.1:8080/"]
+
+
+@pytest.mark.parametrize("url", ["http://192.168.1.5:8080/", "https://127.0.0.1:8080/", "http://example.com/", "127.0.0.1:8080"])
+def test_the_ghidramcp_agent_refuses_a_ghidra_that_is_not_on_this_machine(tmp_path: Path, url: str) -> None:
+    with pytest.raises(ValueError, match="loopback"):
+        ghidramcp_server(tmp_path / "python.exe", tmp_path / "bridge.py", url)
+
+
+def test_the_shell_agent_still_has_no_server(tmp_path: Path) -> None:
+    agent = _agent(tmp_path, "normal")
+    assert (agent.name, agent.mcp_server) == ("shell", None)

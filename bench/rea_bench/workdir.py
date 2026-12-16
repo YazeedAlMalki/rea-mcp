@@ -123,9 +123,9 @@ def deny_rules(path: Path) -> list[str]:
 
 def prepare_run(
     run_root: Path, card: TaskCard, bench_root: Path, prompt: str, deny: list[Path], auth_dir: Path | None,
-    extra_deny_rules: tuple[str, ...] = (),
+    extra_deny_rules: tuple[str, ...] = (), extra_allow: tuple[str, ...] = (),
 ) -> RunFolders:
-    """Create fresh work and config folders for one run and fill them."""
+    """Create fresh work and config folders for one run and fill them. extra_allow names the agent's MCP server."""
     work = run_root / "work"
     config = run_root / CONFIG_FOLDER
     temp = run_root / "temp"
@@ -156,7 +156,7 @@ def prepare_run(
                     shutil.copyfile(entry, config / entry.name)
         deny_list = [rule for path in [*deny, config] for rule in deny_rules(path)] + list(SHARED_TEMP_RULES) + list(extra_deny_rules)
         settings = config / "bench-settings.json"
-        body = {"permissions": {"allow": list(ALLOWED_TOOLS), "deny": list(dict.fromkeys(deny_list))}}
+        body = {"permissions": {"allow": [*ALLOWED_TOOLS, *extra_allow], "deny": list(dict.fromkeys(deny_list))}}
         settings.write_text(json.dumps(body, indent=2), encoding="utf-8")
     except BaseException:
         clear_run(run_root)

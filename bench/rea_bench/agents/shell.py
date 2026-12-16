@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import IO
 
 from rea_bench.agents.base import AgentRun, AuthError, UsageLimitError
+from rea_bench.agents.mcp import McpServer
 from rea_bench.agents.proctree import ProcessTree
 from rea_bench.models import AuthMode, Usage
 from rea_bench.toolsdir import tool_folders
@@ -28,8 +29,9 @@ from rea_bench.workdir import ALLOWED_TOOLS, RunFolders, path_inside
 TRANSCRIPT_NAME = "transcript.jsonl"
 STDERR_NAME = "stderr.txt"
 EMPTY_MCP_NAME = "empty-mcp.json"
+MCP_NAME = "mcp.json"  # the one server of a rea-mcp or GhidraMCP agent
 _KEY = "ANTHROPIC_API_KEY"
-_NOT_AUTH = frozenset({"bench-settings.json", EMPTY_MCP_NAME, TRANSCRIPT_NAME, STDERR_NAME})
+_NOT_AUTH = frozenset({"bench-settings.json", EMPTY_MCP_NAME, MCP_NAME, TRANSCRIPT_NAME, STDERR_NAME})
 _TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 _THREAD_GRACE_S = 10.0
 _CMD_SUFFIXES = (".cmd", ".bat")
@@ -202,9 +204,7 @@ def _profile_environment(home: Path) -> dict[str, str]:
 
 
 class ClaudeShellAgent:
-    """Runs the Claude Code CLI headless in a prepared run folder."""
-
-    name = "shell"
+    """Runs the Claude Code CLI headless in a prepared run folder; with a server, it is that server's agent."""
 
     def __init__(
         self,
@@ -216,7 +216,11 @@ class ClaudeShellAgent:
         deny: tuple[Path, ...] = (),
         tools_dir: Path | None = None,
         no_installs: bool = False,
+        server: McpServer | None = None,
     ) -> None:
+        self.server = server
+        self.name = "shell" if server is None else server.agent
+        self.mcp_server = None if server is None else server.name
         self.no_installs = no_installs  # pip, npm and uv work offline in the child's environment
         self.deny = deny
         self.tools_dir = tools_dir  # each subfolder goes on the front of the run's PATH
@@ -246,7 +250,7 @@ class ClaudeShellAgent:
             str(folders.settings),
             "--strict-mcp-config",
             "--mcp-config",
-            str(folders.config / EMPTY_MCP_NAME),
+            str(folders.config / (EMPTY_MCP_NAME if self.server is None else MCP_NAME)),
             "--restricted",  # confines Read/Write/Edit/Glob/Grep to the work folder; Bash is not confined by it
             "--tools",
             ",".join(ALLOWED_TOOLS),
@@ -292,7 +296,9 @@ class ClaudeShellAgent:
         """Run claude once on the prompt and report what happened."""
         self._check_paths(folders)
         env = self._environment(folders)
-        (folders.config / EMPTY_MCP_NAME).write_text(json.dumps({"mcpServers": {}}), encoding="utf-8")
+        servers = {} if self.server is None else {self.server.name: self.server.entry(folders)}
+        config_name = EMPTY_MCP_NAME if self.server is None else MCP_NAME
+        (folders.config / config_name).write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
         transcript = folders.config / TRANSCRIPT_NAME
         timed_out = False
         exit_code: int | None = None

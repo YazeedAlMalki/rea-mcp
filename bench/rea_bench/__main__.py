@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from rea_bench.agents.base import AuthError, UsageLimitError
+from rea_bench.agents.mcp import McpServer, ghidramcp_server, rea_mcp_server
 from rea_bench.agents.shell import ClaudeShellAgent
 from rea_bench.build import rebuild
 from rea_bench.models import AuthMode, RunRecord, TaskCard
@@ -139,7 +140,24 @@ def _tools_dir(args: argparse.Namespace) -> Path | None:
     return Path(named) if named else None
 
 
+def _server(args: argparse.Namespace) -> McpServer | None:
+    """The agent's one MCP server from --agent, --server and --ghidra-url; raises ValueError when they do not fit."""
+    if args.agent == "shell":
+        return None
+    if args.agent == "rea-mcp":
+        default = Path(sys.executable).with_name("rea-mcp.exe" if sys.platform == "win32" else "rea-mcp")
+        return rea_mcp_server(Path(str(args.server)) if args.server else default)
+    if not args.server:
+        raise ValueError("--agent ghidramcp needs --server, the path to GhidraMCP's bridge_mcp_ghidra.py")
+    return ghidramcp_server(Path(sys.executable), Path(str(args.server)), str(args.ghidra_url))
+
+
 def _run(args: argparse.Namespace, bench_root: Path) -> int:
+    try:
+        server = _server(args)
+    except ValueError as error:
+        print(f"run: {error}")
+        return 2
     claude = Path(str(args.claude))
     if claude.suffix.lower() == ".ps1":
         print(f"run: {claude.name} is a PowerShell script and cannot be started; pass {claude.with_suffix('.cmd')}")
@@ -184,7 +202,10 @@ def _run(args: argparse.Namespace, bench_root: Path) -> int:
             return 2
     planned = len(cells) if cells is not None else len([card for card in cards if only is None or card.id in only]) * runs
     deny = [store.root, repo, Path.home() / ".claude"]
-    agent = ClaudeShellAgent(claude, str(args.model), run_budget, auth, deny=tuple(deny), tools_dir=tools_dir, no_installs=bool(args.no_installs))
+    agent = ClaudeShellAgent(
+        claude, str(args.model), run_budget, auth, deny=tuple(deny), tools_dir=tools_dir,
+        no_installs=bool(args.no_installs), server=server,
+    )
     budget = float(args.budget_usd)
     try:
         if args.no_installs:
@@ -311,7 +332,17 @@ def build_parser() -> argparse.ArgumentParser:
             sub.add_argument("--task", action="append", default=[], help="a task id to rebuild (repeatable; default: all)")
         if name == "run":
             sub.add_argument("--bench-root", type=Path, default=_DEFAULT_ROOT, help="the bench folder")
-            sub.add_argument("--agent", choices=["shell"], default="shell", help="which agent to run")
+            sub.add_argument(
+                "--agent", choices=["shell", "rea-mcp", "ghidramcp"], default="shell",
+                help="which agent to run: plain shell, or shell plus one MCP server (rea-mcp or GhidraMCP)",
+            )
+            sub.add_argument(
+                "--server", type=Path, default=None,
+                help="rea-mcp: its executable (default: rea-mcp beside this python); ghidramcp: bridge_mcp_ghidra.py",
+            )
+            sub.add_argument(
+                "--ghidra-url", default="http://127.0.0.1:8080/", help="ghidramcp: the GhidraMCP plugin (loopback only)",
+            )
             sub.add_argument("--claude", type=Path, required=True, help="path to the claude executable")
             sub.add_argument("--model", required=True, help="model id")
             sub.add_argument("--auth", choices=["api-key", "subscription"], default="api-key")

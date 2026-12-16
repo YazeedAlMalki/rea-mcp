@@ -45,6 +45,7 @@ class _Summary(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     run_id: str
+    agent: str = "shell"  # which agent made the runs; summaries written before it was recorded hold shell runs
     auth: AuthMode
     model: str | None = None  # the model asked for; None in summaries written before it was recorded
     tools: list[str] = []  # the tools the runs were given (name and fingerprint); empty when none were
@@ -139,9 +140,15 @@ def _needles(canary: str, deny: list[Path]) -> list[tuple[str, bool]]:
     return list(dict.fromkeys(found))
 
 
-def _carries_forbidden_tools(run: AgentRun) -> bool:
-    """True when the run had an MCP server or any tool outside ALLOWED_TOOLS (web, scheduling, messaging, skills...)."""
-    return bool(run.mcp_servers) or any(tool not in ALLOWED_TOOLS for tool in run.tools)
+def _carries_forbidden_tools(run: AgentRun, server: str | None) -> bool:
+    """True when the run had a tool outside ALLOWED_TOOLS (web, scheduling, messaging, skills...) or an MCP server
+    other than the agent's own. An agent given a server must also show it started: listed, with tools of its own."""
+    if server is None:
+        return bool(run.mcp_servers) or any(tool not in ALLOWED_TOOLS for tool in run.tools)
+    prefix = f"mcp__{server}__"
+    if run.mcp_servers != (server,) or not any(tool.startswith(prefix) for tool in run.tools):
+        return True
+    return any(tool not in ALLOWED_TOOLS and not tool.startswith(prefix) for tool in run.tools)
 
 
 _PATH_NAME_CHAR = re.compile(r"[0-9a-z._-]")
@@ -241,6 +248,8 @@ def run_benchmark(
     records: list[RunRecord] = []
     if summary_path.exists():
         existing = _read_summary(summary_path)
+        if existing.agent != agent.name:
+            raise SummaryError(f"run id {run_id} holds runs of agent {existing.agent}; this agent is {agent.name}")
         if existing.auth != agent.auth:
             raise SummaryError(f"run id {run_id} holds {existing.auth} runs; this agent uses {agent.auth}")
         if existing.model is not None and existing.model != agent.model:
@@ -289,13 +298,16 @@ def run_benchmark(
             problems = check_run_root(run_root, deny, ceiling=ceiling)
             if problems:
                 raise RunRootError("; ".join(problems))
-            folders = prepare_run(run_root, card, bench_root, prompt, deny, auth_dir, NO_INSTALL_RULES if no_installs else ())
+            folders = prepare_run(
+                run_root, card, bench_root, prompt, deny, auth_dir, NO_INSTALL_RULES if no_installs else (),
+                extra_allow=() if agent.mcp_server is None else (f"mcp__{agent.mcp_server}",),
+            )
             try:
                 run = agent.run(folders, prompt, timeout_s)
                 verdict: VerdictKind
                 if (
                     run.model is None
-                    or _carries_forbidden_tools(run)
+                    or _carries_forbidden_tools(run, agent.mcp_server)
                     or _transcript_leaks(run, needles)
                     or transcript_leaves_folder(run.transcript, folders.work, folders.temp, tools_dir)
                 ):
@@ -315,7 +327,7 @@ def run_benchmark(
                 clear_run_root(run_root)
             records.append(record)
             _write_summary(
-                summary_path, _Summary(run_id=run_id, auth=agent.auth, model=agent.model, tools=tools, no_installs=no_installs, cards=prints, records=records)
+                summary_path, _Summary(run_id=run_id, agent=agent.name, auth=agent.auth, model=agent.model, tools=tools, no_installs=no_installs, cards=prints, records=records)
             )
             if on_record is not None:
                 on_record(in_plan(), _spend(in_plan(), unknown_cost_usd))
