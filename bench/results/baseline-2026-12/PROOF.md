@@ -118,4 +118,5 @@ This session: $1.35 (the 15 re-runs). Earlier: baseline $8.63, pilots and probes
   - The spend cap is per run id, not across run ids.
 - History note: the first version of this file (commit `94fee13`, pushed) named per-task outcomes and two packages; the
   next commit removed them. They are still in git history on `origin/phase-8`.
-- The pilot, probe and `recal1-trial-a` results folders are named here but are not committed.
+- The pilot, probe and trial results folders, the partial `baseline-2026-12b` summary and their run logs were
+  committed on 2026-12-16 (`1dc5c61`) at Yazeed's word. The partial summary is not a finished baseline.
