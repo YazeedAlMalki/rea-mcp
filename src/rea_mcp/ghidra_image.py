@@ -1,17 +1,24 @@
-"""The Ghidra sandbox image (Phase 9): pinned inputs, the build command, and the check the server and doctor run.
+"""The sandbox image (Phase 9, triage tools added in Phase 10): pinned inputs, the build command, and the check the
+server and doctor run.
 
-The image is built on the operator's machine from three things, each pinned here and nowhere else:
+One image, ``localhost/rea-sandbox``, holds headless Ghidra and the triage tools. It is built on the operator's
+machine from these inputs, each pinned here (name, size, SHA-256) and nowhere else except the Containerfile's recheck:
 
 * the base image, by digest (``BASE_IMAGE``); it must already be in podman's local store;
-* ``ghidra_12.1.4.zip``, the official Ghidra release (SHA-256 published by the NSA on GitHub);
-* the Temurin 21 Linux x64 JDK tarball (SHA-256 published by Adoptium).
+* ``ghidra_12.1.4.zip``, the official Ghidra release, and the Temurin 21 Linux x64 JDK tarball;
+* Detect It Easy: ``diec`` 3.21 from the portable Linux build, run on the Qt and ICU libraries inside the 4.0.0
+  AppImage (Debian 13 has no ICU 66; the AppImage itself is the GUI only);
+* the capa and FLOSS standalone Linux builds (Mandiant);
+* the LIEF and yara-python wheels for CPython 3.12 on manylinux x86_64 (PyPI).
 
-``build`` checks both files against their pins before podman starts, and the Containerfile checks them again inside
-the build, so a file that changed after the check is refused too. The build runs with ``--pull=never
---network=none``: it cannot fetch anything. PyGhidra and JPype come from the wheels inside the Ghidra zip.
+``build`` checks every file against its pin before podman starts, and the Containerfile checks them again inside the
+build, so a file that changed after the check is refused too. The build runs with ``--pull=never --network=none``:
+it cannot fetch anything. PyGhidra and JPype come from the wheels inside the Ghidra zip; the two wheels above are
+installed with ``--no-index``.
 
-The finished image carries the pinned hashes as labels. The headless backend and ``rea-mcp-doctor`` compare them
-with the pins in this file and refuse an image that is missing or was built from anything else.
+The finished image carries one label per pinned input (its SHA-256) plus the base digest. The backends and
+``rea-mcp-doctor`` compare them with the pins in this file and refuse an image that is missing or was built from
+anything else.
 
 Usage (from a checkout of this repository)::
 
@@ -40,24 +47,61 @@ class PinnedInput:
     name: str
     sha256: str
     size: int
+    label: str = ""  # the image label that records this input's SHA-256
 
+
+LABEL_GHIDRA: Final = "io.rea-mcp.ghidra.sha256"
+LABEL_JDK: Final = "io.rea-mcp.jdk.sha256"
+LABEL_BASE: Final = "io.rea-mcp.base"
 
 GHIDRA_ZIP: Final = PinnedInput(
-    "ghidra_12.1.4.zip", "ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db", 569_649_598
+    "ghidra_12.1.4.zip", "ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db", 569_649_598, LABEL_GHIDRA
 )
 JDK_TARBALL: Final = PinnedInput(
     "OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz",
     "bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e",
     207_869_899,
+    LABEL_JDK,
 )
-PINNED_INPUTS: Final = (GHIDRA_ZIP, JDK_TARBALL)
+DIE_PORTABLE: Final = PinnedInput(
+    "die_3.21_portable_Ubuntu_20.04_amd64.tar.gz",
+    "4d85614dd169c0d23f52084f86e05a503c30429df5fb5ec14de50f23808bc2d4",
+    27_429_929,
+    "io.rea-mcp.die.sha256",
+)
+DIE_APPIMAGE: Final = PinnedInput(
+    "Detect_It_Easy-4.0.0-x86_64.AppImage",
+    "0191d4c5564dc6602130b9642e695abc0055c471a699d85b7bf03d3a63515a17",
+    48_105_976,
+    "io.rea-mcp.die-libs.sha256",
+)
+CAPA_ZIP: Final = PinnedInput(
+    "capa-v10.0.0-linux.zip", "96cb5115f495024a478b0e9f9f77f9027058155589235fbd4c50e7382055fcca", 47_594_454,
+    "io.rea-mcp.capa.sha256",
+)
+FLOSS_ZIP: Final = PinnedInput(
+    "floss-v3.2.0-linux.zip", "c449366960b688769b6510662cd6db6a3bf9edada4e8a8878056becd324df52c", 44_286_277,
+    "io.rea-mcp.floss.sha256",
+)
+LIEF_WHEEL: Final = PinnedInput(
+    "lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl",
+    "41ff868f5328fc8e5237a9e1f4718590e0ee9180c1422b3e4948b7116ba4517c",
+    3_674_893,
+    "io.rea-mcp.lief.sha256",
+)
+YARA_WHEEL: Final = PinnedInput(
+    "yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+    "e5eae935b05a9f8dc71df55a79c38f52abd93f8840310fe4e0d75fbd78284f24",
+    2_332_343,
+    "io.rea-mcp.yara.sha256",
+)
+PINNED_INPUTS: Final = (
+    GHIDRA_ZIP, JDK_TARBALL, DIE_PORTABLE, DIE_APPIMAGE, CAPA_ZIP, FLOSS_ZIP, LIEF_WHEEL, YARA_WHEEL,
+)
 BASE_IMAGE: Final = (
     "docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
 )
-IMAGE: Final = "localhost/rea-ghidra:12.1.4"
-LABEL_GHIDRA: Final = "io.rea-mcp.ghidra.sha256"
-LABEL_JDK: Final = "io.rea-mcp.jdk.sha256"
-LABEL_BASE: Final = "io.rea-mcp.base"
+IMAGE: Final = "localhost/rea-sandbox:1"
 CONTAINERFILE: Final = Path(__file__).resolve().parents[2] / "sandbox" / "ghidra" / "Containerfile"
 _CHUNK: Final = 1 << 20
 _LABELS: Final[TypeAdapter[dict[str, str] | None]] = TypeAdapter(dict[str, str] | None)
@@ -68,7 +112,7 @@ class InputError(ValueError):
 
 
 def expected_labels() -> dict[str, str]:
-    return {LABEL_GHIDRA: GHIDRA_ZIP.sha256, LABEL_JDK: JDK_TARBALL.sha256, LABEL_BASE: BASE_IMAGE}
+    return {**{pin.label: pin.sha256 for pin in PINNED_INPUTS}, LABEL_BASE: BASE_IMAGE}
 
 
 def _sha256(path: Path) -> str:
@@ -150,10 +194,10 @@ def inspect_image(podman: str) -> ImageFacts:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m rea_mcp.ghidra_image", description="Build or check the Ghidra sandbox image.")
+    parser = argparse.ArgumentParser(prog="python -m rea_mcp.ghidra_image", description="Build or check the sandbox image.")
     sub = parser.add_subparsers(dest="command", required=True)
     build = sub.add_parser("build", help="check the pinned inputs, then build the image")
-    build.add_argument("--inputs", type=Path, required=True, help="folder holding the Ghidra zip and the JDK tarball")
+    build.add_argument("--inputs", type=Path, required=True, help="folder holding the pinned input files")
     sub.add_parser("check", help="check that the local image was built from the pinned inputs")
     args = parser.parse_args(argv)
     podman = shutil.which("podman")

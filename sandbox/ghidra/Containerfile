@@ -1,14 +1,24 @@
-# rea-mcp Ghidra sandbox image (Phase 9).
-# Build with: python -m rea_mcp.ghidra_image build --inputs <folder with the two files below>
-# That command checks both files against the pins in src/rea_mcp/ghidra_image.py first and runs
+# rea-mcp sandbox image (Phase 9: headless Ghidra; Phase 10: triage tools).
+# Build with: python -m rea_mcp.ghidra_image build --inputs <folder with the eight files below>
+# That command checks every file against the pins in src/rea_mcp/ghidra_image.py first and runs
 # podman build --pull=never --network=none, so nothing here can download anything.
 
 FROM docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS unpack
-COPY ghidra_12.1.4.zip OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz /in/
+COPY ghidra_12.1.4.zip OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz \
+     die_3.21_portable_Ubuntu_20.04_amd64.tar.gz Detect_It_Easy-4.0.0-x86_64.AppImage \
+     capa-v10.0.0-linux.zip floss-v3.2.0-linux.zip \
+     lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl \
+     yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl /in/
 # Check the pins again here, so a file swapped after the host-side check is refused too.
 RUN printf '%s  %s\n' \
       ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db /in/ghidra_12.1.4.zip \
       bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e /in/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz \
+      4d85614dd169c0d23f52084f86e05a503c30429df5fb5ec14de50f23808bc2d4 /in/die_3.21_portable_Ubuntu_20.04_amd64.tar.gz \
+      0191d4c5564dc6602130b9642e695abc0055c471a699d85b7bf03d3a63515a17 /in/Detect_It_Easy-4.0.0-x86_64.AppImage \
+      96cb5115f495024a478b0e9f9f77f9027058155589235fbd4c50e7382055fcca /in/capa-v10.0.0-linux.zip \
+      c449366960b688769b6510662cd6db6a3bf9edada4e8a8878056becd324df52c /in/floss-v3.2.0-linux.zip \
+      41ff868f5328fc8e5237a9e1f4718590e0ee9180c1422b3e4948b7116ba4517c /in/lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl \
+      e5eae935b05a9f8dc71df55a79c38f52abd93f8840310fe4e0d75fbd78284f24 /in/yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl \
     | sha256sum -c - \
  && mkdir -p /opt/jdk \
  && tar -xzf /in/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz -C /opt/jdk --strip-components=1 \
@@ -16,10 +26,26 @@ RUN printf '%s  %s\n' \
  && mv /opt/ghidra_12.1.4_PUBLIC /opt/ghidra \
  && rm -rf /opt/ghidra/docs \
  && find /opt/ghidra -name '*-src.zip' -delete
+# Detect It Easy: diec and its signature database from the portable build; the Qt/ICU libraries from the AppImage.
+# --appimage-extract unpacks the AppImage's own file system; it does not start the program.
+RUN mkdir -p /tmp/die /opt/die \
+ && tar -xzf /in/die_3.21_portable_Ubuntu_20.04_amd64.tar.gz -C /tmp/die \
+ && mv /tmp/die/die_linux_portable/base /opt/die/bin \
+ && rm -f /opt/die/bin/die /opt/die/bin/diel \
+ && cp /in/Detect_It_Easy-4.0.0-x86_64.AppImage /tmp/die.AppImage && chmod 700 /tmp/die.AppImage \
+ && cd /tmp && ./die.AppImage --appimage-extract > /dev/null \
+ && mv /tmp/squashfs-root/usr/lib /opt/die/lib \
+ && rm -rf /tmp/squashfs-root /tmp/die.AppImage /tmp/die \
+ && mkdir -p /opt/triage \
+ && python3 -I -c 'import os, zipfile; [os.chmod(zipfile.ZipFile(f"/in/{z}").extract(n, "/opt/triage"), 0o755) for z, n in (("capa-v10.0.0-linux.zip", "capa"), ("floss-v3.2.0-linux.zip", "floss"))]'
 
 FROM docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 COPY --from=unpack /opt/jdk /opt/jdk
 COPY --from=unpack /opt/ghidra /opt/ghidra
+COPY --from=unpack /opt/die /opt/die
+COPY --from=unpack /opt/triage /opt/triage
+COPY --from=unpack /in/lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl \
+     /in/yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl /wheels/
 ENV JAVA_HOME=/opt/jdk \
     GHIDRA_INSTALL_DIR=/opt/ghidra \
     PATH=/opt/jdk/bin:/usr/local/bin:/usr/bin:/bin \
@@ -27,6 +53,14 @@ ENV JAVA_HOME=/opt/jdk \
     PYTHONUNBUFFERED=1
 RUN python3 -m pip install --no-index --no-cache-dir --disable-pip-version-check --root-user-action=ignore \
       --find-links /opt/ghidra/Ghidra/Features/PyGhidra/pypkg/dist pyghidra==3.1.0 \
- && python3 -I -c 'import pyghidra, jpype; print("pyghidra", pyghidra.__version__)'
+ && python3 -I -c 'import pyghidra, jpype; print("pyghidra", pyghidra.__version__)' \
+ && python3 -m pip install --no-index --no-deps --no-cache-dir --disable-pip-version-check --root-user-action=ignore \
+      /wheels/lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl \
+      /wheels/yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl \
+ && rm -rf /wheels \
+ && python3 -I -c 'import lief, yara; print("lief", lief.__version__, "yara", yara.__version__)' \
+ && LD_LIBRARY_PATH=/opt/die/lib /opt/die/bin/diec --version \
+ && /opt/triage/capa --version \
+ && /opt/triage/floss --version
 USER 65534:65534
 WORKDIR /tmp
