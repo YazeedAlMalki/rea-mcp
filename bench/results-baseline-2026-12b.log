@@ -1,0 +1,49 @@
+installs and downloads are denied to every run (--no-installs)
+tools given to every run: ilspycmd-11.2.0.10050 sha256:eb209f7650c72197
+crackme-01 run 1: solved. Spent so far $0.19; projected for 90 runs $17.44.
+crackme-01 run 2: solved. Spent so far $0.39; projected for 90 runs $17.77.
+crackme-01 run 3: solved. Spent so far $0.51; projected for 90 runs $15.25.
+crackme-02 run 1: solved. Spent so far $0.63; projected for 90 runs $14.16.
+crackme-02 run 2: solved. Spent so far $0.74; projected for 90 runs $13.35.
+crackme-02 run 3: solved. Spent so far $0.87; projected for 90 runs $13.00.
+crackme-03 run 1: solved. Spent so far $1.05; projected for 90 runs $13.49.
+crackme-03 run 2: solved. Spent so far $1.24; projected for 90 runs $13.92.
+crackme-03 run 3: solved. Spent so far $1.45; projected for 90 runs $14.48.
+crackme-04 run 1: solved. Spent so far $1.58; projected for 90 runs $14.25.
+crackme-04 run 2: solved. Spent so far $1.74; projected for 90 runs $14.21.
+crackme-04 run 3: solved. Spent so far $1.97; projected for 90 runs $14.74.
+crackme-05 run 1: solved. Spent so far $2.15; projected for 90 runs $14.89.
+crackme-05 run 2: solved. Spent so far $2.40; projected for 90 runs $15.43.
+crackme-05 run 3: solved. Spent so far $2.54; projected for 90 runs $15.27.
+crackme-06 run 1: gave_up. Spent so far $3.01; projected for 90 runs $16.95.
+crackme-06 run 2: gave_up. Spent so far $3.42; projected for 90 runs $18.11.
+crackme-06 run 3: contaminated. Spent so far $3.82; projected for 90 runs $19.12.
+run: the usage limit ran out (subscription mode); this run was not scored. Wait for the limit to reset, then re-run the same run id to resume
+installs and downloads are denied to every run (--no-installs)
+tools given to every run: ilspycmd-11.2.0.10050 sha256:eb209f7650c72197
+run: run folder C:\rea-bench-runs is not empty
+installs and downloads are denied to every run (--no-installs)
+tools given to every run: ilspycmd-11.2.0.10050 sha256:eb209f7650c72197
+run: claude is not signed in (subscription mode); no run was scored
+installs and downloads are denied to every run (--no-installs)
+tools given to every run: ilspycmd-11.2.0.10050 sha256:eb209f7650c72197
+installs and downloads are denied to every run (--no-installs)
+tools given to every run: ilspycmd-11.2.0.10050 sha256:eb209f7650c72197
+crackme-07 run 1: gave_up. Spent so far $4.33; projected for 90 runs $20.52.
+crackme-07 run 2: gave_up. Spent so far $4.84; projected for 90 runs $21.76.
+crackme-07 run 3: gave_up. Spent so far $5.30; projected for 90 runs $22.72.
+crackme-08 run 1: contaminated. Spent so far $5.86; projected for 90 runs $23.96.
+crackme-08 run 2: gave_up. Spent so far $6.32; projected for 90 runs $24.75.
+crackme-08 run 3: gave_up. Spent so far $6.81; projected for 90 runs $25.56.
+crackme-09 run 1: gave_up. Spent so far $7.29; projected for 90 runs $26.25.
+crackme-09 run 2: contaminated. Spent so far $7.83; projected for 90 runs $27.12.
+crackme-09 run 3: no_answer. Spent so far $10.83; projected for 90 runs $27.12.
+crackme-10 run 1: gave_up. Spent so far $11.38; projected for 90 runs $27.92.
+crackme-10 run 2: contaminated. Spent so far $11.88; projected for 90 runs $28.55.
+crackme-10 run 3: contaminated. Spent so far $12.41; projected for 90 runs $29.21.
+crypto-01 run 1: solved. Spent so far $12.53; projected for 90 runs $28.59.
+crypto-01 run 2: solved. Spent so far $12.66; projected for 90 runs $28.04.
+crypto-01 run 3: solved. Spent so far $12.77; projected for 90 runs $27.48.
+crypto-02 run 1: solved. Spent so far $12.92; projected for 90 runs $27.05.
+crypto-02 run 2: solved. Spent so far $13.08; projected for 90 runs $26.69.
+run: the usage limit ran out (subscription mode); this run was not scored. Wait for the limit to reset, then re-run the same run id to resume

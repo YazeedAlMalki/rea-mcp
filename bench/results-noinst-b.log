@@ -1,0 +1,24 @@
+installs and downloads are denied to every run (--no-installs)
+tools given to every run: ilspycmd-11.2.0.10050 sha256:eb209f7650c72197
+crackme-09 run 1: gave_up. Spent so far $0.57; projected for 22 runs $12.53.
+crackme-10 run 1: gave_up. Spent so far $0.99; projected for 22 runs $10.86.
+crypto-01 run 1: solved. Spent so far $1.12; projected for 22 runs $8.21.
+crypto-02 run 1: solved. Spent so far $1.25; projected for 22 runs $6.85.
+crypto-03 run 1: solved. Spent so far $1.40; projected for 22 runs $6.15.
+crypto-04 run 1: solved. Spent so far $1.54; projected for 22 runs $5.65.
+crypto-05 run 1: solved. Spent so far $1.73; projected for 22 runs $5.43.
+crypto-06 run 1: solved. Spent so far $2.05; projected for 22 runs $5.63.
+crypto-07 run 1: contaminated. Spent so far $2.24; projected for 22 runs $5.47.
+crypto-08 run 1: solved. Spent so far $2.47; projected for 22 runs $5.43.
+packed-01 run 1: contaminated. Spent so far $2.84; projected for 22 runs $5.69.
+packed-02 run 1: solved. Spent so far $3.17; projected for 22 runs $5.82.
+packed-03 run 1: solved. Spent so far $3.35; projected for 22 runs $5.68.
+packed-04 run 1: contaminated. Spent so far $4.34; projected for 22 runs $6.81.
+packed-05 run 1: contaminated. Spent so far $4.99; projected for 22 runs $7.32.
+packed-06 run 1: no_answer. Spent so far $6.99; projected for 22 runs $7.32.
+realapp-dotnet-01 run 1: solved. Spent so far $7.05; projected for 22 runs $6.94.
+realapp-dotnet-02 run 1: solved. Spent so far $7.13; projected for 22 runs $6.64.
+realapp-dotnet-03 run 1: solved. Spent so far $7.20; projected for 22 runs $6.36.
+realapp-electron-01 run 1: solved. Spent so far $7.26; projected for 22 runs $6.09.
+realapp-electron-02 run 1: solved. Spent so far $7.35; projected for 22 runs $5.88.
+realapp-electron-03 run 1: solved. Spent so far $7.44; projected for 22 runs $5.70.

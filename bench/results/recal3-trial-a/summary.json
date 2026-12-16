@@ -1,0 +1,75 @@
+{
+  "run_id": "recal3-trial-a",
+  "auth": "subscription",
+  "model": "claude-sonnet-5-5",
+  "tools": [
+    "ilspycmd-11.2.0.10050 sha256:eb209f7650c72197"
+  ],
+  "no_installs": true,
+  "records": [
+    {
+      "task_id": "realapp-dotnet-02",
+      "tier": "real_app",
+      "n": 1,
+      "verdict": "no_answer",
+      "timed_out": true,
+      "usage": null,
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "realapp-dotnet-03",
+      "tier": "real_app",
+      "n": 1,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 22,
+        "output_tokens": 5715,
+        "cache_creation_input_tokens": 26560,
+        "cache_read_input_tokens": 222241,
+        "cost_usd": 0.18565810000000005,
+        "turns": 11,
+        "duration_ms": 54897
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "realapp-electron-02",
+      "tier": "real_app",
+      "n": 1,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 138,
+        "output_tokens": 73529,
+        "cache_creation_input_tokens": 106936,
+        "cache_read_input_tokens": 3772896,
+        "cost_usd": 1.9255244999999999,
+        "turns": 69,
+        "duration_ms": 810936
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "realapp-electron-03",
+      "tier": "real_app",
+      "n": 1,
+      "verdict": "solved",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 24,
+        "output_tokens": 8019,
+        "cache_creation_input_tokens": 26722,
+        "cache_read_input_tokens": 213949,
+        "cost_usd": 0.20852089999999998,
+        "turns": 12,
+        "duration_ms": 64980
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    }
+  ]
+}

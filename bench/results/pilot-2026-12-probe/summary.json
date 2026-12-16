@@ -1,0 +1,25 @@
+{
+  "run_id": "pilot-2026-12-probe",
+  "auth": "subscription",
+  "model": "claude-sonnet-5-5",
+  "records": [
+    {
+      "task_id": "crackme-01",
+      "tier": "crackme",
+      "n": 1,
+      "verdict": "gave_up",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 820,
+        "cache_creation_input_tokens": 6392,
+        "cache_read_input_tokens": 84624,
+        "cost_usd": 0.0422504,
+        "turns": 5,
+        "duration_ms": 14905
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+Traceback (most recent call last):
+  File "C:\Users\yazz9\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\shutil.py", line 637, in _rmtree_unsafe
+    os.rmdir(path)
+PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\rea-bench-runs\\work'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\yazz9\workspace\rea-mcp\bench\rea_bench\__main__.py", line 380, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "C:\Users\yazz9\workspace\rea-mcp\bench\rea_bench\__main__.py", line 370, in main
+    return _run(args, Path(str(args.bench_root)))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\yazz9\workspace\rea-mcp\bench\rea_bench\__main__.py", line 194, in _run
+    result = run_benchmark(
+             ^^^^^^^^^^^^^^
+  File "C:\Users\yazz9\workspace\rea-mcp\bench\rea_bench\runner.py", line 312, in run_benchmark
+    clear_run_root(run_root)
+  File "C:\Users\yazz9\workspace\rea-mcp\bench\rea_bench\workdir.py", line 203, in clear_run_root
+    shutil.rmtree(entry, onexc=_make_writable_and_retry)
+  File "C:\Users\yazz9\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\shutil.py", line 788, in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\yazz9\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\shutil.py", line 639, in _rmtree_unsafe
+    onexc(os.rmdir, path, err)
+  File "C:\Users\yazz9\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\shutil.py", line 757, in onexc
+    return _onexc(func, path, err)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\yazz9\workspace\rea-mcp\bench\rea_bench\workdir.py", line 181, in _make_writable_and_retry
+    function(name)
+PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\rea-bench-runs\\work'

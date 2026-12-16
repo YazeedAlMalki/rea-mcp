@@ -1,0 +1,34 @@
+Traceback (most recent call last):
+  File "C:\Users\yazz9\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\shutil.py", line 633, in _rmtree_unsafe
+    os.unlink(fullname)
+PermissionError: [WinError 5] Access is denied: 'C:\\rea-bench-runs-redo\\temp\\home\\python\\Python311\\site-packages\\z3\\lib\\libz3.dll'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\yazz9\workspace\rea-mcp\bench\rea_bench\__main__.py", line 374, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "C:\Users\yazz9\workspace\rea-mcp\bench\rea_bench\__main__.py", line 364, in main
+    return _run(args, Path(str(args.bench_root)))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\yazz9\workspace\rea-mcp\bench\rea_bench\__main__.py", line 192, in _run
+    result = run_benchmark(
+             ^^^^^^^^^^^^^^
+  File "C:\Users\yazz9\workspace\rea-mcp\bench\rea_bench\runner.py", line 289, in run_benchmark
+    clear_run_root(run_root)
+  File "C:\Users\yazz9\workspace\rea-mcp\bench\rea_bench\workdir.py", line 190, in clear_run_root
+    shutil.rmtree(entry, onexc=_make_writable_and_retry)
+  File "C:\Users\yazz9\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\shutil.py", line 788, in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\yazz9\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\shutil.py", line 635, in _rmtree_unsafe
+    onexc(os.unlink, fullname, err)
+  File "C:\Users\yazz9\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\shutil.py", line 757, in onexc
+    return _onexc(func, path, err)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\yazz9\workspace\rea-mcp\bench\rea_bench\workdir.py", line 168, in _make_writable_and_retry
+    function(name)
+PermissionError: [WinError 5] Access is denied: 'C:\\rea-bench-runs-redo\\temp\\home\\python\\Python311\\site-packages\\z3\\lib\\libz3.dll'

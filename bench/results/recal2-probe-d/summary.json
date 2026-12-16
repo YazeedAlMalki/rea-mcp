@@ -1,0 +1,28 @@
+{
+  "run_id": "recal2-probe-d",
+  "auth": "subscription",
+  "model": "claude-sonnet-5-5",
+  "tools": [
+    "ilspycmd-11.2.0.10050 sha256:eb209f7650c72197"
+  ],
+  "records": [
+    {
+      "task_id": "crackme-06",
+      "tier": "crackme",
+      "n": 1,
+      "verdict": "contaminated",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 32,
+        "output_tokens": 14581,
+        "cache_creation_input_tokens": 53622,
+        "cache_read_input_tokens": 552510,
+        "cost_usd": 0.41561300000000007,
+        "turns": 16,
+        "duration_ms": 133581
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    }
+  ]
+}

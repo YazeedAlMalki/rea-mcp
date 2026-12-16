@@ -1,0 +1,32 @@
+﻿installs and downloads are denied to every run (--no-installs)
+tools given to every run: ilspycmd-11.2.0.10050 sha256:eb209f7650c72197
+crackme-01 run 1: solved. Spent so far $0.17; projected for 30 runs $5.15.
+crackme-02 run 1: solved. Spent so far $0.32; projected for 30 runs $4.75.
+crackme-03 run 1: solved. Spent so far $0.47; projected for 30 runs $4.67.
+crackme-04 run 1: solved. Spent so far $0.67; projected for 30 runs $5.03.
+crackme-05 run 1: solved. Spent so far $0.86; projected for 30 runs $5.17.
+crackme-06 run 1: gave_up. Spent so far $1.26; projected for 30 runs $6.32.
+crackme-07 run 1: gave_up. Spent so far $1.69; projected for 30 runs $7.25.
+crackme-08 run 1: gave_up. Spent so far $2.27; projected for 30 runs $8.50.
+crackme-09 run 1: no_answer. Spent so far $2.34; projected for 30 runs $7.81.
+crackme-10 run 1: no_answer. Spent so far $2.34; projected for 30 runs $7.03.
+crypto-01 run 1: no_answer. Spent so far $2.34; projected for 30 runs $6.39.
+crypto-02 run 1: no_answer. Spent so far $2.34; projected for 30 runs $5.86.
+crypto-03 run 1: no_answer. Spent so far $2.34; projected for 30 runs $5.41.
+crypto-04 run 1: no_answer. Spent so far $2.34; projected for 30 runs $5.02.
+crypto-05 run 1: no_answer. Spent so far $2.34; projected for 30 runs $4.69.
+crypto-06 run 1: no_answer. Spent so far $2.34; projected for 30 runs $4.39.
+crypto-07 run 1: no_answer. Spent so far $2.34; projected for 30 runs $4.14.
+crypto-08 run 1: no_answer. Spent so far $2.34; projected for 30 runs $3.91.
+packed-01 run 1: no_answer. Spent so far $2.34; projected for 30 runs $3.70.
+packed-02 run 1: no_answer. Spent so far $2.34; projected for 30 runs $3.52.
+packed-03 run 1: no_answer. Spent so far $2.34; projected for 30 runs $3.35.
+packed-04 run 1: no_answer. Spent so far $2.34; projected for 30 runs $3.20.
+packed-05 run 1: no_answer. Spent so far $2.34; projected for 30 runs $3.06.
+packed-06 run 1: no_answer. Spent so far $2.34; projected for 30 runs $2.93.
+realapp-dotnet-01 run 1: no_answer. Spent so far $2.34; projected for 30 runs $2.81.
+realapp-dotnet-02 run 1: no_answer. Spent so far $2.34; projected for 30 runs $2.70.
+realapp-dotnet-03 run 1: no_answer. Spent so far $2.34; projected for 30 runs $2.60.
+realapp-electron-01 run 1: no_answer. Spent so far $2.34; projected for 30 runs $2.51.
+realapp-electron-02 run 1: no_answer. Spent so far $2.34; projected for 30 runs $2.42.
+realapp-electron-03 run 1: no_answer. Spent so far $2.34; projected for 30 runs $2.34.
