@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import shutil
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -140,7 +141,7 @@ def test_the_live_check_reports_a_missing_podman_and_reads_the_image_labels(
     [missing] = doctor.live_headless({"PATH": str(tmp_path)})
     assert not missing.ok and "podman" in missing.detail
     monkeypatch.setattr(doctor, "inspect_image", lambda podman: ImageFacts(present=True, labels=ghidra_image.expected_labels()))
-    monkeypatch.setattr(doctor.shutil, "which", lambda name, path=None: "podman")
+    monkeypatch.setattr(shutil, "which", lambda name, path=None: "podman")
     [image] = doctor.live_headless({"PATH": str(tmp_path)})
     assert image.ok and ghidra_image.IMAGE in image.detail
     monkeypatch.setattr(doctor, "inspect_image", lambda podman: ImageFacts(present=False, labels={}))
