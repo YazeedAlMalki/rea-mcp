@@ -27,6 +27,9 @@ mounted read-write for the Ghidra project. Inside, a PyGhidra worker imports the
 and answers JSON-line requests on stdin/stdout: that pipe is the only channel, no socket at all. The worker hashes
 the original before and after each job. Mutations act on the project in scratch; `patch_*` changes the program
 there; `save_database` exports a patched copy into scratch, never over the original.
+*As built:* stricter than this paragraph. The scratch project is a `noexec` tmpfs inside the container, not a host
+folder, so the container has no writable host mount at all; `save_database` streams the patched copy back over the
+pipe in base64 chunks (size and SHA-256 checked) and the server writes it to `REA_GHIDRA_OUTPUT_DIR` as a new file.
 
 ## Tasks (test-first; each ends with a commit)
 1. **Sandbox image.** `sandbox/ghidra/Containerfile`: `FROM python:3.12-slim@sha256:<digest>`, copy in the Temurin 21
@@ -78,6 +81,9 @@ there; `save_database` exports a patched copy into scratch, never over the origi
    starts and says which limit; skipped entries (links, hidden files, anything outside the folder) are listed.
 4. Podman machine memory raised from 2 GiB to 6 GiB (stop, set, start; no admin). Each Ghidra container is capped
    at 3 GiB.
+   *As built:* not changed. On WSL, `podman machine set --memory` is refused ("changing memory not supported for
+   WSL machines"), and the 2 GiB is only Podman's record: the WSL VM really has 16 GB and 12 CPUs, so the 3 GiB
+   container cap is the limit that applies.
 5. Download approved: `OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz` (jdk-21.0.13.1+2, 198.2 MB) from
    `github.com/adoptium/temurin21-binaries`, SHA-256
    `bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e`. It and a copy of `ghidra_12.1.4.zip` go to

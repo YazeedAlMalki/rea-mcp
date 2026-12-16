@@ -2,6 +2,37 @@
 
 All notable changes to rea-mcp. The version is declared once, in `pyproject.toml`.
 
+## Unreleased (Phase 9)
+
+### Added
+- Headless Ghidra backend (`REA_GHIDRA_HEADLESS=on`, off by default): Ghidra 12.1.4 in a rootless Podman container
+  per `open_database`, built from a pinned Ghidra zip and Temurin 21 JDK (`python -m rea_mcp.ghidra_image build`,
+  checked by SHA-256 before the build and by image labels afterwards). No network, read-only root and target,
+  non-root user, memory/CPU/process limits; the Ghidra project is on a tmpfs inside the container and the only
+  channel is a JSON-line pipe. The server process never opens the target.
+- With it, every capability except `write_memory` and `debugger_control` is available on a Ghidra-only setup,
+  Ghidra GUI closed included: `list_databases`, `callees`, `basic_blocks`, `stack_frame`, `find_regex`,
+  `find_bytes`, `get_bytes`, `callgraph`, `read_struct`, `open_database`, `close_database`, `set_type`,
+  `declare_type`, `add_bookmark`, `define_function`, `define_code`, `undefine`, `declare_stack_var`,
+  `delete_stack_var`. Edits change the container's project only.
+- `patch_bytes`, `patch_asm`, `save_database` (privileged, disabled until allow-listed, audited): patch the
+  project's copy; `save_database` writes a new file in `REA_GHIDRA_OUTPUT_DIR`, never the original. The original's
+  SHA-256 is checked after every edit.
+- Batch: `open_database` on a folder opens an EXE and its DLLs in one project, linked by import name, within
+  `REA_BATCH_MAX_FILES` (50) and `REA_BATCH_MAX_MB` (500); links, hidden entries and sub-folders are skipped.
+- `rea-mcp-doctor` checks the image whenever headless Ghidra is on.
+- Contract tests against real Ghidra (`pytest -m ghidra` with `REA_GHIDRA_CONTRACT=1`; then a skip is a failure),
+  on fixture programs compiled with MSVC (`scripts/build_ghidra_fixtures.py`). They run on ym-dell, not in CI.
+- `bench`: `run --agent rea-mcp` and `run --agent ghidramcp`, the shell agent plus exactly one MCP server. The
+  runner allows that server and its tools only, counts a run whose server did not start as `contaminated`, and
+  records the agent in `summary.json` (a run id cannot mix agents). Not yet run (`bench/OWED.md` rows 5-6).
+
+### Changed
+- The README capability table: 50 enabled, 3 disabled until allow-listed, 2 planned, 1 off by default (was 31
+  enabled, 12 IDA only, 12 planned, 1 off by default).
+- The router gives a backend's call a deadline the backend chooses (`TimedBackend`), so opening a large program
+  can take longer than one query.
+
 ## Unreleased (Phase 8)
 
 ### Added

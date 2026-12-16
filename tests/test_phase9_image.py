@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
+from test_phase5 import factories, no_sandbox
 
-from rea_mcp import ghidra_image
+from rea_mcp import doctor, ghidra_image
 from rea_mcp.ghidra_image import ImageFacts, PinnedInput, build_argv, check_image, verify_inputs
+from rea_mcp.sandbox_check import Check
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTAINERFILE = ROOT / "sandbox" / "ghidra" / "Containerfile"
@@ -92,3 +95,54 @@ def test_the_image_check_accepts_exactly_the_pinned_labels() -> None:
     tampered[ghidra_image.LABEL_GHIDRA] = "1" * 64
     problems = check_image(ImageFacts(present=True, labels=tampered))
     assert len(problems) == 1 and ghidra_image.LABEL_GHIDRA in problems[0]
+
+
+# --------------------------------------------------------------------------- #
+# The doctor checks the image when headless Ghidra is on
+# --------------------------------------------------------------------------- #
+
+
+def _doctor(tmp_path: Path, env: dict[str, str], headless: doctor.HeadlessCheck) -> tuple[int, str]:
+    lines: list[str] = []
+    base = {"REA_ALLOWED_ROOTS": str(tmp_path), "REA_LEDGER_DIR": str(tmp_path / "ledger")}
+    code = doctor.main([], emit=lines.append, environ={**base, **env}, factories=factories(), sandbox=no_sandbox,
+                       headless=headless)
+    return code, "\n".join(lines)
+
+
+def _reporting(*checks: Check) -> doctor.HeadlessCheck:
+    return lambda env: checks
+
+
+def test_the_doctor_passes_a_headless_setup_whose_image_has_the_pinned_labels(tmp_path: Path) -> None:
+    code, out = _doctor(tmp_path, {"REA_GHIDRA_HEADLESS": "on"}, _reporting(Check("headless ghidra: image", True, "pinned")))
+    assert code == 0 and "[ok] headless ghidra: image" in out and "HEALTHY" in out
+    assert "headless Ghidra is the disassembler backend" in out and "only source reading" not in out
+
+
+def test_the_doctor_flags_a_missing_or_different_image(tmp_path: Path) -> None:
+    bad = Check("headless ghidra: image", False, "image localhost/rea-ghidra:12.1.4 is not built")
+    code, out = _doctor(tmp_path, {"REA_GHIDRA_HEADLESS": "on"}, _reporting(bad))
+    assert code == 1 and "[FAIL] headless ghidra: image" in out and "UNHEALTHY" in out
+
+
+def test_the_doctor_leaves_the_image_alone_when_headless_ghidra_is_off(tmp_path: Path) -> None:
+    def never(env: Mapping[str, str]) -> Sequence[Check]:
+        raise AssertionError("the image is checked only when REA_GHIDRA_HEADLESS=on")
+
+    code, out = _doctor(tmp_path, {}, never)
+    assert code == 0 and "headless ghidra" not in out
+
+
+def test_the_live_check_reports_a_missing_podman_and_reads_the_image_labels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    [missing] = doctor.live_headless({"PATH": str(tmp_path)})
+    assert not missing.ok and "podman" in missing.detail
+    monkeypatch.setattr(doctor, "inspect_image", lambda podman: ImageFacts(present=True, labels=ghidra_image.expected_labels()))
+    monkeypatch.setattr(doctor.shutil, "which", lambda name, path=None: "podman")
+    [image] = doctor.live_headless({"PATH": str(tmp_path)})
+    assert image.ok and ghidra_image.IMAGE in image.detail
+    monkeypatch.setattr(doctor, "inspect_image", lambda podman: ImageFacts(present=False, labels={}))
+    [image] = doctor.live_headless({"PATH": str(tmp_path)})
+    assert not image.ok
