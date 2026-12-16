@@ -11,8 +11,8 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   `yara_scan` (yara-python 4.5.4). Each call runs in its own throwaway container with the headless locks; the file,
   the rules and the worker are mounted read-only and `noexec`; capa and FLOSS unpack into the one exec-capable
   scratch tmpfs, `/run/tools`. The server only reads the file's size and date, and caches a result for paging.
-- `yara_scan` uses the operator's own rules folder (`REA_YARA_RULES`, limits `REA_YARA_MAX_FILES` 5,000 and
-  `REA_YARA_MAX_MB` 50) and is off without it. No rules are shipped.
+- `yara_scan` uses the operator's own rules folder (`REA_YARA_RULES`; at most 5,000 rule files, 50 MB) and is off
+  without it. No rules are shipped.
 - `signature_match` (headless Ghidra): the functions Ghidra's FunctionID analyzer recognised as library code.
 - Sixth playbook, `first-five-minutes`: identify an unknown file with the triage checks before opening it.
 - Contract tests for every tool in the real image, and a probe of the triage container's mounts and network
@@ -23,7 +23,8 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   tools in one image, built from eight pinned inputs, each checked by size and SHA-256 and recorded as a label. The
   build smoke-tests every tool as the sandbox's unprivileged user. Rebuild it with
   `python -m rea_mcp.ghidra_image build`.
-- `rea-mcp-doctor` expects six prompts.
+- `rea-mcp-doctor` expects six prompts and checks all eight image labels.
+- Sandbox errors name the sandbox (Ghidra or triage) and quote the container's last output as untrusted.
 
 ## Unreleased (Phase 9)
 

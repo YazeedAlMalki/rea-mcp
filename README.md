@@ -143,9 +143,7 @@ rea-mcp-convert-txt PATH [PATH ...] [--delete-rejected]
 | `REA_GHIDRA_OUTPUT_DIR` | Where `save_database` writes patched copies (default `~/.rea-mcp/ghidra-exports`). Each save is a new file; nothing is ever overwritten. |
 | `REA_BATCH_MAX_FILES` | Most files `open_database` takes from one folder (default 50). |
 | `REA_BATCH_MAX_MB` | Most megabytes those files may add up to (default 500). A batch over either limit is refused before anything starts. |
-| `REA_YARA_RULES` | Absolute path of a folder of your own YARA rules (`.yar`, `.yara`); turns on `yara_scan`. None are shipped. |
-| `REA_YARA_MAX_FILES` | Most rule files `yara_scan` compiles from that folder (default 5,000). |
-| `REA_YARA_MAX_MB` | Most megabytes those rule files may add up to (default 50). A folder over either limit is refused. |
+| `REA_YARA_RULES` | Absolute path of a folder of your own YARA rules (`.yar`, `.yara`); turns on `yara_scan`. None are shipped. A folder with more than 5,000 rule files or 50 MB of them is refused. |
 | `REA_LEDGER_DIR` | Persist ledgers here. Journals are bound to the workspace (BLAKE3 of the normalized roots). |
 | `REA_SESSION_ID` | Stable session id (default `default` when `REA_LEDGER_DIR` is set, else random per process). |
 | `REA_LEDGER_ALLOW_WORKSPACE_MISMATCH=1` | Load a journal written for a different workspace. |
@@ -309,8 +307,11 @@ Each call starts its own container with the headless locks (no network, read-onl
 user 65534, 3 GiB, 2 CPUs) and is removed after its one answer. The file, the rules and the worker code are
 mounted read-only and `noexec`. capa and FLOSS are one-file programs that unpack themselves before they run, so
 they get one scratch tmpfs that allows running programs (`/run/tools`, 512 MiB, wiped with the container); `/tmp`
-does not. The server only reads the file's size and date: a result is kept in memory for the next pages and run
-again if the file changes. `signature_match` (headless Ghidra, on an open database) lists the functions Ghidra's
+does not. The server only reads the file's size and date (and the names, sizes and dates in the rules folder): a
+result is kept in memory for the next pages (at most 32 results, 256 MiB) and run again if the file or the rules
+change; a cursor from before the change is refused. A reply holds at most 20,000 records; when a tool finds more,
+the last record says `"kind": "truncated"` with how many there were. Strings are capped at 1,000 characters, and an
+error a tool printed is quoted and marked untrusted. `signature_match` (headless Ghidra, on an open database) lists the functions Ghidra's
 FunctionID recognised as library code.
 
 Every call is `{"args": {"capability": "...", ...}, "control": {...}}`, with optional top-level `database` and

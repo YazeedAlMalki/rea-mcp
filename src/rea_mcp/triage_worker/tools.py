@@ -169,12 +169,13 @@ def rule_files(root: str, max_files: int, max_bytes: int) -> dict[str, str]:
         dirs[:] = sorted(d for d in dirs if not d.startswith("."))
         for name in sorted(names):
             full = os.path.join(folder, name)
-            if not name.lower().endswith((".yar", ".yara")) or os.path.islink(full) or not os.path.isfile(full):
+            hidden_or_other = name.startswith(".") or not name.lower().endswith((".yar", ".yara"))
+            if hidden_or_other or os.path.islink(full) or not os.path.isfile(full):
                 continue
             total += os.path.getsize(full)
             found[os.path.relpath(full, root).replace(os.sep, "/")] = full
             if len(found) > max_files or total > max_bytes:
-                raise WorkerError(f"the rules folder holds more than {max_files} rule files or {max_bytes >> 20} MB")
+                raise WorkerError(f"the rules folder holds more than {max_files} rule files or {max_bytes // 1_000_000} MB")
     if not found:
         raise WorkerError("the rules folder holds no .yar or .yara files")
     return found

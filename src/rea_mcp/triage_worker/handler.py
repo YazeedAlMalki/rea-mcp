@@ -59,7 +59,11 @@ class Handler:
         operation = operations.get(op)
         if operation is None:
             raise WorkerError(f"the triage worker has no operation {op!r}")
-        return [_clean(r) for r in operation()[:MAX_RECORDS]]
+        records = operation()
+        kept = [cap_record(r) for r in records[:MAX_RECORDS]]
+        if len(records) > MAX_RECORDS:  # said, never silent: the reader must know the list is not complete
+            kept.append({"kind": "truncated", "kept": MAX_RECORDS, "total": len(records)})
+        return kept
 
     def _identify(self, path: str) -> list[Record]:
         digest, size = hashlib.sha256(), 0
@@ -186,8 +190,22 @@ def _text(value: object) -> str:
     return text[:MAX_STRING_CHARS]
 
 
-def _clean(record: Record) -> Record:
-    return {k: (v[:MAX_STRING_CHARS] if isinstance(v, str) else v) for k, v in record.items()}
+def cap_record(record: Mapping[str, object]) -> Record:
+    """Every string cut to ``MAX_STRING_CHARS``, at every depth; lists to 1,000 items, nesting to 8 levels.
+    The server applies it again to what it receives: the worker parses hostile files."""
+    return {str(k)[:MAX_STRING_CHARS]: _cap(v, 0) for k, v in list(record.items())[:1_000]}
+
+
+def _cap(value: object, depth: int) -> object:
+    if isinstance(value, str):
+        return value[:MAX_STRING_CHARS]
+    if depth >= 8:
+        return None if isinstance(value, (list, dict)) else value
+    if isinstance(value, list):
+        return [_cap(v, depth + 1) for v in value[:1_000]]
+    if isinstance(value, dict):
+        return {str(k)[:MAX_STRING_CHARS]: _cap(v, depth + 1) for k, v in list(value.items())[:1_000]}
+    return value
 
 
 def _magic(head: bytes) -> str:

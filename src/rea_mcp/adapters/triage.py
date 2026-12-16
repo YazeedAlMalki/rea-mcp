@@ -32,11 +32,12 @@ import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePath
-from typing import Final
+from typing import Final, cast
 
 from pydantic import JsonValue, ValidationError
 
 from rea_mcp import ghidra_image, triage_worker
+from rea_mcp.triage_worker.handler import cap_record
 from rea_mcp.adapters.base import json_item
 from rea_mcp.adapters.ghidra_headless import (
     DEADLINE_MARGIN_S,
@@ -47,6 +48,7 @@ from rea_mcp.adapters.ghidra_headless import (
     WorkerSpawner,
     container_name,
     mount_source,
+    sandbox_locks,
     sandbox_problems,
 )
 from rea_mcp.adapters.podman_runner import ProcessLauncher, SubprocessLauncher, forwarded_environment
@@ -62,9 +64,9 @@ from rea_mcp.core.paging import window
 from rea_mcp.core.router import BackendCall, BackendError, UnsupportedOperationError
 
 RULES_ENV: Final = "REA_YARA_RULES"
-RULES_FILES_ENV: Final = "REA_YARA_MAX_FILES"
-RULES_MB_ENV: Final = "REA_YARA_MAX_MB"
-SETTINGS_ENV: Final = frozenset({RULES_ENV, RULES_FILES_ENV, RULES_MB_ENV})
+SETTINGS_ENV: Final = frozenset({RULES_ENV})
+RULES_MAX_FILES: Final = 5_000  # decision 4 (2026-12-17): fixed limits, not settings
+RULES_MAX_BYTES: Final = 50 * 1_000_000
 
 WORKER_DIR: Final = Path(triage_worker.__file__).resolve().parent
 WORKER_MOUNT: Final = "/opt/rea/triage_worker"
@@ -78,6 +80,7 @@ TRIAGE_CAPABILITIES: Final[frozenset[Capability]] = frozenset({
     Capability.FLOSS_STRINGS, Capability.YARA_SCAN,
 })
 _CACHE_ENTRIES: Final = 32
+_CACHE_MAX_BYTES: Final = 256 << 20  # what the cached replies may add up to, as received
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,8 +97,8 @@ class TriageLimits:
 @dataclass(frozen=True, slots=True)
 class TriageSettings:
     rules_dir: Path | None = None  # None: yara_scan is off
-    rules_max_files: int = 5_000
-    rules_max_bytes: int = 50 * 1_000_000
+    rules_max_files: int = RULES_MAX_FILES
+    rules_max_bytes: int = RULES_MAX_BYTES
     image: str = ghidra_image.IMAGE
     limits: TriageLimits = field(default_factory=TriageLimits)
 
@@ -105,20 +108,7 @@ class TriageSettings:
         rules = Path(raw) if raw else None
         if rules is not None and (not rules.is_absolute() or not rules.is_dir()):
             raise SettingsError(f"{RULES_ENV}: must be the absolute path of an existing folder")
-        return cls(
-            rules_dir=rules,
-            rules_max_files=_whole(env, RULES_FILES_ENV, 5_000, 100_000),
-            rules_max_bytes=_whole(env, RULES_MB_ENV, 50, 1_000) * 1_000_000,
-        )
-
-
-def _whole(env: Mapping[str, str], name: str, default: int, ceiling: int) -> int:
-    raw = env.get(name, "").strip()
-    if not raw:
-        return default
-    if not raw.isdigit() or not 0 < int(raw) <= ceiling:
-        raise SettingsError(f"{name}: use a whole number from 1 to {ceiling}")
-    return int(raw)
+        return cls(rules_dir=rules)
 
 
 def build_triage_argv(
@@ -133,22 +123,16 @@ def build_triage_argv(
     windows: bool,
 ) -> tuple[str, ...]:
     """Every flag of the triage sandbox, in one place (the tests check each one)."""
-    ro = "ro,noexec" if windows else "ro,noexec,Z"  # a Windows drive mount cannot be SELinux-relabelled
+    # Shared label ("z"): ":Z" would make the operator's rules folder, or a target another sandbox holds, private
+    # to this one container. A Windows drive mount cannot be SELinux-relabelled at all.
+    ro = "ro,noexec" if windows else "ro,noexec,z"
     volumes = [f"--volume={mount_source(target.host, windows)}:/target/{target.name}:{ro}"]
     if rules_dir is not None:
         volumes.append(f"--volume={mount_source(rules_dir, windows)}:/rules:{ro}")
     volumes.append(f"--volume={mount_source(worker_dir, windows)}:{WORKER_MOUNT}:{ro}")
     return (
         podman, "run", "--rm", "-i", f"--name={name}",
-        "--network=none",
-        "--read-only",
-        "--cap-drop=ALL",
-        "--security-opt=no-new-privileges",
-        f"--memory={limits.memory}", f"--memory-swap={limits.memory}", f"--cpus={limits.cpus}",
-        f"--pids-limit={limits.pids}",
-        "--pull=never",
-        "--user=65534:65534",
-        f"--tmpfs=/tmp:rw,noexec,nosuid,nodev,size={limits.tmp_size}",
+        *sandbox_locks(memory=limits.memory, cpus=limits.cpus, pids=limits.pids, tmp_size=limits.tmp_size),
         f"--tmpfs={TOOL_SCRATCH}:rw,exec,nosuid,nodev,size={limits.tools_size}",
         *volumes,
         "--workdir=/tmp",
@@ -177,7 +161,7 @@ class TriageBackend:
         self._settings = settings
         self._env = forwarded_environment(os.environ if environ is None else environ)
         self._podman = podman_path or shutil.which("podman", path=self._env.get("PATH"))
-        self._spawner: WorkerSpawner = spawner or PodmanWorkerSpawner(settings.limits.max_reply_bytes)
+        self._spawner: WorkerSpawner = spawner or PodmanWorkerSpawner(settings.limits.max_reply_bytes, what="triage sandbox")
         self._launcher: ProcessLauncher = launcher or SubprocessLauncher()
         self._image_check = image_check or (lambda podman: ghidra_image.check_image(ghidra_image.inspect_image(podman)))
         self._geteuid = geteuid
@@ -185,7 +169,11 @@ class TriageBackend:
         self._worker_dir = worker_dir
         self._ready = False
         self._problems: tuple[str, ...] = ()
-        self._cache: collections.OrderedDict[str, list[dict[str, JsonValue]]] = collections.OrderedDict()
+        # one entry per (capability, file state, arguments): the records and the size of the reply they came in
+        self._cache: collections.OrderedDict[str, tuple[list[JsonValue], int]] = collections.OrderedDict()
+        self._cache_max_bytes = _CACHE_MAX_BYTES
+        self._states: dict[str, str] = {}  # (capability, path, arguments) -> the file (and rules) state last run on
+        self._generation = 0  # bumped when a file or the rules change under a result already given out
 
     @property
     def kind(self) -> BackendKind:
@@ -229,20 +217,33 @@ class TriageBackend:
         elif call.capability is Capability.YARA_SCAN:
             wire.update(max_files=self._settings.rules_max_files, max_bytes=self._settings.rules_max_bytes)
         info = path.stat()  # metadata only; the file is read inside the sandbox
-        key = json.dumps([call.capability.value, str(path), info.st_size, info.st_mtime_ns, wire], sort_keys=True)
-        records = self._cache.get(key)
-        if records is None:
-            records = await self._run(call.capability, path, wire)
-            self._cache[key] = records
-            while len(self._cache) > _CACHE_ENTRIES:
-                self._cache.popitem(last=False)
+        state: list[object] = [info.st_size, info.st_mtime_ns]
+        if call.capability is Capability.YARA_SCAN and self._settings.rules_dir is not None:
+            state.append(_rules_state(self._settings.rules_dir, self._settings.rules_max_files))
+        identity = json.dumps([call.capability.value, str(path), wire], sort_keys=True)
+        state_text = json.dumps(state)
+        key = identity + state_text
+        cached = self._cache.get(key)
+        if cached is None:
+            if self._states.get(identity, state_text) != state_text:
+                self._generation += 1  # a cursor into the old result must not page the new one
+            self._states[identity] = state_text
+            cached = await self._run(call.capability, path, wire)
+            self._remember(key, cached)
         else:
             self._cache.move_to_end(key)
+        records = cached[0]
         page = records[call.offset: call.offset + args.limit + 1]
         items = [json_item(record, call.offset + i, "artifact") for i, record in enumerate(page)]
-        return window(items, args.limit, call.offset, 0)  # results describe a file, not a database: no generations
+        return window(items, args.limit, call.offset, self._generation)
 
-    async def _run(self, capability: Capability, path: Path, wire: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
+    def _remember(self, key: str, entry: tuple[list[JsonValue], int]) -> None:
+        self._cache[key] = entry
+        while self._cache and (len(self._cache) > _CACHE_ENTRIES
+                               or sum(size for _, size in self._cache.values()) > self._cache_max_bytes):
+            self._cache.popitem(last=False)
+
+    async def _run(self, capability: Capability, path: Path, wire: dict[str, JsonValue]) -> tuple[list[JsonValue], int]:
         if self._podman is None:
             raise BackendError("podman is not installed")
         target = TargetFile(path, container_name(path, set(), 0))
@@ -263,10 +264,28 @@ class TriageBackend:
             raise BackendError(f"the triage sandbox sent a malformed reply to {capability.value}") from exc
         if reply.id != 1:
             raise BackendError("the triage sandbox answered a different request")
-        if not reply.ok:
-            raise BackendError(f"{capability.value}: {(reply.error or 'unknown failure')[:300]}")
+        if not reply.ok:  # the tool's own message, often about the hostile file it read: quoted, never trusted
+            said = json.dumps((reply.error or "unknown failure")[:300])
+            raise BackendError(f"{capability.value} failed; the tool said (untrusted): {said}")
         records = reply.records or []
-        if len(records) > triage_worker.MAX_RECORDS:
+        if len(records) > triage_worker.MAX_RECORDS + 1:  # + 1: the worker's "truncated" marker
             raise BackendError("the triage sandbox sent more records than allowed")
-        return records
+        # The worker caps strings too, but it parses hostile files in the same process: cap again here.
+        return [cast(JsonValue, cap_record(r)) for r in records], len(raw)
+
+
+def _rules_state(root: Path, max_files: int) -> list[object]:
+    """Names, sizes and dates of the rule files (metadata only), so an edited rules folder runs YARA again."""
+    seen: list[object] = []
+    for folder, dirs, names in os.walk(root, followlinks=False):
+        dirs.sort()
+        for name in sorted(names):
+            if len(seen) > max_files:
+                return seen  # over the limit: the worker refuses the folder anyway
+            try:
+                info = os.stat(os.path.join(folder, name), follow_symlinks=False)
+            except OSError:
+                continue
+            seen.append([os.path.relpath(os.path.join(folder, name), root), info.st_size, info.st_mtime_ns])
+    return seen
 

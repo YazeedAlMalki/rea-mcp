@@ -119,7 +119,7 @@ DEADLINE_MARGIN_S: Final = 30.0  # the router waits this much longer than the sa
 
 
 class SettingsError(ValueError):
-    """A ``REA_GHIDRA_*`` / ``REA_BATCH_*`` setting is unusable."""
+    """A sandbox setting (``REA_GHIDRA_*``, ``REA_BATCH_*``, ``REA_YARA_RULES``) is unusable."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -245,6 +245,21 @@ def select_targets(path: Path, settings: HeadlessSettings) -> Selection:
 # --------------------------------------------------------------------------- #
 
 
+def sandbox_locks(*, memory: str, cpus: str, pids: int, tmp_size: str) -> tuple[str, ...]:
+    """The locks every sandbox container gets (headless Ghidra and triage): one place to harden them."""
+    return (
+        "--network=none",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+        f"--memory={memory}", f"--memory-swap={memory}", f"--cpus={cpus}",
+        f"--pids-limit={pids}",
+        "--pull=never",
+        "--user=65534:65534",
+        f"--tmpfs=/tmp:rw,noexec,nosuid,nodev,size={tmp_size}",
+    )
+
+
 async def sandbox_problems(
     podman: str | None,
     *,
@@ -290,15 +305,7 @@ def build_worker_argv(
     volumes.append(f"--volume={mount_source(worker_dir, windows)}:{WORKER_MOUNT}:{ro}")
     return (
         podman, "run", "--rm", "-i", f"--name={name}",
-        "--network=none",
-        "--read-only",
-        "--cap-drop=ALL",
-        "--security-opt=no-new-privileges",
-        f"--memory={limits.memory}", f"--memory-swap={limits.memory}", f"--cpus={limits.cpus}",
-        f"--pids-limit={limits.pids}",
-        "--pull=never",
-        "--user=65534:65534",
-        f"--tmpfs=/tmp:rw,noexec,nosuid,nodev,size={limits.tmp_size}",
+        *sandbox_locks(memory=limits.memory, cpus=limits.cpus, pids=limits.pids, tmp_size=limits.tmp_size),
         f"--tmpfs=/project:rw,noexec,nosuid,nodev,size={limits.project_size}",
         *volumes,
         "--workdir=/tmp",
@@ -326,8 +333,11 @@ class WorkerSpawner(Protocol):
 
 
 class _PodmanWorker:
-    def __init__(self, proc: asyncio.subprocess.Process, podman: str, name: str, env: Mapping[str, str]) -> None:
+    def __init__(
+        self, proc: asyncio.subprocess.Process, podman: str, name: str, env: Mapping[str, str], what: str
+    ) -> None:
         self._proc = proc
+        self._what = what  # how errors name it: "Ghidra sandbox" or "triage sandbox"
         self._podman = podman
         self._name = name
         self._env = dict(env)
@@ -344,12 +354,16 @@ class _PodmanWorker:
     def diagnostics(self) -> str:
         return " | ".join(list(self._stderr)[-3:]) or "no output"
 
+    def _said(self) -> str:
+        """The container's last output: tools print text from the file they read, so it is quoted, never trusted."""
+        return "; its output (untrusted): " + json.dumps(self.diagnostics())
+
     async def request(self, line: bytes, timeout_s: float) -> bytes:
         assert self._proc.stdin is not None and self._proc.stdout is not None
         if self._dead:
-            raise BackendError("the Ghidra sandbox was stopped after a request was cut off")
+            raise BackendError(f"the {self._what} was stopped after a request was cut off")
         if self._proc.returncode is not None:
-            raise BackendError("the Ghidra sandbox has exited: " + self.diagnostics())
+            raise BackendError(f"the {self._what} has exited" + self._said())
         try:
             async with asyncio.timeout(timeout_s):
                 self._proc.stdin.write(line)
@@ -364,13 +378,13 @@ class _PodmanWorker:
             raise
         except TimeoutError as exc:
             await self.stop()
-            raise BackendError("the Ghidra sandbox did not answer in time; it was stopped", retryable=True) from exc
+            raise BackendError(f"the {self._what} did not answer in time; it was stopped", retryable=True) from exc
         except (ConnectionError, ValueError, asyncio.LimitOverrunError) as exc:  # ValueError: reply over the limit
             await self.stop()
-            raise BackendError(f"the Ghidra sandbox pipe failed ({type(exc).__name__}); it was stopped") from exc
+            raise BackendError(f"the {self._what} pipe failed ({type(exc).__name__}); it was stopped") from exc
         if not reply:
             await asyncio.sleep(0.2)  # let the last stderr lines arrive
-            raise BackendError("the Ghidra sandbox closed its pipe: " + self.diagnostics())
+            raise BackendError(f"the {self._what} closed its pipe" + self._said())
         return reply
 
     async def stop(self) -> None:
@@ -391,8 +405,9 @@ class _PodmanWorker:
 
 
 class PodmanWorkerSpawner:
-    def __init__(self, max_reply_bytes: int) -> None:
+    def __init__(self, max_reply_bytes: int, *, what: str = "Ghidra sandbox") -> None:
         self._limit = max_reply_bytes
+        self._what = what
 
     async def spawn(self, argv: Sequence[str], env: Mapping[str, str]) -> WorkerProcess:
         name = next((a.split("=", 1)[1] for a in argv if a.startswith("--name=")), "")
@@ -404,7 +419,7 @@ class PodmanWorkerSpawner:
             )
         except OSError as exc:
             raise SandboxUnavailableError(f"cannot execute podman: {type(exc).__name__}") from exc
-        return _PodmanWorker(proc, argv[0], name, env)
+        return _PodmanWorker(proc, argv[0], name, env, self._what)
 
 
 # --------------------------------------------------------------------------- #

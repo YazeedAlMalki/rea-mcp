@@ -55,7 +55,7 @@ from rea_mcp.core.models import (
 )
 from rea_mcp.core.router import BackendCall, BackendError
 from rea_mcp.core.security import tier_of
-from rea_mcp.ghidra_image import IMAGE, check_image, inspect_image
+from rea_mcp.ghidra_image import IMAGE, PINNED_INPUTS, check_image, inspect_image
 from rea_mcp.sandbox_check import Check, verify_sandbox
 from rea_mcp.server import (
     GHIDRA_URL_ENV,
@@ -504,12 +504,12 @@ HeadlessCheck = Callable[[Mapping[str, str]], Sequence[Check]]
 
 
 def live_headless(env: Mapping[str, str]) -> Sequence[Check]:
-    """Whether the headless Ghidra image is present and was built from the pinned Ghidra and JDK (its labels)."""
+    """Whether the sandbox image is present and was built from the pinned inputs (its labels): Ghidra, JDK, triage tools."""
     podman = shutil.which("podman", path=env.get("PATH"))
     if podman is None:
         return (Check("headless ghidra: image", False, "podman is not on PATH"),)
     problems = check_image(inspect_image(podman))
-    detail = "; ".join(problems) or f"{IMAGE} was built from the pinned Ghidra and JDK"
+    detail = "; ".join(problems) or f"{IMAGE} was built from the {len(PINNED_INPUTS)} pinned inputs (Ghidra, JDK, triage tools)"
     return (Check("headless ghidra: image", not problems, detail),)
 
 

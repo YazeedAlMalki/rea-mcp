@@ -47,7 +47,7 @@ class PinnedInput:
     name: str
     sha256: str
     size: int
-    label: str = ""  # the image label that records this input's SHA-256
+    label: str  # the image label that records this input's SHA-256
 
 
 LABEL_GHIDRA: Final = "io.rea-mcp.ghidra.sha256"
