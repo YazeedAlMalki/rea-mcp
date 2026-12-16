@@ -48,3 +48,12 @@ def test_the_wheels_are_installed_offline_and_the_tools_are_smoke_tested_at_buil
     assert re.search(r"pip install --no-index[^\n]*\n?[^\n]*lief", text)
     for check in ("import lief, yara", "capa --version", "floss --version", "diec --version"):
         assert check in text, check
+
+
+def test_the_tools_are_smoke_tested_as_the_unprivileged_sandbox_user() -> None:
+    # A file readable by root only passes a root smoke test and fails in the sandbox (uid 65534).
+    text = CONTAINERFILE.read_text(encoding="utf-8")
+    user = text.index("USER 65534:65534")
+    for check in ("import lief, yara", "diec --version", "capa --version", "floss --version"):
+        assert text.index(check) > user, check
+    assert "a+rX" in text

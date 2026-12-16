@@ -37,7 +37,8 @@ RUN mkdir -p /tmp/die /opt/die \
  && mv /tmp/squashfs-root/usr/lib /opt/die/lib \
  && rm -rf /tmp/squashfs-root /tmp/die.AppImage /tmp/die \
  && mkdir -p /opt/triage \
- && python3 -I -c 'import os, zipfile; [os.chmod(zipfile.ZipFile(f"/in/{z}").extract(n, "/opt/triage"), 0o755) for z, n in (("capa-v10.0.0-linux.zip", "capa"), ("floss-v3.2.0-linux.zip", "floss"))]'
+ && python3 -I -c 'import os, zipfile; [os.chmod(zipfile.ZipFile(f"/in/{z}").extract(n, "/opt/triage"), 0o755) for z, n in (("capa-v10.0.0-linux.zip", "capa"), ("floss-v3.2.0-linux.zip", "floss"))]' \
+ && chmod -R a+rX,go-w /opt/die /opt/triage
 
 FROM docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 COPY --from=unpack /opt/jdk /opt/jdk
@@ -57,10 +58,11 @@ RUN python3 -m pip install --no-index --no-cache-dir --disable-pip-version-check
  && python3 -m pip install --no-index --no-deps --no-cache-dir --disable-pip-version-check --root-user-action=ignore \
       /wheels/lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl \
       /wheels/yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl \
- && rm -rf /wheels \
- && python3 -I -c 'import lief, yara; print("lief", lief.__version__, "yara", yara.__version__)' \
+ && rm -rf /wheels
+USER 65534:65534
+WORKDIR /tmp
+# Smoke-test every tool as the sandbox's own unprivileged user (a root-only file would pass a root test).
+RUN python3 -I -c 'import lief, yara; print("lief", lief.__version__, "yara", yara.__version__)' \
  && LD_LIBRARY_PATH=/opt/die/lib /opt/die/bin/diec --version \
  && /opt/triage/capa --version \
  && /opt/triage/floss --version
-USER 65534:65534
-WORKDIR /tmp
