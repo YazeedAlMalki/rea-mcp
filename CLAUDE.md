@@ -52,6 +52,18 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   folders, symlinks, or non-text files.
 - GhidraMCP 2.0 (JSON, `/functions`) vs 1.x (plain text, `/methods`) are told apart via `GET /health` — do not
   assume one dialect.
+- Plan D (Yazeed, 2026-12-16): Phases 9-15 are built before the benchmark is measured.
+  - Phase 8 is not approved; no phase-8 tag. This replaces 'Phase 9 waits for Phase 8 approval'.
+  - No `rea_bench run` (including resuming baseline-2026-12b) until I ask. Keep its files.
+  - Any check that needs an agent run goes in bench/OWED.md as owed, never as passed: G7, the Phase 9 baselines
+    and rea-mcp >= shell, Phase 10 packed tier, Phase 11/12 task solves, Phase 14 tokens per solve, Phase 15 D1
+    bar, and any other you find.
+  - Frozen at tag bench-freeze: bench/tasks, bench/prompt_template.md, bench/rea_bench/checker.py, and the private
+    store's keys and sources.
+  - Where the docs say phase-<N-1> or phase-8, use the previous phase-<N>-provisional tag (bench-freeze for
+    Phase 9). G8 compares the frozen items against bench-freeze.
+  - Phase 15: do the hardening, but no PyPI release or published results until OWED.md is empty.
+  - Phase branches stay unmerged to master until measured.
 
 ## State
 - Phases 1–6 approved and implemented: core router + tiers, IDA/Ghidra adapters + Podman sandbox runner,
@@ -91,7 +103,7 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
     own runs on the same subscription. Do not spend money without his cap.
   - If the spread check fails again: stop and go back to Yazeed; no more rebuilds or recalibrations.
   - Left after `SPREAD OK`: commit the summary, finish `PROOF.md`, Layer B check. Layer C and the `phase-8` tag are
-    Yazeed's. Phase 9 is drafted only; it waits for Phase 8 approval.
+    Yazeed's. Phase 9 is drafted only; under Plan D (see Decisions) it no longer waits for Phase 8 approval.
 - Side project spun out of this one: using rea-mcp to reverse-engineer SelfCAD led to a decision to recreate
   its AI Image-to-3D feature as an independent, model-agnostic app — that became **modelsmith**
   (`C:\Users\yazz9\workspace\modelsmith`, separate repo, its own CLAUDE.md/README). Don't conflate the two:
