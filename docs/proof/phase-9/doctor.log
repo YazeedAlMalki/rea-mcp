@@ -1,0 +1,20 @@
+﻿commit 087b3c32a6906d35f3f4bdb84ab0cb165c036ee7
+command: REA_GHIDRA_HEADLESS=on REA_ALLOWED_ROOTS=tests/fixtures/ghidra rea-mcp-doctor
+
+Disassembler backends
+Backend         Endpoint         Configured as                   Status         Profile  Capabilities
+--------------  ---------------  ------------------------------  -------------  -------  ------------
+IDA (Pro/Free)  127.0.0.1:13337  default probe (not configured)  not reachable  -        -
+Ghidra          127.0.0.1:8080   default probe (not configured)  not reachable  -        -
+
+Smoke test (read-only)
+  [ok] configuration: valid; 1 warning(s)
+  [ok]   warning: unrecognized setting REA_BENCH_PRIVATE (ignored)
+  [ok] rea_capabilities: 50/56 enabled; 0 privileged enabled
+  [ok] evidence engine (ledger_summary): ok
+  [ok] registry (prompts + resources): 5 prompts, playbook readable
+  [ok] corpus index: REA_KNOWLEDGE_DIR not set: built-in catalog only
+  [ok] headless ghidra: image: localhost/rea-ghidra:12.1.4 was built from the pinned Ghidra and JDK
+
+No backend URL is configured: headless Ghidra is the disassembler backend.
+HEALTHY

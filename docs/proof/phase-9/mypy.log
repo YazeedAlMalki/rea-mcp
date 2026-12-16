@@ -1,0 +1,4 @@
+﻿commit 087b3c32a6906d35f3f4bdb84ab0cb165c036ee7
+command: mypy src tests scripts bench
+
+Success: no issues found in 90 source files
