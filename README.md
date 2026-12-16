@@ -139,6 +139,10 @@ rea-mcp-convert-txt PATH [PATH ...] [--delete-rejected]
 | `REA_IDA_PRO_URL` | IDA Pro bridge (`ida-pro-mcp`), loopback only. A backend that is not configured is never contacted. |
 | `REA_IDA_FREE_URL` | IDA Free bridge, loopback only. |
 | `REA_GHIDRA_URL` | GhidraMCP bridge, loopback only. GhidraMCP **2.0** (JSON replies, `/functions`) and 1.x (plain text, `/methods`) are told apart by `GET /health`; the doctor names the dialect and the open program. 2.0 needs a program open in a CodeBrowser. Default port 8080. |
+| `REA_GHIDRA_HEADLESS=on` | Headless Ghidra in the rootless Podman sandbox (off by default). Needs the image built by `python -m rea_mcp.ghidra_image build`; see "Headless Ghidra". |
+| `REA_GHIDRA_OUTPUT_DIR` | Where `save_database` writes patched copies (default `~/.rea-mcp/ghidra-exports`). Each save is a new file; nothing is ever overwritten. |
+| `REA_BATCH_MAX_FILES` | Most files `open_database` takes from one folder (default 50). |
+| `REA_BATCH_MAX_MB` | Most megabytes those files may add up to (default 500). A batch over either limit is refused before anything starts. |
 | `REA_LEDGER_DIR` | Persist ledgers here. Journals are bound to the workspace (BLAKE3 of the normalized roots). |
 | `REA_SESSION_ID` | Stable session id (default `default` when `REA_LEDGER_DIR` is set, else random per process). |
 | `REA_LEDGER_ALLOW_WORKSPACE_MISMATCH=1` | Load a journal written for a different workspace. |

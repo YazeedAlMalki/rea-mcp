@@ -439,6 +439,8 @@ def semantic_args(args: AnyArgs, offset: int, resolved_path: Path | None) -> dic
     if isinstance(args, OpenDatabaseArgs):
         if resolved_path is None:
             raise BackendError("open_database needs a resolved input path")
+        if not resolved_path.is_file():
+            raise UnsupportedOperationError("this backend opens one file, not a folder")
         return {"input_path": str(resolved_path), "run_auto_analysis": args.run_auto_analysis}
     if isinstance(args, CloseDatabaseArgs):
         return {"save": False}

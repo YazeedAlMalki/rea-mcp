@@ -151,6 +151,13 @@ class StartableBackend(Protocol):
     async def start(self) -> None: ...
 
 
+@runtime_checkable
+class TimedBackend(Protocol):
+    """Optional: adapters whose calls may need longer than the router's default (headless analysis)."""
+
+    def timeout_for(self, capability: Capability) -> float: ...
+
+
 class SandboxUnavailableError(BackendError):
     """The isolated runner cannot start (no podman, image missing, ...)."""
 
@@ -536,8 +543,8 @@ class CapabilityRouter:
         roots = self._authorizer.policy.allowed_roots
         if isinstance(args, OpenDatabaseArgs):
             resolved = resolve_under_roots(args.input_path, roots)
-            if not resolved.is_file():
-                raise SecurityDenied(ErrorCategory.DENIED_PATH, "input path is not a regular file")
+            if not (resolved.is_file() or resolved.is_dir()):  # a folder is a batch; adapters say if they take one
+                raise SecurityDenied(ErrorCategory.DENIED_PATH, "input path is not a regular file or folder")
         elif isinstance(args, SaveDatabaseArgs) and args.path is not None:
             resolved = resolve_under_roots(args.path, roots)
 
@@ -626,11 +633,12 @@ class CapabilityRouter:
                 database, p.capability, args, p.offset, p.resolved_path,
                 session_id=session_id, payload=payload, lookup=lookup,
             )
+            limit = backend.timeout_for(p.capability) if isinstance(backend, TimedBackend) else None
             if p.tier is SecurityTier.READ_ONLY:
-                return await self._bounded(backend.execute(call))
+                return await self._bounded(backend.execute(call), limit)
             lock = self._write_locks.setdefault(backend.kind, asyncio.Lock())
             async with lock:  # one writer per backend: IDA/Ghidra mutate on a single thread
-                return await self._bounded(backend.execute(call))
+                return await self._bounded(backend.execute(call), limit)
         finally:
             self._slots.release()
 
@@ -689,9 +697,11 @@ class CapabilityRouter:
             files.append(ScriptFile(item.name, data))
         return tuple(files)
 
-    async def _bounded(self, coro: Coroutine[object, object, BackendResult]) -> BackendResult:
+    async def _bounded(
+        self, coro: Coroutine[object, object, BackendResult], timeout_s: float | None = None
+    ) -> BackendResult:
         try:
-            async with asyncio.timeout(self._call_timeout):
+            async with asyncio.timeout(self._call_timeout if timeout_s is None else timeout_s):
                 return await coro
         except TimeoutError as exc:
             raise _Refusal(ErrorCategory.TIMEOUT, "backend call timed out", retryable=True) from exc

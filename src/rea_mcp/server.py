@@ -39,6 +39,8 @@ from mcp.server.stdio import stdio_server
 from mcp.shared.exceptions import MCPError
 
 from rea_mcp.adapters.ghidra import GhidraBackend
+from rea_mcp.adapters.ghidra_headless import SETTINGS_ENV as HEADLESS_ENV
+from rea_mcp.adapters.ghidra_headless import GhidraHeadlessBackend, HeadlessSettings, SettingsError
 from rea_mcp.adapters.ida_free import IdaFreeBackend
 from rea_mcp.adapters.ida_pro import IdaProBackend
 from rea_mcp.adapters.podman_runner import PodmanScriptRunner
@@ -96,7 +98,7 @@ _SESSION_ID: Final = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 KNOWN_ENV: Final = frozenset({
     ROOTS_ENV, IDA_PRO_URL_ENV, IDA_FREE_URL_ENV, GHIDRA_URL_ENV, LEDGER_DIR_ENV, LEDGER_FOREIGN_ENV,
     KNOWLEDGE_DIR_ENV, REDACT_ARTIFACTS_ENV, AUDIT_ENV, AUTO_GRANT_ENV, SESSION_ID_ENV,
-    OVERRIDE_ENV, ALLOW_ENV, KEYFILE_ENV,
+    OVERRIDE_ENV, ALLOW_ENV, KEYFILE_ENV, *HEADLESS_ENV,
 })
 
 RESOURCE_NOT_FOUND: Final = -32002
@@ -185,6 +187,7 @@ class ServerConfig:
     ida_pro_url: str | None
     ida_free_url: str | None
     ghidra_url: str | None
+    headless: HeadlessSettings | None  # None: headless Ghidra is off (the default)
     knowledge_dir: Path | None
     audit_log: Path | None
     session_id: str | None  # stable id => the durable ledger resumes across restarts
@@ -236,6 +239,11 @@ def load_config(env: Mapping[str, str]) -> ServerConfig:
         raise ConfigError(f"{SESSION_ID_ENV}: use 1-64 letters, digits, '_' or '-'")
     if session_id is None and policy.ledger_dir is not None:
         session_id = DEFAULT_LEDGER_SESSION  # stdio serves one connection; the journal is bound to the workspace
+    try:
+        headless_settings = HeadlessSettings.from_environ(env)
+    except SettingsError as exc:
+        raise ConfigError(str(exc)) from exc
+    headless = headless_settings if HeadlessSettings.enabled(env) else None
     knowledge = Path(env[KNOWLEDGE_DIR_ENV]) if env.get(KNOWLEDGE_DIR_ENV) else None
     warnings += [
         f"unrecognized setting {name} (ignored)"
@@ -247,6 +255,7 @@ def load_config(env: Mapping[str, str]) -> ServerConfig:
         ida_pro_url=_loopback(env, IDA_PRO_URL_ENV),
         ida_free_url=_loopback(env, IDA_FREE_URL_ENV),
         ghidra_url=_loopback(env, GHIDRA_URL_ENV),
+        headless=headless,
         knowledge_dir=knowledge,
         audit_log=audit,
         session_id=session_id,
@@ -387,6 +396,8 @@ class ReaApp:
                 backends.append(GhidraBackend.connect_to(config.ghidra_url))
         except SecurityDenied as exc:  # unreachable after load_config; kept so construction itself fails closed
             raise ConfigError(exc.message) from exc
+        if config.headless is not None:
+            backends.append(GhidraHeadlessBackend(config.headless, environ=env))
         backends.extend(extra_backends)
         self._backends: tuple[DisassemblerBackend, ...] = tuple(backends)  # embedding/test seam: already-constructed, caller-vetted backends
         runner: IsolatedScriptRunner | None = None

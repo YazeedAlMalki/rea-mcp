@@ -149,6 +149,7 @@ class BackendKind(StrEnum):
     IDA_PRO = "ida_pro"
     IDA_FREE = "ida_free"
     GHIDRA = "ghidra"
+    GHIDRA_HEADLESS = "ghidra_headless"
 
 
 class SecurityTier(StrEnum):
