@@ -104,7 +104,7 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   - If the spread check fails again: stop and go back to Yazeed; no more rebuilds or recalibrations.
   - Left after `SPREAD OK`: commit the summary, finish `PROOF.md`, Layer B check. Layer C and the `phase-8` tag are
     Yazeed's. Phase 9 is drafted only; under Plan D (see Decisions) it no longer waits for Phase 8 approval.
-- **Phase 9 (headless Ghidra, branch `phase-9` from `bench-freeze`; built 2026-12-16, NOT approved yet):** plan
+- **Phase 9 (headless Ghidra, branch `phase-9` from `bench-freeze`; built 2026-12-16, approved by Yazeed 2026-12-17, tag `phase-9-provisional`; unmeasured under Plan D):** plan
   `docs/plans/rea-mcp-phase-9-plan-2026-12-16.md` (Yazeed's 6 decisions in it). `REA_GHIDRA_HEADLESS=on` runs
   Ghidra 12.1.4 in rootless Podman, image `localhost/rea-ghidra:12.1.4` built on ym-dell from the pinned inputs in
   `C:\Users\yazz9\workspace\rea-data\sandbox-inputs` (`python -m rea_mcp.ghidra_image build --inputs <that>`).
