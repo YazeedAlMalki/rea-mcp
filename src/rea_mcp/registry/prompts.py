@@ -1,6 +1,6 @@
 """Built-in methodology playbooks, served as MCP prompts and as ``rea://prompts/{name}`` resources.
 
-The five playbooks are original text written for this server's capability model. They follow the
+The six playbooks are original text written for this server's capability model. They follow the
 shape of the community prompt collections this project consolidates (JoasASantos/REA-Prompts:
 phase-ordered, evidence-first reverse-engineering prompts; aicodeking/leanrea: token-lean,
 dedup-aware tool use) but copy none of their wording, because the point of a playbook here is that
@@ -77,8 +77,8 @@ OPERATING_RULES: Final = """\
 **The four tools.** You have exactly these, and nothing else reaches the disassembler:
 - `rea_capabilities`: call it first. It lists every capability, its tier, and whether it is enabled
   right now. Never assume a capability exists; plan around what is enabled.
-- `rea_query`: read-only analysis (decompile, disasm, xrefs, listings, search, byte reads, source
-  reads, hotspot scans, ledger views). This is where most of the work happens.
+- `rea_query`: read-only analysis (decompile, disasm, xrefs, listings, search, byte reads, file triage,
+  source reads, hotspot scans, ledger views). This is where most of the work happens.
 - `rea_mutate`: ledger notes need no approval. Edits to the disassembler database (rename, comment,
   type, structural edits) require the human's per-session approval; if it is refused, say so and
   continue read-only. Do not retry a refused edit.
@@ -239,7 +239,33 @@ REVIEW: Final = Playbook(
     ),
 )
 
-PLAYBOOKS: Final[tuple[Playbook, ...]] = (TRIAGE, CRYPTO, PROTOCOL, VULNERABILITY, REVIEW)
+FIRST_FIVE: Final = Playbook(
+    name="first-five-minutes",
+    title="The first five minutes on an unknown file",
+    description="Identify a file with the sandbox's triage tools before opening it in a disassembler.",
+    steps=(
+        "Call `rea_capabilities`. The triage capabilities need the sandbox; if they are disabled, say so and "
+        "continue with `triage-binary` on an open database instead.",
+        "Identify it: `file_identify` with the file as `input_path`. Note its SHA-256, size and type, and every "
+        "packer, protector, compiler and linker Detect It Easy names. A detection is a tool's verdict: record it "
+        "as a fact citing the fragment, not as proof of what the code does.",
+        "Read the container: `pe_elf_info` for the header, sections, imports and exports, then `entropy_map`. "
+        "A section near 8 bits per byte, a tiny import table or a named packer means packed or encrypted: "
+        "declare a `packed_or_encrypted` gap and say what is hidden, instead of guessing at it.",
+        "Ask what it does: `capa_scan` lists capabilities with their ATT&CK and MBC ids. Each rule hit is a "
+        "lead to check in code, so record it as a hypothesis with the address that would settle it. capa "
+        "refuses some packed files; that refusal is itself evidence.",
+        "Get its words: `floss_strings` (start with `kinds` [\"decoded\", \"stack\", \"tight\"], which plain "
+        "string listings miss, then `static` with a larger `min_length`). If the operator set up rules, "
+        "`yara_scan` too.",
+        "Only now open it: `open_database` (it is read-only and runs in the sandbox). Call `signature_match` to "
+        "set aside library functions FunctionID recognised, so you read only the code that is the target's own.",
+        "Choose the next playbook from what you found (crypto, protocol, vulnerability surface) and state why. "
+        "Everything not yet looked at is a gap.",
+    ),
+)
+
+PLAYBOOKS: Final[tuple[Playbook, ...]] = (TRIAGE, CRYPTO, PROTOCOL, VULNERABILITY, REVIEW, FIRST_FIVE)
 _BY_NAME: Final[Mapping[str, Playbook]] = {p.name: p for p in PLAYBOOKS}
 
 

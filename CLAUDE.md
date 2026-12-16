@@ -111,6 +111,14 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   Contract tests: `$env:REA_GHIDRA_CONTRACT="1"; pytest -m ghidra` (ym-dell only, needs `podman machine start`).
   The bench has `--agent rea-mcp` / `--agent ghidramcp`, never run (OWED rows 5-7). Podman machine memory was not
   raised: WSL refuses it and the VM already has 16 GB.
+- **Phase 10 (triage layer, branch `phase-10` from `phase-9-provisional`; built 2026-12-17, NOT approved yet):**
+  plan `docs/plans/rea-mcp-phase-10-plan-2026-12-17.md` (Yazeed's 5 decisions in it). Built in the worktree
+  `C:\Users\yazz9\workspace\rea-mcp-phase-10` (own `.venv`). Seven read-only capabilities: six file checks
+  (`adapters/triage.py` + `triage_worker/`, one throwaway container per call) and `signature_match` (Ghidra
+  FunctionID). One image, now `localhost/rea-sandbox:1` (replaces Phase 9's `rea-ghidra:12.1.4`), with the eight
+  pinned inputs in `rea-data\sandbox-inputs` (DIE is the 3.21 portable `diec` plus the 4.0.0 AppImage's
+  libraries). `yara_scan` needs `REA_YARA_RULES`; none shipped. Owed: OWED rows 8 and 17. In Git Bash, give podman
+  `/paths` with `MSYS_NO_PATHCONV=1`.
 - Side project spun out of this one: using rea-mcp to reverse-engineer SelfCAD led to a decision to recreate
   its AI Image-to-3D feature as an independent, model-agnostic app — that became **modelsmith**
   (`C:\Users\yazz9\workspace\modelsmith`, separate repo, its own CLAUDE.md/README). Don't conflate the two:

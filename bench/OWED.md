@@ -37,7 +37,8 @@ When an item is measured: record the run id and the result in its row, then move
 | 13 | 15 | D1 bar: rea-mcp median solve rate >= GhidraMCP-alone + 15 points, no rise in false-claim rate | Items 5 and the final-build run | owed |
 | 14 | 15 | Clean-machine install: on `yamal` or a fresh Windows VM, following only the README, one benchmark task is solved | An agent run on the clean machine | owed |
 | 15 | 15 | Reproduction: a fresh session runs the published command and gets results within the G7 tolerance | A second full run | owed |
-| 16 | 15 | Final benchmark table published in the README, PyPI release | Blocked by Plan D until rows 1-15 are settled | owed |
+| 16 | 15 | Final benchmark table published in the README, PyPI release | Blocked by Plan D until rows 1-15 and 17 are settled | owed |
+| 17 | 10 | Triage tier: solve rate improves over Phase 9 | Measured run. The frozen benchmark has no tier named triage (its tiers are crackme, crypto, packed and real_app), so which tasks count is Yazeed's call at measuring time; row 8 (packed) is the closest | owed |
 
 ## Settled
 

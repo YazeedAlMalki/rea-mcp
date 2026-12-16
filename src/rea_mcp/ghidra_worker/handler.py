@@ -238,6 +238,7 @@ class Handler:
             return Reply(text=p.set_type(target, _int(a, "address"), _str(a, "declaration"), _opt_str(a, "variable_name")))
         handlers: Mapping[str, Callable[[], Reply]] = {
             "search_functions": lambda: Reply(records=_page(p.search_functions(_str(a, "pattern")), a)),
+            "signature_match": lambda: Reply(records=_page(p.signature_matches(), a)),
             "find_regex": lambda: Reply(records=_page(p.find_regex(_regex(_str(a, "pattern"))), a)),
             "find_bytes": lambda: Reply(records=_page(p.find_bytes(*parse_byte_pattern(_str(a, "pattern"))), a)),
             "get_bytes": lambda: Reply(text=p.get_bytes(_int(a, "address"), _int(a, "size", low=1, high=4_096)).hex()),

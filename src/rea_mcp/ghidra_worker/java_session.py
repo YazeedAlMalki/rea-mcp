@@ -55,6 +55,7 @@ DECOMPILE_TIMEOUT_S = 60
 MAX_RECORDS = 5_000
 MAX_INSTRUCTIONS = 4_000
 _STRING_CHARS = 512
+FUNCTION_ID_CATEGORY = "Function ID Analyzer"  # the bookmark category FunctionID leaves on each match (Ghidra 12.1.4)
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,6 +241,17 @@ class JavaProgram:
 
     def search_functions(self, needle: str) -> Iterable[Record]:
         return self.listing("functions", needle)
+
+    def signature_matches(self) -> Iterable[Record]:
+        """Functions the FunctionID analyzer named during auto-analysis: it leaves one Analysis bookmark each."""
+        functions = self._p.getFunctionManager()
+        for mark in self._p.getBookmarkManager().getBookmarksIterator("Analysis"):
+            if mark.getCategory() != FUNCTION_ID_CATEGORY:
+                continue
+            function = functions.getFunctionAt(mark.getAddress())
+            if function is not None:
+                yield {"name": function.getName(), "address": hex_address(mark.getAddress().getOffset()),
+                       "match": mark.getComment().split(",", 1)[0].strip()}
 
     def find_regex(self, pattern: str) -> Iterable[Record]:
         compiled = re.compile(pattern)

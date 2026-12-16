@@ -477,6 +477,7 @@ def test_prompts_list_and_get_over_the_protocol(tmp_path: Path) -> None:
     names, texts = run(app, body)
     assert names == list(prompt_names()) == [
         "triage-binary", "crypto-audit", "protocol-reconstruction", "vulnerability-surface-audit", "evidence-review",
+        "first-five-minutes",
     ]
     for text in texts:
         for tool in ("rea_query", "rea_mutate", "rea_privileged", "rea_capabilities"):

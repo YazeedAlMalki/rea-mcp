@@ -139,10 +139,13 @@ rea-mcp-convert-txt PATH [PATH ...] [--delete-rejected]
 | `REA_IDA_PRO_URL` | IDA Pro bridge (`ida-pro-mcp`), loopback only. A backend that is not configured is never contacted. |
 | `REA_IDA_FREE_URL` | IDA Free bridge, loopback only. |
 | `REA_GHIDRA_URL` | GhidraMCP bridge, loopback only. GhidraMCP **2.0** (JSON replies, `/functions`) and 1.x (plain text, `/methods`) are told apart by `GET /health`; the doctor names the dialect and the open program. 2.0 needs a program open in a CodeBrowser. Default port 8080. |
-| `REA_GHIDRA_HEADLESS=on` | Headless Ghidra in the rootless Podman sandbox (off by default). Needs the image built by `python -m rea_mcp.ghidra_image build`; see "Headless Ghidra". |
+| `REA_GHIDRA_HEADLESS=on` | The rootless Podman sandbox (off by default): headless Ghidra and triage. Needs the image built by `python -m rea_mcp.ghidra_image build`; see "Headless Ghidra" and "Triage". |
 | `REA_GHIDRA_OUTPUT_DIR` | Where `save_database` writes patched copies (default `~/.rea-mcp/ghidra-exports`). Each save is a new file; nothing is ever overwritten. |
 | `REA_BATCH_MAX_FILES` | Most files `open_database` takes from one folder (default 50). |
 | `REA_BATCH_MAX_MB` | Most megabytes those files may add up to (default 500). A batch over either limit is refused before anything starts. |
+| `REA_YARA_RULES` | Absolute path of a folder of your own YARA rules (`.yar`, `.yara`); turns on `yara_scan`. None are shipped. |
+| `REA_YARA_MAX_FILES` | Most rule files `yara_scan` compiles from that folder (default 5,000). |
+| `REA_YARA_MAX_MB` | Most megabytes those rule files may add up to (default 50). A folder over either limit is refused. |
 | `REA_LEDGER_DIR` | Persist ledgers here. Journals are bound to the workspace (BLAKE3 of the normalized roots). |
 | `REA_SESSION_ID` | Stable session id (default `default` when `REA_LEDGER_DIR` is set, else random per process). |
 | `REA_LEDGER_ALLOW_WORKSPACE_MISMATCH=1` | Load a journal written for a different workspace. |
@@ -161,17 +164,17 @@ Bad settings stop startup with a message on stderr; unrecognized `REA_*` names p
 | Tool | Tier | Capabilities | Approval |
 |---|---|---|---|
 | `rea_capabilities` | n/a | Lists every capability, its tier and whether it is enabled now. Takes no arguments; call it first. | none |
-| `rea_query` | read-only (28) | `decompile`, `disasm`, `xrefs_to`, `xrefs_from`, `callees`, `basic_blocks`, `stack_frame`, `function_info`, `callgraph`, `read_struct`, `list_*`, `search_functions`, `find_regex`, `find_bytes`, `get_bytes`, `scan_hotspots`, `source_outline`, `source_read`, `ledger_list`, `ledger_get`, `ledger_summary` | none |
+| `rea_query` | read-only (35) | `decompile`, `disasm`, `xrefs_to`, `xrefs_from`, `callees`, `basic_blocks`, `stack_frame`, `function_info`, `callgraph`, `read_struct`, `signature_match`, `list_*`, `search_functions`, `find_regex`, `find_bytes`, `get_bytes`, triage (`file_identify`, `pe_elf_info`, `entropy_map`, `capa_scan`, `floss_strings`, `yara_scan`), `scan_hotspots`, `source_outline`, `source_read`, `ledger_list`, `ledger_get`, `ledger_summary` | none |
 | `rea_mutate` | mutate-safe (22) | Evidence ledger: `ledger_record_fact`, `ledger_record_hypothesis`, `ledger_promote`, `ledger_refute`, `ledger_declare_gap`, `ledger_close_gap`, `import_sarif`. Database edits: `rename_symbol`, `rename_variable`, `set_comment`, `set_type`, `set_function_prototype`, `set_variable_type`, `declare_type`, `add_bookmark`, `define_function`, `define_code`, `undefine`, `declare_stack_var`, `delete_stack_var`, `open_database`, `close_database` | ledger: none; database edits: user, once per session |
 | `rea_privileged` | privileged (6) | `script_eval` (rootless Podman sandbox); `patch_bytes`, `patch_asm`, `save_database` (headless Ghidra: the sandbox's copy, saved as a new file); `write_memory`, `debugger_control` are planned (no backend) | hard-disabled until the operator enables each one |
 
 ### What actually works today (Ghidra only)
 
 The tiers above list every capability the protocol knows. This table is what `rea_capabilities` reports on the
-supported setup: headless Ghidra (`REA_GHIDRA_HEADLESS=on`, see "Headless Ghidra") and GhidraMCP 2.0, plus the
-built-in evidence engine. Headless Ghidra alone, with the Ghidra GUI closed, enables the same set. A test
-(`tests/test_capability_table.py`) keeps it in step with the code.
-Totals: **50 enabled, 3 disabled until allow-listed, 2 planned, 1 off by default.**
+supported setup: the sandbox (`REA_GHIDRA_HEADLESS=on`: headless Ghidra and triage, see "Headless Ghidra" and
+"Triage") and GhidraMCP 2.0, plus the built-in evidence engine. The sandbox alone, with the Ghidra GUI closed,
+enables the same set. A test (`tests/test_capability_table.py`) keeps it in step with the code.
+Totals: **56 enabled, 3 disabled until allow-listed, 2 planned, 1 off by default, 1 off until rules are set.**
 The IDA Pro / IDA Free adapters are frozen (kept in the code, not tested or documented as working); nothing in
 this table needs them.
 
@@ -180,6 +183,8 @@ this table needs them.
   `REA_PRIVILEGED_OVERRIDE` and names it in `REA_PRIVILEGED_ALLOW`; every attempt is audited.
 - **planned**: no adapter implements it yet. Listed so the protocol is stable; never enabled.
 - **off by default**: implemented, but hard-disabled until the operator turns it on (see `script_eval` below).
+- **off until rules are set**: `yara_scan` needs a folder of the operator's own YARA rules in `REA_YARA_RULES`;
+  none are shipped.
 
 | Capability | Tier | Status |
 |---|---|---|
@@ -211,6 +216,13 @@ this table needs them.
 | `get_bytes` | read-only | enabled |
 | `callgraph` | read-only | enabled |
 | `read_struct` | read-only | enabled |
+| `signature_match` | read-only | enabled |
+| `file_identify` | read-only | enabled |
+| `pe_elf_info` | read-only | enabled |
+| `entropy_map` | read-only | enabled |
+| `capa_scan` | read-only | enabled |
+| `floss_strings` | read-only | enabled |
+| `yara_scan` | read-only | off until rules are set |
 | `rename_symbol` | mutate-safe | enabled |
 | `rename_variable` | mutate-safe | enabled |
 | `set_comment` | mutate-safe | enabled |
@@ -261,9 +273,13 @@ per call, and every later call on that database goes to it. The server process n
   are imported into one project, the EXE first, and imports are linked to the DLLs of the same name. Hidden
   entries, links and sub-folders are skipped and listed. Each program gets its own database id.
 
-Build the image once (no admin, nothing downloaded during the build). Put `ghidra_12.1.4.zip` (the NSA release)
-and `OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz` (Temurin 21) in one folder; the build checks both
-against the SHA-256 values pinned in `src/rea_mcp/ghidra_image.py` first:
+Build the image (`localhost/rea-sandbox:1`) once: no admin, nothing downloaded during the build. Put its eight
+inputs in one folder; the build checks each against the size and SHA-256 pinned in `src/rea_mcp/ghidra_image.py`
+first. They are `ghidra_12.1.4.zip` (the NSA release), `OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz`
+(Temurin 21), `die_3.21_portable_Ubuntu_20.04_amd64.tar.gz` and `Detect_It_Easy-4.0.0-x86_64.AppImage` (Detect It
+Easy; the AppImage supplies only libraries), `capa-v10.0.0-linux.zip`, `floss-v3.2.0-linux.zip`, and the wheels
+`lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl` and
+`yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl`:
 
 ```powershell
 podman machine start
@@ -275,10 +291,33 @@ python -m rea_mcp.ghidra_image check
 Ghidra run on demand: `$env:REA_GHIDRA_CONTRACT = "1"; pytest -m ghidra` (with that variable set, a test that
 cannot run fails instead of skipping).
 
+### Triage
+
+Six file checks that need no database, also in the sandbox (the same switch and image). Give each an `input_path`
+(a file under `REA_ALLOWED_ROOTS`); results are paged.
+
+| Capability | Tool | Returns |
+|---|---|---|
+| `file_identify` | Detect It Easy 3.21 | SHA-256, size, magic, and what DIE detects: packer, compiler, linker, protector |
+| `pe_elf_info` | LIEF 1.0.0 | Header, sections (with entropy), imports, exports of a PE or ELF file |
+| `entropy_map` | built in | Entropy per window (`window`, default 4,096 bytes; widened so a file has at most 4,096 windows) |
+| `capa_scan` | capa 10.0.0 | Capabilities with their ATT&CK and MBC ids and match counts (library rules left out) |
+| `floss_strings` | FLOSS 3.2.0 | Static, stack, tight and decoded strings (`kinds`, `min_length`) |
+| `yara_scan` | yara-python 4.5.4 | Matches of your rules in `REA_YARA_RULES` |
+
+Each call starts its own container with the headless locks (no network, read-only root, all capabilities dropped,
+user 65534, 3 GiB, 2 CPUs) and is removed after its one answer. The file, the rules and the worker code are
+mounted read-only and `noexec`. capa and FLOSS are one-file programs that unpack themselves before they run, so
+they get one scratch tmpfs that allows running programs (`/run/tools`, 512 MiB, wiped with the container); `/tmp`
+does not. The server only reads the file's size and date: a result is kept in memory for the next pages and run
+again if the file changes. `signature_match` (headless Ghidra, on an open database) lists the functions Ghidra's
+FunctionID recognised as library code.
+
 Every call is `{"args": {"capability": "...", ...}, "control": {...}}`, with optional top-level `database` and
 `backend`. `control` carries `receipt_id`, `known_hashes` and `token_budget`; results report `meta.next_cursor`,
 `meta.truncated` and `meta.result_complete`. Results are compact JSON text (no `structuredContent`). Prompts:
-`triage-binary`, `crypto-audit`, `protocol-reconstruction`, `vulnerability-surface-audit`, `evidence-review`.
+`triage-binary`, `crypto-audit`, `protocol-reconstruction`, `vulnerability-surface-audit`, `evidence-review`,
+`first-five-minutes`.
 Resources: `rea://index`, `rea://prompts/{name}`, `rea://cases/{category}[/{path}]`, `rea://search/{query}`.
 
 ## Install as a plugin or plain server

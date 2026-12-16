@@ -62,6 +62,10 @@ class FakeProgram:
             rows = [{"name": f"{kind}-entry"}]
         return [r for r in rows if name_filter is None or name_filter in str(r.get("name", ""))]
 
+    def signature_matches(self) -> Iterable[Record]:
+        return [{"name": n, "address": hex_address(a), "match": "Library Function - Single Match"}
+                for a, n in ((0x140000F00, "_onexit"), (0x140000F40, "atexit"))]
+
     def search_functions(self, needle: str) -> Iterable[Record]:
         return [{"name": n, "address": hex_address(a)} for a, n in sorted(self.functions.items()) if needle.lower() in n.lower()]
 

@@ -67,6 +67,7 @@ from rea_mcp.core.models import (
     ScriptEvalArgs,
     SecurityTier,
     ToolResponse,
+    TRIAGE_FILE_ARGS,
     content_hash,
 )
 from rea_mcp.core.security import (
@@ -545,6 +546,10 @@ class CapabilityRouter:
             resolved = resolve_under_roots(args.input_path, roots)
             if not (resolved.is_file() or resolved.is_dir()):  # a folder is a batch; adapters say if they take one
                 raise SecurityDenied(ErrorCategory.DENIED_PATH, "input path is not a regular file or folder")
+        elif isinstance(args, TRIAGE_FILE_ARGS):
+            resolved = resolve_under_roots(args.input_path, roots)
+            if not resolved.is_file():  # metadata only: the file itself is read inside the sandbox
+                raise SecurityDenied(ErrorCategory.DENIED_PATH, "input path is not a regular file")
         elif isinstance(args, SaveDatabaseArgs) and args.path is not None:
             resolved = resolve_under_roots(args.path, roots)
 

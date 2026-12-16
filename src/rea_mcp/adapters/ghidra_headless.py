@@ -6,7 +6,7 @@ The server never opens a target file. ``open_database`` starts one container per
       --memory=3g --memory-swap=3g --cpus=2 --pids-limit=512 --pull=never --user=65534:65534
       --tmpfs=/tmp:... noexec --tmpfs=/project:... noexec
       --volume=<target>:/target/<name>:ro ... --volume=<worker>:/opt/rea/ghidra_worker:ro
-      localhost/rea-ghidra:12.1.4 python3 -I -c <start the worker>
+      localhost/rea-sandbox:1 python3 -I -c <start the worker>
 
 Inside, the worker (``rea_mcp.ghidra_worker``) imports the targets into a Ghidra project on a tmpfs and answers JSON
 lines on stdin/stdout, its only channel: no socket, no network, no writable host folder. Edits change that
@@ -65,6 +65,7 @@ from rea_mcp.core.models import (
     PatchBytesArgs,
     SaveDatabaseArgs,
     SearchArgs,
+    SignatureMatchArgs,
     SecurityTier,
     SetCommentArgs,
 )
@@ -102,6 +103,7 @@ READS: Final[frozenset[Capability]] = frozenset({
     Capability.LIST_FUNCTIONS, Capability.LIST_GLOBALS, Capability.LIST_SEGMENTS, Capability.LIST_IMPORTS,
     Capability.LIST_EXPORTS, Capability.LIST_STRINGS, Capability.LIST_NAMESPACES, Capability.SEARCH_FUNCTIONS,
     Capability.FIND_REGEX, Capability.FIND_BYTES, Capability.GET_BYTES, Capability.CALLGRAPH, Capability.READ_STRUCT,
+    Capability.SIGNATURE_MATCH,
 })
 EDITS: Final[frozenset[Capability]] = frozenset({
     Capability.OPEN_DATABASE, Capability.CLOSE_DATABASE, Capability.RENAME_SYMBOL, Capability.RENAME_VARIABLE,
@@ -187,7 +189,7 @@ class Selection:
     skipped: tuple[tuple[str, str], ...]  # (entry name, reason)
 
 
-def _container_name(path: Path, taken: set[str], index: int) -> str:
+def container_name(path: Path, taken: set[str], index: int) -> str:
     name = path.name if _SAFE_NAME.fullmatch(path.name) else f"file{index}.bin"
     while name.lower() in taken:
         name = f"_{name}"
@@ -201,7 +203,7 @@ def select_targets(path: Path, settings: HeadlessSettings) -> Selection:
     Only the folder listing and each entry's metadata are read here; no target file is opened by the server.
     """
     if not path.is_dir():
-        return Selection((TargetFile(path, _container_name(path, set(), 0)),), ())
+        return Selection((TargetFile(path, container_name(path, set(), 0)),), ())
     root = path.resolve()
     chosen: list[Path] = []
     skipped: list[tuple[str, str]] = []
@@ -234,7 +236,7 @@ def select_targets(path: Path, settings: HeadlessSettings) -> Selection:
         )
     chosen.sort(key=lambda p: (p.suffix.lower() != ".exe", p.name.lower()))  # the first EXE is the primary
     taken: set[str] = set()
-    files = tuple(TargetFile(p, _container_name(p, taken, i)) for i, p in enumerate(chosen))
+    files = tuple(TargetFile(p, container_name(p, taken, i)) for i, p in enumerate(chosen))
     return Selection(files, tuple(skipped))
 
 
@@ -243,7 +245,29 @@ def select_targets(path: Path, settings: HeadlessSettings) -> Selection:
 # --------------------------------------------------------------------------- #
 
 
-def _mount_source(path: PurePath, windows: bool) -> str:
+async def sandbox_problems(
+    podman: str | None,
+    *,
+    geteuid: Callable[[], int],
+    windows: bool,
+    launcher: ProcessLauncher,
+    env: Mapping[str, str],
+    image_check: Callable[[str], list[str]],
+) -> list[str]:
+    """Why the sandbox cannot run (no podman, root, no local rootless machine, wrong image); empty when it can."""
+    if podman is None:
+        return ["podman is not installed"]
+    if geteuid() == 0:
+        return ["refusing to run as root: rootless podman is required"]
+    if windows:
+        try:
+            await check_podman_machine(launcher, podman, env)
+        except SandboxUnavailableError as exc:
+            return [exc.message]
+    return await asyncio.to_thread(image_check, podman)
+
+
+def mount_source(path: PurePath, windows: bool) -> str:
     source = machine_path(path, windows=windows)
     if not _MOUNT_SOURCE.fullmatch(source):
         raise SandboxUnavailableError("a path to mount contains characters podman cannot take safely (':' or ',')")
@@ -262,8 +286,8 @@ def build_worker_argv(
 ) -> tuple[str, ...]:
     """Every flag of the sandbox, in one place (the tests check each one)."""
     ro = "ro" if windows else "ro,Z"  # a Windows drive mount cannot be SELinux-relabelled
-    volumes = [f"--volume={_mount_source(t.host, windows)}:/target/{t.name}:{ro}" for t in targets]
-    volumes.append(f"--volume={_mount_source(worker_dir, windows)}:{WORKER_MOUNT}:{ro}")
+    volumes = [f"--volume={mount_source(t.host, windows)}:/target/{t.name}:{ro}" for t in targets]
+    volumes.append(f"--volume={mount_source(worker_dir, windows)}:{WORKER_MOUNT}:{ro}")
     return (
         podman, "run", "--rm", "-i", f"--name={name}",
         "--network=none",
@@ -463,19 +487,10 @@ class GhidraHeadlessBackend:
         async with self._start_lock:
             if self._ready:
                 return
-            problems: list[str] = []
-            if self._podman is None:
-                problems.append("podman is not installed")
-            elif self._geteuid() == 0:
-                problems.append("refusing to run as root: rootless podman is required")
-            else:
-                if self._windows:
-                    try:
-                        await check_podman_machine(self._launcher, self._podman, self._env)
-                    except SandboxUnavailableError as exc:
-                        problems.append(exc.message)
-                if not problems:
-                    problems += await asyncio.to_thread(self._image_check, self._podman)
+            problems = await sandbox_problems(
+                self._podman, geteuid=self._geteuid, windows=self._windows, launcher=self._launcher, env=self._env,
+                image_check=self._image_check,
+            )
             self._problems = tuple(problems)
             self._ready = not problems
 
@@ -655,7 +670,7 @@ class GhidraHeadlessBackend:
         wire["program"] = program.index
         reply = await self._ask(database, capability.value, wire, self._settings.limits.call_timeout_s)
         items = _items(capability, reply)
-        if isinstance(args, (PagedListArgs, SearchArgs, FindBytesArgs)):
+        if isinstance(args, (PagedListArgs, SearchArgs, FindBytesArgs, SignatureMatchArgs)):
             return window(items, args.limit, call.offset, self._gen.value)
         return BackendResult(items=tuple(items), next_offset=None, generation=self._gen.value)
 

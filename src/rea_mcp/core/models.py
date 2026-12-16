@@ -150,6 +150,7 @@ class BackendKind(StrEnum):
     IDA_FREE = "ida_free"
     GHIDRA = "ghidra"
     GHIDRA_HEADLESS = "ghidra_headless"
+    TRIAGE = "triage"
 
 
 class SecurityTier(StrEnum):
@@ -184,6 +185,14 @@ class Capability(StrEnum):
     GET_BYTES = "get_bytes"
     CALLGRAPH = "callgraph"
     READ_STRUCT = "read_struct"
+    SIGNATURE_MATCH = "signature_match"
+    # READ_ONLY, triage: one tool on one file, in a throwaway sandbox container (no database needed)
+    FILE_IDENTIFY = "file_identify"
+    PE_ELF_INFO = "pe_elf_info"
+    ENTROPY_MAP = "entropy_map"
+    CAPA_SCAN = "capa_scan"
+    FLOSS_STRINGS = "floss_strings"
+    YARA_SCAN = "yara_scan"
     # READ_ONLY, evidence engine (local files / decompiled text / the per-session ledger)
     LEDGER_LIST = "ledger_list"
     LEDGER_GET = "ledger_get"
@@ -405,11 +414,61 @@ class LedgerSummaryArgs(StrictModel):
     episode: EpisodeId = "main"
 
 
+class SignatureMatchArgs(StrictModel):
+    """Functions Ghidra's FunctionID analyzer recognised as known library code during auto-analysis."""
+
+    capability: Literal["signature_match"]
+    cursor: CursorToken | None = None
+    limit: PageLimit = DEFAULT_PAGE_LIMIT
+
+
+class _TriageFileArgs(StrictModel):
+    """One file under ``REA_ALLOWED_ROOTS``; the tool reads it inside the sandbox, never in the server."""
+
+    input_path: PathText
+    cursor: CursorToken | None = None
+    limit: PageLimit = DEFAULT_PAGE_LIMIT
+
+
+class FileIdentifyArgs(_TriageFileArgs):
+    capability: Literal["file_identify"]
+
+
+class PeElfInfoArgs(_TriageFileArgs):
+    capability: Literal["pe_elf_info"]
+
+
+class EntropyMapArgs(_TriageFileArgs):
+    capability: Literal["entropy_map"]
+    window: Annotated[int, Field(strict=True, ge=256, le=1 << 20)] = 4_096
+
+
+class CapaScanArgs(_TriageFileArgs):
+    capability: Literal["capa_scan"]
+
+
+FlossKind = Literal["static", "stack", "tight", "decoded"]
+
+
+class FlossStringsArgs(_TriageFileArgs):
+    capability: Literal["floss_strings"]
+    kinds: Annotated[tuple[FlossKind, ...], Field(min_length=1, max_length=4)] = ("static", "stack", "tight", "decoded")
+    min_length: Annotated[int, Field(strict=True, ge=4, le=64)] = 6
+
+
+class YaraScanArgs(_TriageFileArgs):
+    capability: Literal["yara_scan"]
+
+
+TRIAGE_FILE_ARGS: Final = (FileIdentifyArgs, PeElfInfoArgs, EntropyMapArgs, CapaScanArgs, FlossStringsArgs, YaraScanArgs)
+
 ReadArgs = Annotated[
     ListDatabasesArgs | AddressArgs | DecompileArgs | PagedListArgs | SearchArgs | FindBytesArgs
     | GetBytesArgs | CallgraphArgs | ReadStructArgs
     | SourceOutlineArgs | SourceReadArgs | ScanHotspotsArgs
-    | LedgerListArgs | LedgerGetArgs | LedgerSummaryArgs,
+    | LedgerListArgs | LedgerGetArgs | LedgerSummaryArgs
+    | SignatureMatchArgs | FileIdentifyArgs | PeElfInfoArgs | EntropyMapArgs | CapaScanArgs | FlossStringsArgs
+    | YaraScanArgs,
     Field(discriminator="capability"),
 ]
 
@@ -727,6 +786,8 @@ AnyArgs = (
     | GetBytesArgs | CallgraphArgs | ReadStructArgs | DecompileArgs
     | SourceOutlineArgs | SourceReadArgs | ScanHotspotsArgs
     | LedgerListArgs | LedgerGetArgs | LedgerSummaryArgs
+    | SignatureMatchArgs | FileIdentifyArgs | PeElfInfoArgs | EntropyMapArgs | CapaScanArgs | FlossStringsArgs
+    | YaraScanArgs
     | RecordFactArgs | RecordHypothesisArgs | PromoteArgs | RefuteArgs
     | DeclareGapArgs | CloseGapArgs | ImportSarifArgs
     | OpenDatabaseArgs | CloseDatabaseArgs | RenameSymbolArgs | RenameVariableArgs
@@ -738,7 +799,8 @@ AnyArgs = (
 )
 
 PAGED_ARGS: Final = (
-    PagedListArgs, SearchArgs, FindBytesArgs, SourceOutlineArgs, ScanHotspotsArgs, LedgerListArgs
+    PagedListArgs, SearchArgs, FindBytesArgs, SourceOutlineArgs, ScanHotspotsArgs, LedgerListArgs,
+    SignatureMatchArgs, *TRIAGE_FILE_ARGS,
 )
 EVIDENCE_CAPABILITIES: Final[frozenset[Capability]] = frozenset({
     Capability.LEDGER_LIST, Capability.LEDGER_GET, Capability.LEDGER_SUMMARY,

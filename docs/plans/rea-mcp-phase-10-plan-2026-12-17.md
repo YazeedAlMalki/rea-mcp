@@ -22,11 +22,17 @@ for PR #2's Auto-fix.
 
    | File | Size (bytes) | SHA-256 | Source |
    |---|---|---|---|
+   | `die_3.21_portable_Ubuntu_20.04_amd64.tar.gz` | 27,429,929 | `4d85614dd169c0d23f52084f86e05a503c30429df5fb5ec14de50f23808bc2d4` | github.com/horsicq/DIE-engine release 3.21 |
    | `Detect_It_Easy-4.0.0-x86_64.AppImage` | 48,105,976 | `0191d4c5564dc6602130b9642e695abc0055c471a699d85b7bf03d3a63515a17` | github.com/horsicq/DIE-engine release 4.0.0 |
    | `capa-v10.0.0-linux.zip` | 47,594,454 | `96cb5115f495024a478b0e9f9f77f9027058155589235fbd4c50e7382055fcca` | github.com/mandiant/capa release v10.0.0 |
    | `floss-v3.2.0-linux.zip` | 44,286,277 | `c449366960b688769b6510662cd6db6a3bf9edada4e8a8878056becd324df52c` | github.com/mandiant/flare-floss release v3.2.0 |
    | `lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl` | 3,674,893 | `41ff868f5328fc8e5237a9e1f4718590e0ee9180c1422b3e4948b7116ba4517c` | PyPI `lief` 1.0.0 |
    | `yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl` | 2,332,343 | `e5eae935b05a9f8dc71df55a79c38f52abd93f8840310fe4e0d75fbd78284f24` | PyPI `yara-python` 4.5.4 |
+
+   **Changed while building (Yazeed, "Yes, download both", 2026-12-17):** the 4.0.0 AppImage holds only the GUI
+   (no `diec`), so the console tool comes from the 3.21 portable build, and the AppImage now supplies only the
+   libraries that build needs (`LD_LIBRARY_PATH=/opt/die/lib`). Six inputs instead of five; eight with Ghidra and
+   the JDK.
 2. **One image**, renamed from `localhost/rea-ghidra:12.1.4` to `localhost/rea-sandbox`, holding Ghidra and the
    triage tools. Triage calls start the image with a small Python worker and never start Java.
 3. **Real-tool tests on ym-dell only**, failing on any skip (as Phase 9). GitHub CI (including windows-latest) runs
@@ -50,7 +56,7 @@ Ghidra's FunctionID analyzer named during auto-analysis.
 
 ## Tasks (test-first; each ends with a commit)
 1. **Image.** Pin the five inputs (name, size, SHA-256, image label) next to Ghidra and the JDK; the Containerfile
-   rechecks all seven, unpacks the tools, installs the two wheels with `--no-index`, and smoke-tests each tool at
+   rechecks all eight, unpacks the tools, installs the two wheels with `--no-index`, and smoke-tests each tool at
    build time. Doctor and the backends refuse an image whose labels differ.
 2. **Triage runner.** `podman run` argv with every lock, tested flag by flag; one-shot spawn, one request, stop.
 3. **Capabilities, one at a time** (fake-tool test, then a real-tool contract test on ym-dell): `file_identify`,

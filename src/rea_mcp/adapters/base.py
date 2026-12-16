@@ -56,6 +56,7 @@ from rea_mcp.core.models import (
     RenameSymbolArgs,
     RenameVariableArgs,
     SearchArgs,
+    SignatureMatchArgs,
     SecurityTier,
     SetCommentArgs,
     SetTypeArgs,
@@ -423,6 +424,8 @@ def semantic_args(args: AnyArgs, offset: int, resolved_path: Path | None) -> dic
         if args.filter is not None:
             paged["filter"] = args.filter
         return paged
+    if isinstance(args, SignatureMatchArgs):
+        return {"offset": offset, "limit": args.limit + 1}
     if isinstance(args, (SearchArgs, FindBytesArgs)):
         return {"pattern": args.pattern, "offset": offset, "limit": args.limit + 1}
     if isinstance(args, GetBytesArgs):

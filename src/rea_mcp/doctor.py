@@ -397,7 +397,7 @@ async def smoke_test(env: Mapping[str, str]) -> tuple[Check, ...]:
         playbook = await client.read_resource("rea://prompts/triage-binary")
         playbook_text = playbook.contents[0].text if playbook.contents and hasattr(playbook.contents[0], "text") else ""
         checks.append(Check(
-            "registry (prompts + resources)", len(prompts.prompts) == 5 and "rea_query" in playbook_text,
+            "registry (prompts + resources)", len(prompts.prompts) == 6 and "rea_query" in playbook_text,
             f"{len(prompts.prompts)} prompts, playbook readable",
         ))
     if app.config.knowledge_dir is None:
