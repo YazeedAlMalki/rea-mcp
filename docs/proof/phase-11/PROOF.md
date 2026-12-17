@@ -2,8 +2,10 @@
 
 Branch `phase-11`, from tag `phase-10-provisional` (`1c9ae02`). Plan: `docs/plans/rea-mcp-phase-11-plan-2026-12-17.md`.
 Machine: ym-dell (Windows 11, Podman 5.8.10 rootless on WSL). Every log in this folder except the SelfCAD ones ran on
-commit `bd0280b` and names it. The SelfCAD logs come from the live run described below. No pull request exists yet, so
-there is no CI link; CI has not run on this branch. No tag was made: `phase-11-provisional` is yours to give.
+commit `bd0280b` and names it, except the three `*-after-review` logs and `contract-run-before-codex-fixes.log`, which
+are described in "After the pull request" below. The SelfCAD logs come from the live run described below.
+Pull request: https://github.com/YazeedAlMalki/rea-mcp/pull/3 (against `phase-10`; open, not merged). Yazeed approved
+Phase 11 provisionally on 2026-12-17 (Plan D: unmeasured); tag `phase-11-provisional` is the commit that records it.
 
 The verification document (`rea-mcp-phases-8-15-verification-2026-12-05.md`) was **not readable** from ym-dell. The
 checks below come from the cross-phase plan, as the plan says. Please check them against G1-G9 in that document.
@@ -109,6 +111,45 @@ Not changed, for you to judge:
 - **A target whose name is odd** is renamed `file0.bin` inside the container, so an error can name that instead of
   the original, and the `.wat` stem for `wasm_text` comes from it.
 - **One test-count note** (G2 above): one baseline skip I could not account for.
+
+## After the pull request (2026-12-17)
+
+PR #3 was opened with the Phase 11 work plus a fix to headless Ghidra `disasm`. Codex reviewed it; CI (Ubuntu and
+Windows, Python 3.12 and 3.13) passed on every push.
+
+**Headless `disasm` on a data address (`b1a5e86`).** For an address outside every function, `disasm` listed the
+instructions *from* that address onward, so a data address showed whatever code came next. It now says the address is
+not code; code outside a function still lists from its own instruction. Tests: `tests/test_phase11_java_disasm.py`
+(Java played by fakes; three of five failed before the fix) and one live test,
+`test_disassembling_a_data_address_says_it_is_not_code` in `tests/test_phase9_contract.py`. The live test uses the PE
+header at the image base (data that sits before `.text`) and the banner string. With the old `disasm` it failed:
+real Ghidra returned code from `0x140001000` for the image base. With the fix it passes. My first version of the live
+test used only the banner string, which sits after all the code, so the old code found nothing to list and the test
+did not show the bug; that is why the image-base case was added.
+
+**The two Codex comments (`21448d4`, tests written first).** Both were valid.
+1. *Recovered source-map content must stay readable by `source_read`.* A source named `App.vue`, `App.jsx` or with no
+   suffix (a webpack module) was written under that name, which `source_read` refuses, and the `.map` itself was
+   replaced. Now `managed_worker/sourcemap.py` writes such a source with `.txt` added (`src/App.vue.txt`); names the
+   reader already opens are left alone. The worker's suffix list is a copy of the reader's (the image does not carry the
+   evidence engine); a test keeps the two equal. If the new name collides with another source, the later one is
+   refused and listed in the manifest.
+2. *A multibyte name over 255 bytes ended the whole job on Linux.* `check_relative` limits a segment to 255
+   characters, which a name of 100 CJK characters passes while being 300 bytes. The write raised `ENAMETOOLONG`, not
+   `FileNotFoundError`, and `read_job_stream` discarded the job. Now that one file is refused with a note and the job
+   goes on. Other OS errors (full disk, no permission) still end the job; a test covers that. `check_relative` is
+   unchanged: the byte limit belongs to the host filesystem.
+
+**Live contract tests, `REA_GHIDRA_CONTRACT=1 pytest -m ghidra`, real Ghidra in rootless Podman on ym-dell:**
+
+| Run | Result | Log |
+|---|---|---|
+| Before the Codex fixes, on `b1a5e86` | 30 passed, 0 failed (9 Phase 9, 8 Phase 10, 13 Phase 11) | `contract-run-before-codex-fixes.log` |
+| After, on `21448d4` | **31 passed, 0 failed** (the new live `disasm` test makes 10 for Phase 9) | `contract-run-after-review.log` |
+
+**Whole suite on `21448d4`:** `pytest` 1175 passed, 0 failed, 43 skipped, 8 deselected (`pytest-full-after-review.log`;
+the 43 skips are the 31 contract tests, which run apart, and 12 others: 8 symlink tests that need Developer Mode, 3 POSIX-only, and 1 bench test that needs `REA_BENCH_PRIVATE`, which was not set for this run; see `skips-after-review.log`). `mypy --strict` on src, tests,
+scripts and bench: clean, 125 files (`mypy-after-review.log`). The benchmark was not run.
 
 ## You check (Layer C)
 Open the ledger (`rea_query` `ledger_list`, episode `selfcad`). Confirm that ConfirmedFact `f-81a0ea91f2af` has a
