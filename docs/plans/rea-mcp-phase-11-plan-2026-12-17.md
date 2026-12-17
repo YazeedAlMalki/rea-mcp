@@ -52,16 +52,23 @@ pinned by the SHA-256 we compute. Versions and sizes read from the makers' APIs 
 
 | File | Size (bytes) | Maker's published hash | Source |
 |---|---|---|---|
-| `node-v26.15.0-linux-x64.tar.xz` | read at download | SHA-256 in `SHASUMS256.txt` | nodejs.org/dist/v26.15.0 |
-| `prettier-3.10.3.tgz` | read at download | npm SHA-512 integrity | registry.npmjs.org |
-| `dotnet-runtime-10.0.16-linux-x64.tar.gz` | read at download | SHA-512 in release metadata | builds.dotnet.microsoft.com |
-| `ilspycmd.11.3.0.10298.nupkg` | read at download | NuGet SHA-512 | api.nuget.org (ILSpy 11.3) |
+| `node-v26.15.0-linux-x64.tar.xz` | 34,798,980 | SHA-256 in `SHASUMS256.txt` | nodejs.org/dist/v26.15.0 |
+| `prettier-3.10.3.tgz` | 3,320,483 | npm SHA-512 integrity | registry.npmjs.org |
+| `dotnet-runtime-10.0.16-linux-x64.tar.gz` | 36,689,690 | SHA-512 in release metadata | builds.dotnet.microsoft.com |
+| `ilspycmd.any.11.3.0.10298.nupkg` | 3,538,058 | NuGet SHA-512 (matched) | api.nuget.org (ILSpy 11.3) |
 | `jadx-1.5.7.zip` | 74,766,896 | SHA-256 `1755e424...ebcbf3` (GitHub digest) | github.com/skylot/jadx v1.5.7 |
 | `apktool_3.0.3.jar` | 15,478,013 | SHA-256 `dbf930b0...1f9423` (GitHub digest) | github.com/iBotPeaches/Apktool v3.0.3 |
 | `wabt-1.0.42-linux-x64.tar.gz` | 4,761,911 | SHA-256 `84895407...ab131` (published `.sha256`) | github.com/WebAssembly/wabt 1.0.42 |
+| `libatomic1_14.2.0-19_amd64.deb` | 9,308 | SHA-256 and MD5 in Debian's Packages index (added during Task 1, your yes) | deb.debian.org (trixie) |
 
-About 200 MB in all. Open question, settled in Task 1 by reading the nupkg's `runtimeconfig.json`: ilspycmd 11.3 needs
-which .NET runtime? If it is not 10.x, the runtime row changes and you are told before that file is fetched.
+**Found while building (Task 1).** (1) The NuGet package `ilspycmd` is only a pointer to per-platform packages; the
+real tool is `ilspycmd.any` (framework-dependent, net10.0), which you chose. Its `runtimeconfig.json` needs
+`Microsoft.NETCore.App` 10.0.0, so runtime 10.0.16 fits. (2) The build's smoke test showed Node needs the system
+library `libatomic.so.1`, which the slim base image lacks and cannot install offline; you approved the pinned Debian
+package (same gcc 14.2.0-19 as the base image's libstdc++6). That makes 16 pinned inputs (8 + 8).
+
+Settled open question (was: settled in Task 1 by reading the nupkg's `runtimeconfig.json`: ilspycmd 11.3 needs
+which .NET runtime? Answer: 10.x, so the runtime row stands).
 
 ## Design notes the tasks rely on
 - **Where text goes.** Writers answer with one `job` item (folder relative to the allowed root, so `source_read` accepts
@@ -119,7 +126,7 @@ README, `skills/rea-mcp/SKILL.md`, CHANGELOG, CLAUDE.md, `bench/OWED.md`.
 ### Task 1: Image inputs (11.1)
 **Files:** modify `src/rea_mcp/ghidra_image.py`, `sandbox/ghidra/Containerfile`; create `tests/test_phase11_image.py`.
 **Interfaces:** Produces `NODE_TARBALL, PRETTIER_TGZ, DOTNET_RUNTIME, ILSPY_NUPKG, JADX_ZIP, APKTOOL_JAR, WABT_TGZ:
-PinnedInput` appended to `PINNED_INPUTS` (15 in all), each with label `io.rea-mcp.<name>.sha256`; image paths
+PinnedInput` appended to `PINNED_INPUTS` (16 in all, including `LIBATOMIC_DEB`), each with label `io.rea-mcp.<name>.sha256`; image paths
 `/opt/node`, `/opt/prettier`, `/opt/dotnet`, `/opt/ilspy`, `/opt/jadx`, `/opt/apktool`, `/opt/wabt`.
 - [ ] **Step 1: Download and pin (needs your yes above).** Fetch the seven files; compare each with the maker's
   published hash; compute SHA-256 and size; read the nupkg's `tools/*/any/ilspycmd.runtimeconfig.json` and confirm the
@@ -128,7 +135,7 @@ PinnedInput` appended to `PINNED_INPUTS` (15 in all), each with label `io.rea-mc
   each pin appear in the Containerfile and `expected_labels()`); `test_build_refuses_wrong_hash[pin]` for each of the
   seven (a one-byte-changed copy of the folder: `InputError` naming the file); `test_check_image_flags_missing_label`
   for each new label. Run: they fail (`ImportError` / missing pins).
-- [ ] **Step 3: Implement** the pins in `ghidra_image.py` and the Containerfile: recheck all 15 hashes in the unpack
+- [ ] **Step 3: Implement** the pins in `ghidra_image.py` and the Containerfile: recheck all 16 hashes in the unpack
   stage, unpack with `python3 -I` (`tarfile`, `zipfile`; the nupkg is a zip), copy to the final stage, set
   `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` (no ICU in the image, no network to add it), and smoke-test each tool as
   uid 65534 at build time: `node --version`, `node /opt/prettier/bin/prettier.cjs --version`,

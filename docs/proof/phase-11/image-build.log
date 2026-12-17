@@ -1,0 +1,104 @@
+[1/2] STEP 1/6: FROM docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS unpack
+[1/2] STEP 2/6: COPY ghidra_12.1.4.zip OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz      die_3.21_portable_Ubuntu_20.04_amd64.tar.gz Detect_It_Easy-4.0.0-x86_64.AppImage      capa-v10.0.0-linux.zip floss-v3.2.0-linux.zip      lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl      yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl      node-v26.15.0-linux-x64.tar.xz prettier-3.10.3.tgz dotnet-runtime-10.0.16-linux-x64.tar.gz      ilspycmd.any.11.3.0.10298.nupkg jadx-1.5.7.zip apktool_3.0.3.jar wabt-1.0.42-linux-x64.tar.gz libatomic1_14.2.0-19_amd64.deb /in/
+--> 1ba09a91c440
+[1/2] STEP 3/6: RUN printf '%s  %s\n'       ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db /in/ghidra_12.1.4.zip       bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e /in/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz       4d85614dd169c0d23f52084f86e05a503c30429df5fb5ec14de50f23808bc2d4 /in/die_3.21_portable_Ubuntu_20.04_amd64.tar.gz       0191d4c5564dc6602130b9642e695abc0055c471a699d85b7bf03d3a63515a17 /in/Detect_It_Easy-4.0.0-x86_64.AppImage       96cb5115f495024a478b0e9f9f77f9027058155589235fbd4c50e7382055fcca /in/capa-v10.0.0-linux.zip       c449366960b688769b6510662cd6db6a3bf9edada4e8a8878056becd324df52c /in/floss-v3.2.0-linux.zip       41ff868f5328fc8e5237a9e1f4718590e0ee9180c1422b3e4948b7116ba4517c /in/lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl       e5eae935b05a9f8dc71df55a79c38f52abd93f8840310fe4e0d75fbd78284f24 /in/yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl       8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6 /in/node-v26.15.0-linux-x64.tar.xz       ffa3b7561988ecf005bf73684c2a04364470f11c8c12834224bc8915d797467c /in/prettier-3.10.3.tgz       44eba45968ab7c657bb4eed34de8833c0e682703ab86d0748bb837f0e349f123 /in/dotnet-runtime-10.0.16-linux-x64.tar.gz       5c4ca58e1ce27bcf7fc1b3b73afdf97e40a7132647e59f5d8577c4d0605663c4 /in/ilspycmd.any.11.3.0.10298.nupkg       1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3 /in/jadx-1.5.7.zip       dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423 /in/apktool_3.0.3.jar       84895407a6bbb80e918f33b16b2fb2206021c150b6bc9ff6f761263a745ab131 /in/wabt-1.0.42-linux-x64.tar.gz       212b399aae2f7299203d261a57e49372e09565a9a5ea971905f94a3960366c05 /in/libatomic1_14.2.0-19_amd64.deb     | sha256sum -c -  && mkdir -p /opt/jdk  && tar -xzf /in/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz -C /opt/jdk --strip-components=1  && python3 -I -c 'import os, zipfile; z = zipfile.ZipFile("/in/ghidra_12.1.4.zip"); [os.chmod(z.extract(i, "/opt"), 0o755) if (i.external_attr >> 16) & 0o111 and not i.is_dir() else z.extract(i, "/opt") for i in z.infolist()]'  && mv /opt/ghidra_12.1.4_PUBLIC /opt/ghidra  && rm -rf /opt/ghidra/docs  && find /opt/ghidra -name '*-src.zip' -delete
+/in/ghidra_12.1.4.zip: OK
+/in/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz: OK
+/in/die_3.21_portable_Ubuntu_20.04_amd64.tar.gz: OK
+/in/Detect_It_Easy-4.0.0-x86_64.AppImage: OK
+/in/capa-v10.0.0-linux.zip: OK
+/in/floss-v3.2.0-linux.zip: OK
+/in/lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl: OK
+/in/yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl: OK
+/in/node-v26.15.0-linux-x64.tar.xz: OK
+/in/prettier-3.10.3.tgz: OK
+/in/dotnet-runtime-10.0.16-linux-x64.tar.gz: OK
+/in/ilspycmd.any.11.3.0.10298.nupkg: OK
+/in/jadx-1.5.7.zip: OK
+/in/apktool_3.0.3.jar: OK
+/in/wabt-1.0.42-linux-x64.tar.gz: OK
+/in/libatomic1_14.2.0-19_amd64.deb: OK
+--> 4e68db1cf3f6
+[1/2] STEP 4/6: RUN mkdir -p /tmp/die /opt/die  && tar -xzf /in/die_3.21_portable_Ubuntu_20.04_amd64.tar.gz -C /tmp/die  && mv /tmp/die/die_linux_portable/base /opt/die/bin  && rm -f /opt/die/bin/die /opt/die/bin/diel  && cp /in/Detect_It_Easy-4.0.0-x86_64.AppImage /tmp/die.AppImage && chmod 700 /tmp/die.AppImage  && cd /tmp && ./die.AppImage --appimage-extract > /dev/null  && mv /tmp/squashfs-root/usr/lib /opt/die/lib  && rm -rf /tmp/squashfs-root /tmp/die.AppImage /tmp/die  && mkdir -p /opt/triage  && python3 -I -c 'import os, zipfile; [os.chmod(zipfile.ZipFile(f"/in/{z}").extract(n, "/opt/triage"), 0o755) for z, n in (("capa-v10.0.0-linux.zip", "capa"), ("floss-v3.2.0-linux.zip", "floss"))]'  && chmod -R a+rX,go-w /opt/die /opt/triage
+--> 2ec42c8e2d0a
+[1/2] STEP 5/6: RUN python3 -I - <<'PY' (import os, tarfile, zipfile...)
+--> d56e8f5aec0e
+[1/2] STEP 6/6: RUN chmod -R a+rX,go-w /opt/node /opt/prettier /opt/dotnet /opt/ilspy /opt/jadx /opt/apktool /opt/wabt /opt/libatomic
+--> 29eb525bb805
+[2/2] STEP 1/20: FROM docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+[2/2] STEP 2/20: COPY --from=unpack /opt/jdk /opt/jdk
+--> Using cache e62bdf1567dc49f3e879f9fc4bca03d61efc075951cc9c59c281fbfc1abaa86e
+--> e62bdf1567dc
+[2/2] STEP 3/20: COPY --from=unpack /opt/ghidra /opt/ghidra
+--> Using cache 52b8977988cd235581d3fffb7a0bc3d45475ae8678857949fc70fad878ca4b40
+--> 52b8977988cd
+[2/2] STEP 4/20: COPY --from=unpack /opt/die /opt/die
+--> Using cache 61b68bbe1bd3873765ff4fdd3e00496cc6efce659b313e6d3193e8eedfedbde9
+--> 61b68bbe1bd3
+[2/2] STEP 5/20: COPY --from=unpack /opt/triage /opt/triage
+--> Using cache 2b7b1cbc5ab3c0f8c07d7b4702b333dfb725b4a9d94b7281fd9c7bfc5bcb20af
+--> 2b7b1cbc5ab3
+[2/2] STEP 6/20: COPY --from=unpack /opt/node /opt/node
+--> Using cache 21ea5a257ffc01f0f20b1b9f852b00d3532370442b9550a11e70feb65c2d84dd
+--> 21ea5a257ffc
+[2/2] STEP 7/20: COPY --from=unpack /opt/prettier /opt/prettier
+--> Using cache d3b3d4fa8217e9fdcac3a0a61396e229ef3831183a51b922bf849ce07a60236d
+--> d3b3d4fa8217
+[2/2] STEP 8/20: COPY --from=unpack /opt/dotnet /opt/dotnet
+--> Using cache cf73c7c626ae4a42bc494cb229bd3abbf85c5adb3026fe7df683d4b214fe4ade
+--> cf73c7c626ae
+[2/2] STEP 9/20: COPY --from=unpack /opt/ilspy /opt/ilspy
+--> Using cache 7fbb81bc0f71a9e9d08a7a674c1e1674c930fb04668cdf694eba4a6fea2774ab
+--> 7fbb81bc0f71
+[2/2] STEP 10/20: COPY --from=unpack /opt/jadx /opt/jadx
+--> Using cache c239ad16008319c8fb382a9acc0aaa674a4a1c4b9a7c3295a88be824fdc2fa9a
+--> c239ad160083
+[2/2] STEP 11/20: COPY --from=unpack /opt/apktool /opt/apktool
+--> Using cache d81424dd9c49b01f1b6d1efdf839120dfefc852c4490dcada734b823370289b7
+--> d81424dd9c49
+[2/2] STEP 12/20: COPY --from=unpack /opt/wabt /opt/wabt
+--> Using cache e0b1ba91400b02e226d79100747690f41e92643acabb97b495445eaac1812415
+--> e0b1ba91400b
+[2/2] STEP 13/20: COPY --from=unpack /opt/libatomic/ /usr/lib/x86_64-linux-gnu/
+--> c6db2e627a37
+[2/2] STEP 14/20: COPY --from=unpack /in/lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl      /in/yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl /wheels/
+--> 7dd10640860f
+[2/2] STEP 15/20: ENV JAVA_HOME=/opt/jdk     GHIDRA_INSTALL_DIR=/opt/ghidra     DOTNET_ROOT=/opt/dotnet     DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1     DOTNET_CLI_TELEMETRY_OPTOUT=1     DOTNET_gcServer=0     PATH=/opt/jdk/bin:/opt/node/bin:/opt/dotnet:/opt/jadx/bin:/opt/wabt/bin:/usr/local/bin:/usr/bin:/bin     PYTHONDONTWRITEBYTECODE=1     PYTHONUNBUFFERED=1
+--> beb30d88217b
+[2/2] STEP 16/20: RUN python3 -m pip install --no-index --no-cache-dir --disable-pip-version-check --root-user-action=ignore       --find-links /opt/ghidra/Ghidra/Features/PyGhidra/pypkg/dist pyghidra==3.1.0  && python3 -I -c 'import pyghidra, jpype; print("pyghidra", pyghidra.__version__)'  && python3 -m pip install --no-index --no-deps --no-cache-dir --disable-pip-version-check --root-user-action=ignore       /wheels/lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl       /wheels/yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl  && rm -rf /wheels
+Looking in links: /opt/ghidra/Ghidra/Features/PyGhidra/pypkg/dist
+Processing /opt/ghidra/Ghidra/Features/PyGhidra/pypkg/dist/pyghidra-3.1.0-py3-none-any.whl
+Processing /opt/ghidra/Ghidra/Features/PyGhidra/pypkg/dist/jpype1-1.5.2-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from pyghidra==3.1.0)
+Processing /opt/ghidra/Ghidra/Features/PyGhidra/pypkg/dist/packaging-25.0-py3-none-any.whl (from pyghidra==3.1.0)
+Installing collected packages: packaging, Jpype1, pyghidra
+Successfully installed Jpype1-1.5.2 packaging-25.0 pyghidra-3.1.0
+pyghidra 3.1.0
+Processing /wheels/lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl
+Processing /wheels/yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+Installing collected packages: yara-python, lief
+Successfully installed lief-1.0.0 yara-python-4.5.4
+--> 46eeac941320
+[2/2] STEP 17/20: USER 65534:65534
+--> c27d26a7b7bc
+[2/2] STEP 18/20: WORKDIR /tmp
+--> cf4df632a49a
+[2/2] STEP 19/20: RUN python3 -I -c 'import lief, yara; print("lief", lief.__version__, "yara", yara.__version__)'  && LD_LIBRARY_PATH=/opt/die/lib /opt/die/bin/diec --version  && /opt/triage/capa --version  && /opt/triage/floss --version  && node --version  && node /opt/prettier/bin/prettier.cjs --version  && dotnet /opt/ilspy/ilspycmd.dll --version  && HOME=/tmp jadx --version  && HOME=/tmp java -jar /opt/apktool/apktool.jar --version  && wasm2wat --version
+lief 1.0.0-d05b3499b yara 4.5.4
+die 3.21
+capa 10.0.0
+FIXME - invalid homedir, playing along... ([Errno 13] Permission denied: '/nonexistent')
+floss v3.2.0-0-g69e8ea2
+v26.15.0
+3.10.3
+ilspycmd: 11.3.0.10298
+ICSharpCode.Decompiler: 11.3.0.10298
+1.5.7
+3.0.3
+1.0.42
+--> 62c0248e7508
+[2/2] STEP 20/20: LABEL "io.rea-mcp.ghidra.sha256"="ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db" "io.rea-mcp.jdk.sha256"="bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e" "io.rea-mcp.die.sha256"="4d85614dd169c0d23f52084f86e05a503c30429df5fb5ec14de50f23808bc2d4" "io.rea-mcp.die-libs.sha256"="0191d4c5564dc6602130b9642e695abc0055c471a699d85b7bf03d3a63515a17" "io.rea-mcp.capa.sha256"="96cb5115f495024a478b0e9f9f77f9027058155589235fbd4c50e7382055fcca" "io.rea-mcp.floss.sha256"="c449366960b688769b6510662cd6db6a3bf9edada4e8a8878056becd324df52c" "io.rea-mcp.lief.sha256"="41ff868f5328fc8e5237a9e1f4718590e0ee9180c1422b3e4948b7116ba4517c" "io.rea-mcp.yara.sha256"="e5eae935b05a9f8dc71df55a79c38f52abd93f8840310fe4e0d75fbd78284f24" "io.rea-mcp.node.sha256"="8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6" "io.rea-mcp.prettier.sha256"="ffa3b7561988ecf005bf73684c2a04364470f11c8c12834224bc8915d797467c" "io.rea-mcp.dotnet-runtime.sha256"="44eba45968ab7c657bb4eed34de8833c0e682703ab86d0748bb837f0e349f123" "io.rea-mcp.ilspycmd.sha256"="5c4ca58e1ce27bcf7fc1b3b73afdf97e40a7132647e59f5d8577c4d0605663c4" "io.rea-mcp.jadx.sha256"="1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3" "io.rea-mcp.apktool.sha256"="dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423" "io.rea-mcp.wabt.sha256"="84895407a6bbb80e918f33b16b2fb2206021c150b6bc9ff6f761263a745ab131" "io.rea-mcp.libatomic.sha256"="212b399aae2f7299203d261a57e49372e09565a9a5ea971905f94a3960366c05" "io.rea-mcp.base"="docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+[2/2] COMMIT localhost/rea-sandbox:1
+--> a8fe1eab670c
+Successfully tagged localhost/rea-sandbox:1
+a8fe1eab670c1ab40da85c552a013d60f9f640d062141f80275079a5732d4d91
+exit 0
