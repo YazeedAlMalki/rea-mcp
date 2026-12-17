@@ -77,6 +77,7 @@ def safe_write(root: Path, relative: str, data: bytes) -> Path:
 # --------------------------------------------------------------------------- #
 
 HEADER_MAX_BYTES: Final = 4_096
+NOTES_KEPT: Final = 20_000
 REFUSED_KEPT: Final = 1_000  # refusals listed by name; more are only counted
 _TEXT_CAP: Final = 300
 
@@ -108,9 +109,13 @@ class ManifestEntry:
     path: str  # relative to the job's ``files`` folder
     size: int
     sha256: str  # computed here from the bytes written, never taken from the worker
+    note: str | None = None  # the worker's remark about the file ("not formatted: ..."): untrusted text, capped
 
     def to_json(self) -> dict[str, JsonValue]:
-        return {"path": self.path, "size": self.size, "sha256": self.sha256}
+        record: dict[str, JsonValue] = {"path": self.path, "size": self.size, "sha256": self.sha256}
+        if self.note is not None:
+            record["note"] = self.note
+        return record
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,6 +145,7 @@ class JobFolder:
         self.entries: list[ManifestEntry] = []
         self.refused: list[Refusal] = []
         self.refused_count = 0
+        self._notes: dict[str, str] = {}
         self.truncated: Truncation | None = None
         self.input_sha256: str | None = None
         self._finished = False
@@ -167,8 +173,16 @@ class JobFolder:
         if len(self.refused) < REFUSED_KEPT:
             self.refused.append(Refusal(path[:_TEXT_CAP], why[:_TEXT_CAP]))
 
+    def note(self, path: str, text: str) -> None:
+        """Attach the worker's remark to the file it names (kept for the manifest; a note for an unknown path is dropped)."""
+        if len(self._notes) < NOTES_KEPT:
+            self._notes[path] = text[:_TEXT_CAP]
+
     def finish(self, truncated: Truncation | None, input_sha256: str | None) -> None:
         self.truncated, self.input_sha256 = truncated, input_sha256
+        self.entries = [
+            ManifestEntry(e.path, e.size, e.sha256, self._notes.get(e.path)) for e in self.entries
+        ]
         # One entry per line, so source_read's line ranges page through even a 20,000-file manifest.
         lines = ["{"]
         lines.append(f'"capability":{json.dumps(self.capability)},')
@@ -212,6 +226,13 @@ class _RefusedFrame(BaseModel):
     why: str
 
 
+class _NoteFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    t: Literal["note"]
+    path: str
+    note: str
+
+
 class _EndFrame(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
     t: Literal["end"]
@@ -220,8 +241,8 @@ class _EndFrame(BaseModel):
     error: str | None = None
 
 
-_FRAME: Final[TypeAdapter[_FileFrame | _RefusedFrame | _EndFrame]] = TypeAdapter(
-    Annotated[_FileFrame | _RefusedFrame | _EndFrame, Field(discriminator="t")]
+_FRAME: Final[TypeAdapter[_FileFrame | _RefusedFrame | _NoteFrame | _EndFrame]] = TypeAdapter(
+    Annotated[_FileFrame | _RefusedFrame | _NoteFrame | _EndFrame, Field(discriminator="t")]
 )
 
 
@@ -287,11 +308,14 @@ async def _read(source: ByteSource, job: JobFolder, limits: ExtractLimits, clock
         try:
             frame = _FRAME.validate_json(line)
         except ValidationError as exc:
-            raise StreamError("the worker sent a header that is not one of file, refused or end") from exc
+            raise StreamError("the worker sent a header that is not one of file, refused, note or end") from exc
         if isinstance(frame, _EndFrame):
             return StreamOutcome(frame.ok, frame.error, frame.input_sha256, None)
         if isinstance(frame, _RefusedFrame):
             job.refuse(frame.path, frame.why)
+            continue
+        if isinstance(frame, _NoteFrame):
+            job.note(frame.path, frame.note)
             continue
         check_relative(frame.path)  # before reading the bytes: a hostile name ends the job at once
         if frame.size > limits.max_file_bytes:
