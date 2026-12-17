@@ -1,0 +1,16 @@
+UNANALYZED GAP g-e4e1643c97a0 [closed] not_analyzed #0
+scope: SelfCAD AI tool 'voxel-model': response JSON schema only partly extracted
+closed: voxel-model response schema read from aiService.getVoxelRequest and jsonToSVX (see the fact); the other five tools stay open
+UNANALYZED GAP g-0764f7118604 [open] not_analyzed #1
+scope: SelfCAD AI tool 'point-cloud': response JSON schema only partly extracted
+UNANALYZED GAP g-a9951e6eedcd [open] not_analyzed #2
+scope: SelfCAD AI tool 'revolve': response JSON schema only partly extracted
+UNANALYZED GAP g-05f156aea7c4 [open] not_analyzed #3
+scope: SelfCAD AI tool 'bridge': response JSON schema only partly extracted
+UNANALYZED GAP g-bdda5603aefd [open] not_analyzed #4
+scope: SelfCAD AI tool 'follow-path': response JSON schema only partly extracted
+UNANALYZED GAP g-4b200eb88de4 [open] not_analyzed #5
+scope: SelfCAD AI tool 'custom-shape': response JSON schema only partly extracted
+CONFIRMED FACT f-81a0ea91f2af [analyst] #6
+claim: voxel-model reply: aiService.getVoxelRequest returns {status, result, cost, promptId}, where result is JSON.parse of the response text ({} if empty); jsonToSVX reads result as an array of layers, each with a 'cubes' string of 'a,b,color' triples joined by ';' (a and b integers, color a hex string, '#' optional; a triple with other than 3 fields is skipped; more than 26 colors throws).
+proof: fragment 473add1fd0b8a1ba via source_read
