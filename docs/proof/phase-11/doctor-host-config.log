@@ -17,3 +17,5 @@ Smoke test (read-only)
 
 UNHEALTHY
   - no configured backend is live and usable (open IDA or Ghidra with its MCP bridge, or unset the URLs)
+exit 1
+(commit bd0280bf78b6c290b4c14a61797e2bfc3fa50661; 2026-12-17T15:46:43+03:00; config: C:/Users/yazz9/workspace/rea-data/mcp.host.json)

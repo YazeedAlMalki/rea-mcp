@@ -15,3 +15,5 @@ Smoke test (read-only)
 
 No backend URL is configured: headless Ghidra is the disassembler backend.
 HEALTHY
+exit 0
+(commit bd0280bf78b6c290b4c14a61797e2bfc3fa50661; 2026-12-17T15:47:12+03:00; config: C:/Users/yazz9/AppData/Local/Temp/claude/s/759304026870/scratchpad/host.headless-only.json)
