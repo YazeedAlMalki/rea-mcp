@@ -192,6 +192,20 @@ def test_bytes_decompile_and_disassembly(live: Live, fixture_db: dict[str, objec
     assert any(r["to"] == key for r in outgoing)  # the call in the caller refers to check_key
 
 
+def test_disassembling_a_data_address_says_it_is_not_code(live: Live, fixture_db: dict[str, object]) -> None:
+    """The PE header is data that sits *before* .text: listing "from" it used to show the first function as if it were there."""
+    db = str(fixture_db["database"])
+    q = {"database": db}
+    for address in (str(fixture_db["image_base"]),):
+        response = live.call("rea_query", {**q, "args": {"capability": "disasm", "address": address}})
+        assert response.status != "ok" and not response.fragments, response.fragments
+        assert "not code" in str(response.error)
+    banner = next(r for r in live.records("rea_query", {**q, "args": {"capability": "list_strings", "limit": 1000}})
+                  if r["value"] == "rea-mcp phase 9 fixture")
+    response = live.call("rea_query", {**q, "args": {"capability": "disasm", "address": banner["address"]}})
+    assert response.status != "ok" and "not code" in str(response.error)
+
+
 # --------------------------------------------------------------------------- #
 # Edits (the project only)
 # --------------------------------------------------------------------------- #

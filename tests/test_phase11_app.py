@@ -15,6 +15,8 @@ from managed_fakes import FakeStream
 from worker_fakes import asar, pack, parse, run, target
 
 from rea_mcp.core.extract import ExtractLimits, JobFolder, read_job_stream
+from rea_mcp.evidence.leantoken_index import READABLE_SUFFIXES, reader_language
+from rea_mcp.managed_worker import sourcemap
 from rea_mcp.managed_worker import tools as real_tools
 from rea_mcp.managed_worker.handler import Handler, serve_one
 
@@ -143,6 +145,24 @@ def test_sourcemap_sources_are_recovered() -> None:
     assert out.files["sourcemaps/dist/main.js.map/src/a.js"] == b"const a = 1"
     assert out.files["sourcemaps/dist/main.js.map/src/b.ts"] == b"let b: number"
     assert "dist/main.js.map" in out.refused  # the map itself is replaced by what it carried
+
+
+def test_recovered_sources_are_always_readable_by_source_read() -> None:
+    """A source named App.vue, App.jsx or Makefile is kept, as text the reader opens; the .map is replaced by them."""
+    names = ["webpack:///src/App.vue", "./src/App.jsx", "webpack:///./node_modules/pkg/index", "./src/util.TS", "./src/App.vue.txt"]
+    raw = _map(list(names), ["<template/>", "<A/>", "module", "t", "twin"])
+    out = run(target({"app.asar": asar({"main.js.map": raw})}), "app.asar")
+    recovered = {k: v for k, v in out.files.items() if k.startswith("sourcemaps/main.js.map/")}
+    assert recovered["sourcemaps/main.js.map/src/App.vue.txt"] == b"<template/>"
+    assert recovered["sourcemaps/main.js.map/src/App.jsx.txt"] == b"<A/>"
+    assert recovered["sourcemaps/main.js.map/node_modules/pkg/index.txt"] == b"module"
+    assert recovered["sourcemaps/main.js.map/src/util.TS"] == b"t"  # already readable: the name is left alone
+    assert len(recovered) == 4  # the source already named App.vue.txt clashed with the renamed App.vue and was refused
+    assert all(reader_language(Path(name).suffix.lower(), 0) is not None for name in recovered)
+
+
+def test_the_worker_and_the_reader_agree_on_which_suffixes_are_readable() -> None:
+    assert sourcemap.READABLE_SUFFIXES == READABLE_SUFFIXES
 
 
 def test_hostile_sourcemap_paths_are_refused_and_counted() -> None:

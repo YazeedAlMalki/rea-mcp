@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import hashlib
 import itertools
 import json
@@ -266,3 +267,42 @@ def test_a_file_the_host_cannot_write_is_refused_and_the_job_goes_on(tmp_path: P
     outcome = asyncio.run(read_job_stream(FakeStream(stream), job, ExtractLimits()))
     assert outcome.ok and [e.path for e in job.entries] == ["ok.js"]
     assert job.refused_count == 1 and "could not be written" in job.refused[0].why
+
+
+def test_a_name_over_the_hosts_byte_limit_is_refused_and_the_job_goes_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """100 CJK characters pass the 255-character segment check but are 300 bytes: Linux says ENAMETOOLONG, not "not found"."""
+    real = extract.safe_write
+    long_name = "\u754c" * 100 + ".js"
+
+    def picky(root: Path, relative: str, data: bytes, names: dict[Path, dict[str, str]] | None = None) -> Path:
+        if relative == long_name:
+            raise OSError(errno.ENAMETOOLONG, "File name too long")
+        return real(root, relative, data, names)
+
+    monkeypatch.setattr(extract, "safe_write", picky)
+    stream = file_frame("first.js", b"0") + file_frame(long_name, b"1") + file_frame("ok.js", b"2") + end_frame()
+    job = JobFolder.create(tmp_path, "app_extract")
+    outcome = asyncio.run(read_job_stream(FakeStream(stream), job, ExtractLimits()))
+    assert outcome.ok and [e.path for e in job.entries] == ["first.js", "ok.js"]  # the earlier file is kept
+    assert job.refused_count == 1 and "could not be written" in job.refused[0].why
+
+
+def test_a_long_multibyte_name_never_ends_the_job_on_this_host(tmp_path: Path) -> None:
+    long_name = "\u754c" * 100 + ".js"  # refused on Linux (255 bytes), written on Windows (255 characters)
+    stream = file_frame("first.js", b"0") + file_frame(long_name, b"1") + file_frame("ok.js", b"2") + end_frame()
+    job = JobFolder.create(tmp_path, "app_extract")
+    outcome = asyncio.run(read_job_stream(FakeStream(stream), job, ExtractLimits()))
+    paths = [e.path for e in job.entries]
+    assert outcome.ok and "first.js" in paths and "ok.js" in paths
+
+
+def test_a_full_disk_still_ends_the_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only a name the host cannot hold is a per-file refusal; running out of space is not."""
+
+    def full(root: Path, relative: str, data: bytes, names: dict[Path, dict[str, str]] | None = None) -> Path:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(extract, "safe_write", full)
+    job = JobFolder.create(tmp_path, "app_extract")
+    with pytest.raises(OSError, match="No space"):
+        asyncio.run(read_job_stream(FakeStream(file_frame("a.js", b"1") + end_frame()), job, ExtractLimits()))

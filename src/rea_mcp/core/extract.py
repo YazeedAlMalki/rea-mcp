@@ -9,6 +9,7 @@ in case (two such names would be one file on Windows and macOS).
 from __future__ import annotations
 
 import asyncio
+import errno
 import hashlib
 import inspect
 import json
@@ -352,7 +353,12 @@ async def _read(source: ByteSource, job: JobFolder, limits: ExtractLimits, clock
             raise StreamError("the worker's stream ended in the middle of a file") from exc
         try:
             job.write(frame.path, data)
-        except FileNotFoundError as exc:  # most often a path too long for Windows; one file must not end the job
+        except OSError as exc:
+            # A name this host cannot hold must not end the job: a path too long for Windows (FileNotFoundError), or a
+            # name over 255 bytes on Linux (ENAMETOOLONG; the 255-character check in names allows multibyte names that
+            # long). Anything else (a full disk, no permission) is the host failing, and still ends the job.
+            if not isinstance(exc, FileNotFoundError) and exc.errno != errno.ENAMETOOLONG:
+                raise
             job.refuse(frame.path, f"could not be written on this host ({exc.strerror or 'error'}); the path may be too long")
             continue
         total += frame.size

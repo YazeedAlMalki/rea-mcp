@@ -25,6 +25,10 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 ### Fixed
 - Headless Ghidra `disasm` on an address that is data (not in a function, not an instruction) no longer lists the code
   that follows it; it says the address is not code. Code outside a function still lists from its instruction.
+- `app_extract`: a source recovered from a source map whose name `source_read` cannot open (`App.vue`, `App.jsx`, a
+  webpack module with no suffix) is now written with `.txt` added, so it stays readable; the map is still replaced by its
+  sources. A name a host cannot hold because it is over 255 bytes (many multibyte characters) is refused for that one
+  file instead of ending the whole job; a full disk or a permission error still ends it.
 
 ### Not done
 - `wasm_text` has no decompile mode: WABT 1.0.42 has no `wasm-decompile`.
