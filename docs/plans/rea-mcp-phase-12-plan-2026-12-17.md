@@ -1,0 +1,234 @@
+# rea-mcp Phase 12 (dynamic analysis) Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. **Nothing here is built, installed or run until Yazeed approves this plan.** Task 12.0 is a spike that stops for his approval before any product code.
+
+**Goal:** `debugger_control` and `write_memory` work on ym-dell against a target that runs only inside a disposable, network-less VirtualBox VM, with read-tier debug capabilities, a snapshot revert before every session, a doctor that refuses an unsafe VM, and one benchmark task that needs a runtime value.
+
+**Architecture:** A new `DebuggerBackend` (shaped like `TriageBackend` and `ManagedBackend`) on the host drives a `VmController` (a thin wrapper over `VBoxManage`) and a JSON-lines protocol carried over a virtual serial port (host named pipe to guest COM1). A small stdlib-only agent inside the guest runs `cdb` and Frida; the server treats every reply as untrusted. The VM has no network adapter, no shared folders, no clipboard, no drag-and-drop.
+
+**Tech Stack:** Python 3.12+, Pydantic, VirtualBox (`VBoxManage`) on the host; in the guest: Windows 11 Enterprise evaluation, Python, Frida, Debugging Tools for Windows (`cdb`). No host dependency is added to `requirements-dev.lock`.
+
+**Spec:** `docs/plans/rea-mcp-phases-8-15-verification-2026-12-05.md` (Phase 12, G1–G9) and `docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md` (section 5, gaps N9–N14, decisions Q3–Q6). Branch `phase-12` from tag `phase-11-provisional` (`b11693f`).
+
+## Decisions made (Yazeed, 2026-12-17)
+
+| ID | Question | Answer | What it changes versus the spec |
+|---|---|---|---|
+| Q3 | Channel into the VM | **Virtual serial port, no network adapter** | The spec says "host-only link". There is no adapter at all, so "Not connected", "doctor refuses any adapter" and "no outbound network" are one consistent rule (resolves gap N9). The verify line "except the debugger port" becomes "the only channel is COM1". |
+| Q4 | Guest Windows | **Free 90-day Enterprise evaluation**, rebuilt on expiry | Nothing is bought. The VM has an expiry date; `docs/vm-setup.md` must make the rebuild repeatable. |
+| Q5 | x64dbg | **Left out; cdb + Frida** | The spec lists x64dbg. It is not delivered, and the proof packet says so under "could not do". |
+| Q6 | Runtime-value task | **Added to the benchmark** (approved under G8) | One new task, `dynamic-01`, in a new tier `dynamic`. The 30 frozen tasks, `prompt_template.md` and `checker.py` stay untouched. |
+
+## Global Constraints
+
+- Rule 1: the safest option. Rule 2: approved free tools only. Ask before any new tool, dependency, admin step or cost.
+- Targets run only in the VM. The server never parses a target. It may only stream a target's bytes into the VM, from one function (see Review Focus 5).
+- New privileged capabilities are off by default and audited (`REA_PRIVILEGED_ALLOW`). Originals are never written.
+- No `rea_bench run` until Yazeed asks. A check that needs one goes in `bench/OWED.md`, never marked passed (row 10 already covers this phase).
+- Frozen at `bench-freeze`: `bench/tasks` (existing 30), `bench/prompt_template.md`, `bench/rea_bench/checker.py`, private keys and sources. Only additions for `dynamic-01` are allowed.
+- Phase branches stay unmerged. The tag `phase-12-provisional` is made only after Yazeed approves the proof packet.
+- Real-VM tests run on ym-dell only (`REA_VM_CONTRACT=1`, `pytest -m vm`) and fail on skip when that variable is set. CI runs fake-backed tests (fake `VBoxManage`, fake pipe).
+- Test first, one commit per task. Each new capability updates `core/models.py`, `TIER_OF` (`core/security.py`), the README table, `skills/rea-mcp/SKILL.md`, `doctor.py` and `tests/test_capability_table.py`.
+- Gate checks every phase: `python -m pytest -q -rs`, `python -m mypy src tests scripts bench`, and the frozen diff (adjusted for `dynamic-01`, task 12.6).
+
+## Review Focus
+
+1. **A session crashes or the VM is left running.** The next session still restores the snapshot first, and a hung guest is powered off hard. Test in 12.2.
+2. **A hostile or broken guest agent.** Oversized line, invalid JSON, wrong request id, binary junk, a reply that never ends: rejected, capped and timed out, and the server stays alive. Test in 12.3.
+3. **A network adapter, shared folder, clipboard, drag-and-drop, USB or second serial port added after the doctor last passed.** `problems()` runs before every session, not once at startup. Test in 12.2.
+4. **A target name or path with tricks** (`..\x`, `C:\x`, `CON`, `a:stream`, very long, non-UTF-8): refused before anything is sent into the VM. Test in 12.3.
+5. **The server opening the target file.** G6 says the server never opens a target outside the sandbox. Here the VM is the sandbox, so the target is opened for reading only by `VmChannel.send_target` and by nothing else, and an audit-hook test enforces that. Test in 12.3.
+
+## File Structure
+
+| File | Responsibility |
+|---|---|
+| `src/rea_mcp/adapters/vm.py` | `VmSettings`, `VBoxRunner` protocol, `VmController` (problems, revert, start, stop) |
+| `src/rea_mcp/adapters/vm_protocol.py` | Frame format, request/reply Pydantic models, size caps, `VmChannel` (named-pipe client, `send_target`) |
+| `src/rea_mcp/adapters/debugger.py` | `DebuggerBackend`: sessions, the five read capabilities, `debugger_control`, `write_memory` |
+| `src/rea_mcp/adapters/vm_inputs.py` | Pinned guest inputs (name, version, size, SHA-256) and `verify_guest_input` |
+| `guest_agent/agent.py` | Runs inside the guest only; stdlib only; never imported by the server |
+| `docs/vm-setup.md` | How to build the guest and its clean snapshot, and how to rebuild on expiry |
+| `tests/test_phase12_*.py`, `tests/fixtures/dynamic/` | Tests and the runtime-value fixture's expected output |
+| `bench/tasks/dynamic-01/`, private `keys/dynamic-01.json`, `sources/dynamic-01/` | The new benchmark task (task 12.6) |
+
+---
+
+### Task 12.0: Spike (no product code, then stop)
+
+**Files:**
+- Create: `docs/proof/phase-12/SPIKE.md` (findings only)
+- Test: none (measurements)
+
+- [ ] **Step 1: Record the baseline.** In the `phase-12` worktree run `python -m pytest --co -q` and `python -m mypy src tests scripts bench`; paste the counts at the top of `SPIKE.md` (G2). Expected at start: 1175 passed, 43 skipped in a full run.
+- [ ] **Step 2: You install VirtualBox** (admin, base package only; no Extension Pack, no Guest Additions). I give you the download page, the version and its SHA-256 to check before you run it. I install nothing myself.
+- [ ] **Step 3: You create the guest** from the Windows 11 Enterprise evaluation ISO (hash checked): no network adapter, no shared folders, clipboard and drag-and-drop disabled, one serial port (UART 1, `0x3F8`, IRQ 4) in server mode on the pipe `\\.\pipe\rea-vm`.
+- [ ] **Step 4: Measure and write to `SPIKE.md`:**
+  1. Boot time and snapshot-restore time.
+  2. Serial throughput with a 50 MB file, and whether a transfer survives a 10-minute idle.
+  3. Whether VirtualBox runs beside the Windows hypervisor that Podman needs, and whether Podman and LDPlayer still work afterwards.
+  4. Disk used by the VM and one snapshot (107 GB free on C:).
+  5. How the offline tools get in with no adapter and no shared folder: build a read-only ISO of the verified tools with the built-in IMAPI2 COM object (no new tool) and attach it as a DVD. If this fails, stop and say so; do not add an adapter.
+  6. That `cdb` and Frida both run from the guest agent with no network.
+  7. Whether the guest's evaluation period and rearm are workable (the rebuild-on-expiry cost).
+- [ ] **Step 5: Stop and report.** Fail-safe rule: if the serial link is unusable (too slow, drops data), report it and ask. Do not fall back to a network adapter, because that reverses your Q3 answer.
+
+**Done when:** `SPIKE.md` answers all seven points and you have said "go" for 12.1.
+
+---
+
+### Task 12.1: Guest build guide and pinned inputs
+
+**Files:**
+- Create: `docs/vm-setup.md`, `src/rea_mcp/adapters/vm_inputs.py`, `tests/test_phase12_inputs.py`
+
+**Interfaces:**
+- Produces: `PINNED_GUEST_INPUTS: Final[tuple[GuestInput, ...]]` where `GuestInput` is a frozen dataclass `(name: str, version: str, size: int, sha256: str)`; `verify_guest_input(path: Path, expected: GuestInput) -> None` raising `GuestInputError`.
+
+- [ ] **Step 1: Write the failing tests** in `tests/test_phase12_inputs.py`: `test_verify_accepts_the_pinned_file`, `test_verify_refuses_a_wrong_hash`, `test_verify_refuses_a_wrong_size`, and `test_every_pinned_input_has_a_64_hex_sha256`.
+- [ ] **Step 2: Run them; expected FAIL** (module missing).
+- [ ] **Step 3: Implement `vm_inputs.py`.** Hash with `hashlib.sha256` in 1 MiB chunks; the pins are the Windows evaluation ISO, Python (embeddable), Frida and its wheels, and Debugging Tools for Windows, with versions and sizes taken from the vendors on the day, and shown to you before they are written.
+- [ ] **Step 4: Write `docs/vm-setup.md`:** create the VM, settings that must hold (these match `VmController.problems()`), build the tools ISO, install, take the snapshot named `rea-clean` with the VM powered off, and a "rebuild when the evaluation expires" section.
+- [ ] **Step 5: Run the tests (expected PASS) and commit** `Phase 12: pinned guest inputs and the VM build guide`.
+
+---
+
+### Task 12.2: VM control and `doctor --vm`
+
+**Files:**
+- Create: `src/rea_mcp/adapters/vm.py`, `tests/test_phase12_vm.py`
+- Modify: `src/rea_mcp/doctor.py` (add `live_vm`, `--vm` flag in `build_parser`, run in `run_checks`)
+
+**Interfaces:**
+- Consumes: `ProcessLauncher` from `adapters/podman_runner.py` (the same fake style as `tests/test_phase10_triage.py`).
+- Produces: `VmSettings.from_environ(env) -> VmSettings | None` (`REA_VM_NAME`, `REA_VM_SNAPSHOT` default `rea-clean`, `REA_VBOXMANAGE` optional path); `class VmController` with `async problems() -> list[str]`, `async revert_and_start() -> None`, `async stop() -> None`.
+
+- [ ] **Step 1: Write the failing tests** against a fake `VBoxManage` that returns `showvminfo --machinereadable` text:
+  - `test_a_clean_vm_has_no_problems`
+  - `test_any_network_adapter_is_a_problem` (parametrised over `nic1` to `nic8` not `none`)
+  - `test_a_shared_folder_is_a_problem`, `test_clipboard_or_drag_and_drop_is_a_problem`, `test_usb_or_a_second_serial_port_is_a_problem`
+  - `test_a_missing_snapshot_is_a_problem`
+  - `test_revert_and_start_restores_the_snapshot_before_starting` (the fake records the call order: `controlvm poweroff` if running, `snapshot restore`, then `startvm`)
+  - `test_a_session_after_a_crash_still_reverts_first` (Review Focus 1)
+  - `test_problems_run_before_every_session` (Review Focus 3: an adapter added between two sessions blocks the second)
+  - `test_doctor_vm_fails_with_an_adapter_and_names_it`
+- [ ] **Step 2: Run; expected FAIL.**
+- [ ] **Step 3: Implement `VmController`** over `VBoxRunner` (a `Protocol` with `async run(*args: str) -> VBoxResult`; the default runs `VBoxManage` through `ProcessLauncher`). `revert_and_start` always powers off, restores, then starts headless; a start that has not reached the agent's hello within the boot timeout powers off and raises `VmError`.
+- [ ] **Step 4: Wire `doctor --vm`** (`live_vm(env) -> Sequence[Check]`), listing each problem.
+- [ ] **Step 5: Run tests (PASS), mypy clean, commit** `Phase 12: VM controller and doctor --vm`.
+
+---
+
+### Task 12.3: Protocol and the read tier
+
+**Files:**
+- Create: `src/rea_mcp/adapters/vm_protocol.py`, `src/rea_mcp/adapters/debugger.py`, `guest_agent/agent.py`, `tests/test_phase12_protocol.py`, `tests/test_phase12_read.py`
+- Modify: `src/rea_mcp/core/models.py` (`BackendKind.DEBUGGER`; `Capability.DEBUG_REGISTERS`, `DEBUG_MEMORY`, `DEBUG_STACK`, `DEBUG_MODULES`, `DEBUG_TRACE`; their args models and `AnyArgs`), `src/rea_mcp/core/security.py` (`TIER_OF`: all five `_READ`), `README.md`, `skills/rea-mcp/SKILL.md`, `tests/test_capability_table.py`
+
+**Interfaces:**
+- Produces: `class VmChannel` with `async request(op: str, **fields: JsonValue) -> Reply` and `async send_target(path: Path) -> str` (returns the SHA-256 the guest computed); `MAX_LINE_BYTES`, `MAX_REPLY_ITEMS`, `REQUEST_TIMEOUT_S` constants; `class DebuggerBackend` with `kind -> BackendKind.DEBUGGER`, `supports`, `execute`, `diagnostics`.
+
+- [ ] **Step 1: Write the failing protocol tests** (fake pipe):
+  - `test_a_line_over_the_cap_is_rejected_and_the_session_survives`
+  - `test_invalid_json_and_a_wrong_request_id_are_rejected`
+  - `test_a_reply_that_never_ends_times_out` and `test_an_unknown_reply_field_is_refused`
+  - `test_target_names_with_tricks_are_refused_before_sending` (parametrised: `..\x`, `C:\x`, `CON`, `a:stream`, over-length, non-UTF-8)
+  - `test_only_send_target_opens_the_target_file` (a `sys.addaudithook` test: during a read session every `open` of a path under the target folder comes from `VmChannel.send_target`, mode `rb`, and the server never parses the content)
+  - `test_target_is_sent_as_a_hashed_copy_and_the_original_is_unchanged` (SHA-256 of the original before and after; the guest's hash equals it)
+- [ ] **Step 2: Write the failing read tests:** each of the five capabilities returns bounded, paged `BackendResult` items from a fake guest; each answers "no debug session; start one with debugger_control" before a session exists; `test_read_capabilities_are_unsupported_until_the_vm_is_configured_and_clean` (G5).
+- [ ] **Step 3: Run; expected FAIL.**
+- [ ] **Step 4: Implement the protocol:** one JSON object per line, UTF-8, request ids, Pydantic models with `extra="forbid"`, replies capped at `MAX_LINE_BYTES` and `MAX_REPLY_ITEMS`. The reader never `eval`s or evaluates anything the guest sends. The target is chunked and base64-encoded; the guest sets the copy read-only and returns its SHA-256.
+- [ ] **Step 5: Implement `guest_agent/agent.py`** (stdlib only, runs cdb through a pipe and a Frida session for `debug_trace`) and the five read capabilities in `DebuggerBackend`.
+- [ ] **Step 6: Update the README table (`write_memory` and `debugger_control` stay "planned" until 12.4), the skill file and the capability-table test.**
+- [ ] **Step 7: Run tests (PASS), mypy clean, commit** `Phase 12: VM protocol and read-tier debug capabilities`.
+
+---
+
+### Task 12.4: Privileged tier
+
+**Files:**
+- Modify: `src/rea_mcp/core/models.py` (`DebuggerControlArgs`: add `engine: Literal["cdb", "frida"] = "cdb"` and `target: PathText | None`, required when `action == "start"`; `WriteMemoryArgs.space` stays `idb | process`, and this backend accepts only `process`), `src/rea_mcp/adapters/debugger.py`, `README.md`, `skills/rea-mcp/SKILL.md`, `tests/test_capability_table.py` (remove both names from `PLANNED`)
+- Test: `tests/test_phase12_privileged.py`
+
+**Interfaces:**
+- Consumes: `VmController.problems()`, `revert_and_start()`, `stop()`; `VmChannel.send_target`, `request`.
+- Produces: `debugger_control` actions `start` (revert, start VM, send the target, launch), `continue`, `run_to`, `step_into`, `step_over`, `exit` (stop the debugger and power off), and breakpoint add, delete and toggle; `write_memory` with `space="process"`.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `test_without_the_allow_list_start_continue_and_write_are_refused_and_audited` (one entry per refusal in the audit log)
+  - `test_with_the_allow_list_start_reverts_the_snapshot_first`
+  - `test_start_without_a_target_is_invalid` and `test_start_with_a_target_outside_allowed_roots_is_refused`
+  - `test_write_memory_with_space_idb_is_refused_by_the_debugger_backend`
+  - `test_write_memory_needs_a_session_and_a_running_vm`
+  - `test_exit_powers_the_vm_off_even_if_the_agent_does_not_answer`
+- [ ] **Step 2: Run; expected FAIL.**
+- [ ] **Step 3: Implement the privileged handlers** in `DebuggerBackend`. Every action runs `problems()` first and refuses on any problem. Launching the target is the only place it executes, and only inside the guest.
+- [ ] **Step 4: Update README (`write_memory` and `debugger_control` become "privileged, needs a configured VM"), skill file, `doctor.py`'s capability listing.**
+- [ ] **Step 5: Run tests (PASS), mypy clean, commit** `Phase 12: debugger_control and write_memory on cdb and Frida`.
+
+---
+
+### Task 12.5: Live checks on ym-dell
+
+**Files:**
+- Create: `tests/test_phase12_contract.py` (marked `vm`, run with `$env:REA_VM_CONTRACT="1"; pytest -m vm`), `docs/proof/phase-12/` logs
+- Modify: `pyproject.toml` (register the `vm` marker; the contract test fails on skip when the variable is set, like `ghidra`)
+
+- [ ] **Step 1: Write the live tests**, each named for the verify line it proves:
+  - `test_offline_from_inside_the_vm`: the guest agent's built-in `selftest` tries the internet, DNS and the host's addresses (all fail) and reports `Get-NetAdapter` empty; the only live channel is COM1.
+  - `test_doctor_refuses_when_an_adapter_is_attached`: add `nic1` to the VM, expect `doctor --vm` to fail and no debug capability to enable, then remove it (`finally`) and assert the VM's settings are back as they were.
+  - `test_a_marker_file_from_session_1_is_gone_in_session_2`
+  - `test_the_host_process_list_never_shows_the_target` (sample `tasklist` while a session runs; the target's image name never appears, and no server child process runs it)
+  - `test_write_or_resume_without_the_allow_list_is_refused_and_audited`
+- [ ] **Step 2: With your yes, run them once** and save the full output, plus the VM's `showvminfo` (network "none", no shared folders) as the packet's evidence for your "You check".
+- [ ] **Step 3: Commit** `Phase 12: live VM contract tests and logs`.
+
+---
+
+### Task 12.6: Runtime-value fixture and the `dynamic-01` benchmark task
+
+**Files:**
+- Create: `tests/fixtures/dynamic/` (expected values only; the binary is built from the private store), `tests/test_phase12_runtime.py`, `bench/tasks/dynamic-01/task.toml` and the built binary; private `sources/dynamic-01/`, `keys/dynamic-01.json`
+- Modify: `bench/rea_bench/models.py` (`Tier` gains `"dynamic"`), `bench/rea_bench/tasks.py` (`REQUIRED_COUNTS["dynamic"] = 1`), `bench/rea_bench/agents/mcp.py` (privileged allow-list and VM settings for this task only), `bench/FREEZE.md` (an "Added" section with the new file hashes; the original listing hash is left as it was), `bench/OWED.md` (row 10 gets the task id)
+
+- [ ] **Step 1: Write the failing scripted test** `test_the_runtime_value_is_recovered_through_the_tools`: through the router with a fake-free VM (live, `vm` marker) it starts the fixture, sets a breakpoint after the decrypt routine, reads the string, and compares it with the expected value. A companion static test `test_the_value_is_not_in_the_binary_as_plain_text` asserts the answer is absent from `strings` output.
+- [ ] **Step 2: Build the fixture** from fresh source with the approved compiler, stripped, in the private store (it decrypts a string only at run time; the answer key has the same shape as the other crackme-style keys, so `checker.py` is not touched). Record its SHA-256 in `task.toml`.
+- [ ] **Step 3: Add the tier and task**, and make `validate --complete` pass with 31 tasks (`dynamic` has exactly 1). The 30 existing tasks, `prompt_template.md` and `checker.py` are unchanged.
+- [ ] **Step 4: Give only this task the debugger.** The `rea-mcp` bench agent gets `REA_PRIVILEGED_ALLOW=debugger_control,write_memory` and the VM variables only when the task id is `dynamic-01`; every other task's server env is byte-identical to before (test: `test_other_tasks_get_no_debugger_settings`).
+- [ ] **Step 5: Prove the freeze rule still holds:** `git diff --stat --diff-filter=MD bench-freeze -- bench/tasks bench/prompt_template.md bench/rea_bench/checker.py` is empty (nothing modified or deleted), and the only added path is `bench/tasks/dynamic-01`. Run `selftest` and `validate --complete`. No agent run.
+- [ ] **Step 6: Commit** `Phase 12: runtime-value fixture and the dynamic-01 benchmark task`.
+
+**Open point for you (my default, change it if you want):** the `dynamic` tier is reported on its own and is left out of the 20–60% spread rule and the G7 median. That keeps the 30-task baselines comparable. If you would rather count it in, say so before 12.6.
+
+---
+
+### Task 12.7: Close
+
+**Files:**
+- Modify: `CHANGELOG.md`, `CLAUDE.md` (State: Phase 12 built, unmeasured; Decisions), `docs/proof/phase-12/PROOF.md`, `bench/OWED.md`, `README.md` (VM section, capability table)
+
+- [ ] **Step 1: Layer A proof packet** `docs/proof/phase-12/PROOF.md`: CI link for the last commit (all jobs green); test counts before and after with the new test list; the output of every Phase 12 "Verify" command in full (table below); tools added with their approval (VirtualBox, Windows evaluation, cdb, Frida, guest Python); and "could not do": x64dbg left out (Q5), the agent runs owed (row 10), and the evaluation expiry.
+- [ ] **Step 2: Gate commands:** `python -m pytest -q -rs`, `python -m mypy src tests scripts bench`, the frozen diff from 12.6, `python -m pytest --co -q` before and after (G2), and the `git diff phase-11-provisional..HEAD -- tests bench | grep` check for deleted or skipped tests (G3), every hit explained.
+- [ ] **Step 3: Code review** (`mattpocock-skills:code-review` against `phase-11-provisional`), fix real findings.
+- [ ] **Step 4: Stop.** Hand you the packet. You check the VM's settings in VirtualBox: network "Not connected", no shared folders, clipboard and drag-and-drop disabled. No merge, no tag until you approve.
+
+## Where each spec "Verify" line is proven
+
+| Spec line | Task | Test |
+|---|---|---|
+| Offline from inside the VM | 12.5 | `test_offline_from_inside_the_vm` |
+| Doctor refuses with an adapter attached | 12.2 (fake), 12.5 (live) | `test_any_network_adapter_is_a_problem`, `test_doctor_refuses_when_an_adapter_is_attached` |
+| Snapshot: marker file gone in session 2 | 12.2 (order), 12.5 (live) | `test_revert_and_start_restores_the_snapshot_before_starting`, `test_a_marker_file_from_session_1_is_gone_in_session_2` |
+| Off by default: write or resume refused and audited | 12.4, 12.5 | `test_without_the_allow_list_start_continue_and_write_are_refused_and_audited` |
+| Host clean: process list never shows the target | 12.5 | `test_the_host_process_list_never_shows_the_target` |
+| Runtime-value task solved in ≥2 of 3 runs | 12.6 | owed (OWED row 10); scripted solve only |
+| G5 off by default | 12.3, 12.4 | `test_read_capabilities_are_unsupported_until_the_vm_is_configured_and_clean`, the capability-table test |
+| G6 server never parses a target | 12.3 | `test_only_send_target_opens_the_target_file` |
+| G8 answer keys untouched | 12.6 | frozen diff with `--diff-filter=MD` |
+
+## Self-review (done 2026-12-17)
+
+- **Spec coverage:** every Phase 12 Build, Done-when and Verify line maps to a task above. The two lines that change are recorded as decisions (Q3, Q5). Row 10 stays owed.
+- **Consistency:** names used across tasks (`VmController`, `VmChannel`, `DebuggerBackend`, `BackendKind.DEBUGGER`, `REA_VM_NAME`, `REA_VM_SNAPSHOT`, snapshot `rea-clean`, pipe `\\.\pipe\rea-vm`) are defined once in the interfaces blocks.
+- **Things I could not confirm from the code and will check in 12.0, not guess:** VirtualBox beside the Windows hypervisor; serial throughput; whether the `ProcessLauncher` protocol needs an extra method for `VBoxManage`; the compiler the benchmark build uses for `dynamic-01`; how `RunFolders` can carry the task id into `_rea_env`.
+- **One design point to confirm:** streaming the target over the serial link means the server opens the target for reading (bytes only, from one function, guarded by an audit-hook test). The alternative, building an ISO of the target on the host with a PowerShell helper, keeps the server from opening it but adds a host-side step. I have planned the first; say if you prefer the second.
