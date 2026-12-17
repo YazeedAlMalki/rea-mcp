@@ -22,6 +22,10 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 - A slice that no token budget could carry (one minified line) is cut at about 30,000 tokens with a marker.
 - Doctor reports the extract folder and checks the image's 16 labels.
 
+### Fixed
+- Headless Ghidra `disasm` on an address that is data (not in a function, not an instruction) no longer lists the code
+  that follows it; it says the address is not code. Code outside a function still lists from its instruction.
+
 ### Not done
 - `wasm_text` has no decompile mode: WABT 1.0.42 has no `wasm-decompile`.
 
