@@ -38,12 +38,14 @@ def _rea_env(folders: RunFolders) -> dict[str, str]:
     """rea-mcp sees only the run's work folder and keeps its ledger in the run's temp folder.
 
     Headless Ghidra is on; database edits are approved without asking (a headless run cannot answer the consent
-    prompt, and edits touch only the sandbox's copy); privileged capabilities stay off.
+    prompt, and edits touch only the sandbox's copy); privileged capabilities stay off. Managed-target jobs (Phase 11)
+    are written to ``extracted`` inside the work folder, so the files they unpack are readable with ``source_read``.
     """
     return {
         "REA_ALLOWED_ROOTS": str(folders.work),
         "REA_LEDGER_DIR": str(folders.temp / "rea-ledger"),
         "REA_GHIDRA_HEADLESS": "on",
+        "REA_EXTRACT_DIR": str(folders.work / "extracted"),
         "REA_AUTO_GRANT_MUTATE": "1",
     }
 
