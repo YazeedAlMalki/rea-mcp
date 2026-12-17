@@ -254,7 +254,7 @@ class EvidenceEngine:
                 raise RefusedError(ErrorCategory.INVALID_REQUEST, f"cannot index {label}: {skip.reason}: {skip.detail}") from skip
             self._index_cache[key] = cached
             while len(self._index_cache) > INDEX_CACHE or (
-                len(self._index_cache) > 1 and sum(len(i.data) for i in self._index_cache.values()) > INDEX_CACHE_BYTES
+                len(self._index_cache) > 1 and sum(len(i.data) + 8 * i.line_count for i in self._index_cache.values()) > INDEX_CACHE_BYTES
             ):
                 self._index_cache.popitem(last=False)
         self._index_cache.move_to_end(key)

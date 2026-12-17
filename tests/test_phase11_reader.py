@@ -29,7 +29,7 @@ def lines_file(count: int, width: int = 60) -> str:
     return "".join(f"line {i:07d} " + "x" * (width - 13) + "\n" for i in range(1, count + 1))
 
 
-@pytest.mark.parametrize("suffix", [".xml", ".smali", ".wat", ".json", ".html", ".yml", ".csproj"])
+@pytest.mark.parametrize("suffix", [".xml", ".smali", ".wat", ".json", ".html", ".yml", ".csproj", ".htm", ".css", ".map", ".txt", ".md"])
 def test_each_new_suffix_reads_by_line_range(tmp_path: Path, suffix: str) -> None:
     async def scenario() -> None:
         rig = Rig(tmp_path)
@@ -101,6 +101,17 @@ def test_a_file_over_32_MiB_is_refused_clearly(tmp_path: Path) -> None:
         response = await rig.q({"capability": "source_read", "target": target_file(path), "start_line": 1, "end_line": 5})
         message = response.error.message if response.error else ""
         assert err(response) is ErrorCategory.INVALID_REQUEST and "32 MiB" in message
+
+    run(scenario)
+
+
+def test_a_file_of_millions_of_newlines_is_refused_not_indexed(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        rig = Rig(tmp_path)
+        path = write(tmp_path, "newlines.xml", b"\n" * 3_000_000)
+        response = await rig.q({"capability": "source_read", "target": target_file(path), "start_line": 1, "end_line": 5})
+        message = response.error.message if response.error else ""
+        assert err(response) is ErrorCategory.INVALID_REQUEST and "lines" in message
 
     run(scenario)
 

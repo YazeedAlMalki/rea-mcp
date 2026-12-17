@@ -7,8 +7,8 @@ sandbox image has no ``rea_mcp`` package.
 A name is refused when it could leave the job folder or mean something else on Windows: a ``..`` or ``.`` or empty
 segment (so also an absolute path or ``a//b``), a backslash (a Windows separator, so ``..\\x`` and UNC paths),
 a colon (drive letters and ``a:stream`` alternate data streams), the characters Windows forbids in names,
-control characters, a segment that ends in a dot or a space, a device name (``CON``, ``NUL``, ``COM1`` ... with
-or without an extension), and names or paths over the length caps.
+control characters, a segment that ends in a dot or a space, a device name (``CON``, ``NUL``, ``COM1``, ``CONIN$`` ... with
+or without an extension, and ``CON .txt``), a name that is not valid UTF-8, and names or paths over the length caps.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ MAX_PATH_CHARS = 1024
 MAX_SEGMENT_CHARS = 255
 
 _FORBIDDEN = re.compile(r'[\x00-\x1f\x7f\\:<>"|?*]')
-_DEVICE = re.compile(r"(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9])$")
+_DEVICE = re.compile(r"(?i)^(con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])$")
 
 
 class UnsafePathError(ValueError):
@@ -37,6 +37,10 @@ def check_relative(relative: str) -> tuple[str, ...]:
         raise _refuse("empty", relative)
     if len(relative) > MAX_PATH_CHARS:
         raise _refuse(f"longer than {MAX_PATH_CHARS} characters", relative)
+    try:
+        relative.encode("utf-8")
+    except UnicodeEncodeError:
+        raise _refuse("is not valid UTF-8 (a file name with undecodable bytes)", relative) from None
     if _FORBIDDEN.search(relative):
         raise _refuse("contains a control character, a backslash, a colon or a character Windows forbids", relative)
     segments = tuple(relative.split("/"))
@@ -47,6 +51,6 @@ def check_relative(relative: str) -> tuple[str, ...]:
             raise _refuse(f"a segment is longer than {MAX_SEGMENT_CHARS} characters", relative)
         if segment.endswith((".", " ")):
             raise _refuse("a segment ends in a dot or a space", relative)
-        if _DEVICE.match(segment.split(".", 1)[0]):
+        if _DEVICE.match(segment.split(".", 1)[0].rstrip(" ")):
             raise _refuse("a segment is a Windows device name", relative)
     return segments

@@ -374,3 +374,27 @@ N5: Task 4; N6: Task 11; N7: Task 3; N8: Task 10.
 - **Apktool needs its own framework to build** (fixture only): Apktool 3 carries `prebuilt/android-framework.jar`, which
   `scripts/build_managed_fixtures.py android` installs inside the image first. Decoding needs no install.
 - **The fixture `fixture.apk` is not byte-reproducible** (Apktool stamps the zip entries); the DLL and JAR are.
+- **Writers have no `cursor`** (only `input_path` and `limit`): every writer bumps the cursor epoch, so a cursor from
+  one call would be stale on the next. A writer answers with the job and up to `limit` manifest rows; the full list is
+  `manifest.json`, one entry per line, readable with `source_read`.
+- **The stream has a fourth frame, `note`** (a file kept unformatted, with why), and refusals are listed up to 1,000 and
+  counted beyond that. Without them a failed Prettier run or a flood of refusals had nowhere to go.
+- **`ManagedSettings.from_environ` also takes `allowed_roots`**, so a bad `REA_EXTRACT_DIR` (outside the roots, a link)
+  stops startup with the setting's name instead of failing at the first call. `apk_info` reads the manifest with
+  Apktool's `-s` (no smali) instead of `--no-src`.
+- **Task 8 as built:** plain-text suffixes are `.xml .smali .wat .json .html .yml .csproj` and also the text `app_extract`
+  writes (`.htm .css .map .txt .md`); `.yml` and `.csproj` because Apktool and ilspycmd write them. A slice no token
+  budget could carry is cut at 90,000 bytes with a `[cut: ...]` marker (so a one-line 3.6 MB file answers with the
+  start of the line, not an error, when `token_budget` is raised; at the default 4,000-token budget the router answers
+  `BUDGET_TOO_SMALL`, which is its usual wording). A file with more than 2,000,000 lines is refused (the line index is
+  one number per line). The index cache also evicts by the bytes it holds. `.gitattributes` keeps the Phase 10 ledger
+  journal fixture byte-exact (LF).
+- **The `.asar.unpacked` rule for a single `.asar` file input:** only the file is mounted, so entries stored in
+  `<name>.asar.unpacked` are refused, with that reason in the refusal. Give the folder to read them.
+- **Found by the real sandbox, not the fakes:** the server sent `max_seconds` as `600.0` and the worker wants whole
+  numbers; it is now sent as an integer.
+- **Found by the review (fixed):** a repeated path from the worker escaped as a raw `FileExistsError`; a path too long for
+  Windows ended the whole job (now that file is refused and the job goes on); the per-folder case-clash check
+  re-read the folder for every file (now one read per folder per job); `CONIN$`, `CONOUT$`, `COM¹-³`, `LPT¹-³` and
+  `CON .txt` were not refused; a Linux file name with undecodable bytes could not be put in a frame header; a file of
+  millions of newlines would cost gigabytes of line index (refused above 2,000,000 lines).

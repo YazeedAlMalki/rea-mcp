@@ -35,7 +35,13 @@ class NoteOut:
 Frame = FileOut | RefusedOut | NoteOut
 
 
+def _plain(value: object) -> object:
+    """A name from a Linux folder may hold undecodable bytes (a lone surrogate): JSON cannot carry them, so show ``?``."""
+    return value.encode("utf-8", "replace").decode("utf-8") if isinstance(value, str) else value
+
+
 def _header(fields: dict[str, object]) -> bytes:
+    fields = {k: _plain(v) for k, v in fields.items()}
     line = json.dumps(fields, ensure_ascii=True, separators=(",", ":")).encode("ascii") + b"\n"
     if len(line) > MAX_HEADER_BYTES:  # a very long name: shorten it rather than break the stream
         fields = {k: (v[:_TEXT] if isinstance(v, str) else v) for k, v in fields.items()}

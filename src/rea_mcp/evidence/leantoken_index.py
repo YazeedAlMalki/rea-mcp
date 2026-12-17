@@ -42,7 +42,8 @@ C_LIKE_SUFFIXES: Final = frozenset({
 })
 SOURCE_SUFFIXES: Final = C_LIKE_SUFFIXES | {".py"}
 # Text the managed tools write (Phase 11): read by line range, with no symbols. The scanner does not look at these.
-PLAIN_SUFFIXES: Final = frozenset({".xml", ".smali", ".wat", ".json", ".html", ".yml", ".csproj"})
+PLAIN_SUFFIXES: Final = frozenset({".xml", ".smali", ".wat", ".json", ".html", ".yml", ".csproj", ".htm", ".css", ".map", ".txt", ".md"})
+MAX_LINES: Final = 2_000_000  # the line index is one number per line: a file of newlines must not cost gigabytes
 READABLE_SUFFIXES: Final = SOURCE_SUFFIXES | PLAIN_SUFFIXES
 
 SymbolKind = Literal[
@@ -197,6 +198,9 @@ def index_source(label: str, data: bytes, language: Language, *, max_bytes: int 
         text = data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise SourceSkipped("malformed_utf8", f"invalid UTF-8 at byte {exc.start}") from exc
+    lines = data.count(b"\n")
+    if lines > MAX_LINES:
+        raise SourceSkipped("too_many_lines", f"{lines} lines exceeds {MAX_LINES}")
     starts = _line_starts(data)
     notes: list[str] = []
     if language == "plain":

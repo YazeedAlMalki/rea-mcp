@@ -10,6 +10,7 @@ HOSTILE = [
     "..\\x", "../x", "a/../../b", "a/..", "/abs", "\\abs", "C:\\x", "C:x", "\\\\srv\\share\\x", "a:stream", "a/b:c",
     "CON", "con.txt", "NUL", "nul.tar.gz", "com1", "COM9.x", "LPT9.log", "lpt1", "PRN", "aux.js", "dir/CON/x",
     "x.", "x ", "dir./x", "dir /x", "a//b", "a/./b", ".", "", "a\x00b", "a\x1fb", "a\x7fb", "a\nb", "a" * 256,
+    "CONIN$", "conout$.txt", "COM\u00b9", "lpt\u00b2.x", "CON .txt", "nul  .js", "a\udc80b", "dir/\udcff.js",
     "/".join(["a"] * 600), "a<b", "a>b", "a|b", "a?b", "a*b", 'a"b', "a\\b",
 ]
 

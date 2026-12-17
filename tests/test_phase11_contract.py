@@ -184,20 +184,29 @@ def test_apk_resources_returns_smali_and_the_manifest(live: Live) -> None:
     assert "com.example.fixture" in (files / "AndroidManifest.xml").read_text(encoding="utf-8")
 
 
-def _with_entry(source: Path, target: Path, entry: str) -> None:
+def _with_entries(source: Path, target: Path, entries: list[str]) -> None:
     with zipfile.ZipFile(source) as original, zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as copy:
         for item in original.infolist():
             copy.writestr(item, original.read(item.filename))
-        copy.writestr(zipfile.ZipInfo(entry), b"escaped")
+        for entry in entries:
+            copy.writestr(zipfile.ZipInfo(entry), b"class Escaped {}\n")
+
+
+# names whose suffixes the tools keep (.java, .smali, .xml), so a missing defence would show up as a written file
+SLIPS = ["../../escape.java", "../escape.smali", "a/../../escape.xml", "C:\\evil.java", "CON.java", "dir/a:stream.xml", "Dup.java", "dup.java"]
 
 
 @pytest.mark.parametrize(("capability", "source", "name"),
                          [("jvm_decompile", "jvm/fixture.jar", "slip.jar"), ("apk_resources", "android/fixture.apk", "slip.apk")])
-def test_a_zip_with_a_path_entry_writes_nothing_outside_the_job(live: Live, capability: str, source: str, name: str) -> None:
-    _with_entry(MANAGED / source, live.roots / name, "../../escape.txt")
+def test_a_zip_with_path_entries_writes_nothing_outside_the_job(live: Live, capability: str, source: str, name: str) -> None:
+    _with_entries(MANAGED / source, live.roots / name, SLIPS)
     response = live.call("rea_mutate", capability, name)  # may succeed or fail; it must not write outside the job
     assert response.status in {"ok", "error"}
-    assert not list(live.roots.rglob("escape.txt")) and not list(live.roots.parent.rglob("escape.txt"))
+    outside = [p for p in live.roots.parent.rglob("escape.*") if live.extract not in p.parents]
+    assert outside == [] and not list(live.roots.rglob("evil.java")), outside
+    if response.status == "ok":
+        job = Path(json.loads(response.fragments[0].text)["job"])
+        assert all(job in p.parents for p in job.rglob("*"))  # nothing the tool wrote is anywhere but inside its job folder
 
 
 # --------------------------------------------------------------------------- #
@@ -208,7 +217,7 @@ def test_a_zip_with_a_path_entry_writes_nothing_outside_the_job(live: Live, capa
 def test_wasm_text_returns_wat(live: Live) -> None:
     _, _, files = live.write("wasm_text", "add.wasm")
     wat = (files / "add.wat").read_text(encoding="utf-8")
-    assert "(func" in wat and "i32.add" in wat
+    assert "(func (;0;)" in wat and "i32.add" in wat and '(export "add" (func 0))' in wat
 
 
 # --------------------------------------------------------------------------- #

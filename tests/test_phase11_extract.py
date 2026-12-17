@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import itertools
 import json
+import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -58,7 +59,7 @@ def test_two_names_differing_only_in_case_are_refused(tmp_path: Path) -> None:
 
 def test_existing_file_is_not_overwritten(tmp_path: Path) -> None:
     safe_write(tmp_path, "x.js", b"first")
-    with pytest.raises(FileExistsError):
+    with pytest.raises(UnsafePathError, match="sent twice"):
         safe_write(tmp_path, "x.js", b"second")
     assert (tmp_path / "x.js").read_bytes() == b"first"
 
@@ -232,3 +233,36 @@ def test_refusals_are_listed_up_to_a_cap_and_counted_beyond_it(tmp_path: Path) -
     stream = b"".join(refused_frame(f"p{i}", "no") for i in range(1_200)) + end_frame()
     job, _ = _read(stream, tmp_path)
     assert len(job.refused) == 1_000 and job.refused_count == 1_200
+
+
+def test_many_files_in_one_folder_do_not_rescan_the_folder_each_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    scans: list[Path] = []
+    real_scandir = os.scandir
+
+    def counting(path: Path) -> object:
+        scans.append(Path(path))
+        return real_scandir(path)
+
+    job = JobFolder.create(tmp_path, "app_extract")
+    monkeypatch.setattr(os, "scandir", counting)
+    for n in range(300):
+        job.write(f"big/f{n}.js", b"x")
+    assert len(scans) <= 3  # one look at the folder, not one per file
+    with pytest.raises(UnsafePathError, match="case"):
+        job.write("big/F1.JS", b"x")  # the index still catches a case-only clash
+
+
+def test_a_file_the_host_cannot_write_is_refused_and_the_job_goes_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real = extract.safe_write
+
+    def picky(root: Path, relative: str, data: bytes, names: dict[Path, dict[str, str]] | None = None) -> Path:
+        if relative.startswith("deep/"):
+            raise FileNotFoundError(3, "The system cannot find the path specified")
+        return real(root, relative, data, names)
+
+    monkeypatch.setattr(extract, "safe_write", picky)
+    stream = file_frame("deep/x.js", b"1") + file_frame("ok.js", b"2") + end_frame()
+    job = JobFolder.create(tmp_path, "app_extract")
+    outcome = asyncio.run(read_job_stream(FakeStream(stream), job, ExtractLimits()))
+    assert outcome.ok and [e.path for e in job.entries] == ["ok.js"]
+    assert job.refused_count == 1 and "could not be written" in job.refused[0].why

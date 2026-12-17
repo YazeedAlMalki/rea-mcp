@@ -33,27 +33,38 @@ def _fold(name: str) -> str:
     return unicodedata.normalize("NFC", name).casefold()
 
 
-def _clash(folder: Path, name: str) -> str | None:
+NameIndex = dict[Path, dict[str, str]]  # folder -> {folded name: spelled name}, kept per job so a folder is read once
+
+
+def _clash(folder: Path, name: str, index: NameIndex | None = None) -> str | None:
     """A sibling in ``folder`` with the same folded name but different spelling, or None."""
     folded = _fold(name)
-    with os.scandir(folder) as entries:
-        for entry in entries:
-            if entry.name != name and _fold(entry.name) == folded:
-                return entry.name
-    return None
+    if index is None:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.name != name and _fold(entry.name) == folded:
+                    return entry.name
+        return None
+    known = index.get(folder)
+    if known is None:
+        with os.scandir(folder) as entries:
+            known = {_fold(entry.name): entry.name for entry in entries}
+        index[folder] = known
+    seen = known.get(folded)
+    return seen if seen is not None and seen != name else None
 
 
-def safe_write(root: Path, relative: str, data: bytes) -> Path:
+def safe_write(root: Path, relative: str, data: bytes, names: NameIndex | None = None) -> Path:
     """Write ``data`` to ``relative`` under ``root`` (an existing real folder) and return the file's path."""
     segments = check_relative(relative)
     if fsafe.path_is_link(root) or not root.is_dir():
         raise UnsafePathError(f"the job folder {root.name!r} is not a plain folder")
     here = root
     for segment in segments[:-1]:
-        clash = _clash(here, segment)
+        clash = _clash(here, segment, names)
         if clash is not None:
             raise UnsafePathError(f"{segment!r} differs from the existing {clash!r} only in case")
-        here = here / segment
+        parent, here = here, here / segment
         if fsafe.path_is_link(here):
             raise UnsafePathError(f"{segment!r} is a link, not a folder")
         if here.is_dir():
@@ -61,12 +72,20 @@ def safe_write(root: Path, relative: str, data: bytes) -> Path:
         if os.path.lexists(here):
             raise UnsafePathError(f"{segment!r} is a file, not a folder")
         os.mkdir(here)
+        if names is not None:
+            names[parent][_fold(segment)] = segment
+            names[here] = {}
     leaf = segments[-1]
-    clash = _clash(here, leaf)
+    clash = _clash(here, leaf, names)
     if clash is not None:
         raise UnsafePathError(f"{leaf!r} differs from the existing {clash!r} only in case")
     target = here / leaf
-    fd = fsafe.open_nofollow(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        fd = fsafe.open_nofollow(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError as exc:
+        raise UnsafePathError(f"{leaf!r} was sent twice") from exc
+    if names is not None:
+        names[here][_fold(leaf)] = leaf
     with os.fdopen(fd, "wb") as handle:
         handle.write(data)
     return target
@@ -149,6 +168,7 @@ class JobFolder:
         self.truncated: Truncation | None = None
         self.input_sha256: str | None = None
         self._finished = False
+        self._names: NameIndex = {}
 
     @classmethod
     def create(cls, base: Path, capability: str) -> JobFolder:
@@ -163,7 +183,7 @@ class JobFolder:
         return cls(root, capability)
 
     def write(self, relative: str, data: bytes) -> ManifestEntry:
-        safe_write(self.files, relative, data)
+        safe_write(self.files, relative, data, self._names)
         entry = ManifestEntry(relative, len(data), hashlib.sha256(data).hexdigest())
         self.entries.append(entry)
         return entry
@@ -330,5 +350,9 @@ async def _read(source: ByteSource, job: JobFolder, limits: ExtractLimits, clock
             return cut("time")
         except asyncio.IncompleteReadError as exc:
             raise StreamError("the worker's stream ended in the middle of a file") from exc
-        job.write(frame.path, data)
+        try:
+            job.write(frame.path, data)
+        except FileNotFoundError as exc:  # most often a path too long for Windows; one file must not end the job
+            job.refuse(frame.path, f"could not be written on this host ({exc.strerror or 'error'}); the path may be too long")
+            continue
         total += frame.size

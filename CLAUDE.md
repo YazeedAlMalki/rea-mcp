@@ -27,8 +27,8 @@ this file is about where things stand and how to continue, not a restatement of 
   `registry/` (`rea://` resources, txt-to-md converter), `evidence/` (ledger), `bootstrap.py`, `doctor.py`,
   `register.py`, `hostconfig.py`, `sandbox_check.py`.
 - `tests/` — `test_phase1.py` .. `test_phase5.py` plus `test_arg_coercion.py`, `test_ghidra_v2.py`,
-  `test_register.py`, `test_windows_portability.py`, and `test_bench_*.py` for the benchmark. About 830
-  tests; see "State" below for the latest counts.
+  `test_register.py`, `test_windows_portability.py`, and `test_bench_*.py` for the benchmark. Test counts: see "State"
+  and each phase's `docs/proof/phase-N/PROOF.md`.
 - `bench/` — the Phase 8 benchmark (`rea_bench` harness, 30 task cards and binaries); see `bench/README.md`.
 - `skills/rea-mcp/SKILL.md` — teaches a host model how to use the plugin.
 - `mcp.json`, `plugin.json` — Agent Plugins 1.0.0 manifest (so this repo can be dropped in as a plugin directly).
@@ -119,6 +119,19 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   pinned inputs in `rea-data\sandbox-inputs` (DIE is the 3.21 portable `diec` plus the 4.0.0 AppImage's
   libraries). `yara_scan` needs `REA_YARA_RULES`; none shipped. Owed: OWED rows 8 and 17. In Git Bash, give podman
   `/paths` with `MSYS_NO_PATHCONV=1`.
+- **Phase 11 (managed targets, branch `phase-11` from `phase-10-provisional`; built 2026-12-17, awaiting Yazeed's review; no tag yet; unmeasured under Plan D):**
+  plan `docs/plans/rea-mcp-phase-11-plan-2026-12-17.md` (Yazeed's answers and the "as built" changes are in it). Built in
+  the worktree `C:\Users\yazz9\workspace\rea-mcp-phase-11` (no `.venv`: use `..\rea-mcp-phase-10\.venv` with
+  `PYTHONPATH=<worktree>\src;tests`). Seven capabilities in the same image: read-only `dotnet_types`, `apk_info`;
+  mutate-safe `app_extract`, `dotnet_decompile`, `jvm_decompile`, `apk_resources`, `wasm_text` (need `REA_EXTRACT_DIR`
+  inside `REA_ALLOWED_ROOTS`; limits are fixed). Image now has 16 pinned inputs (Phase 10 had eight). Code:
+  `adapters/managed.py`, `core/extract.py` (job folder and stream reader), `managed_worker/` (runs in the container).
+  `source_read` also opens `.xml .smali .wat .json .html .yml .csproj` and files up to 32 MiB by line range.
+  `wasm_text` has no decompile mode (WABT 1.0.42 has no `wasm-decompile`). Prettier cannot format SelfCAD's `.min.js`
+  files (each is a comma-terminated fragment); they are kept as they were. `rea-data\mcp.host.json` now points at the
+  Phase 11 build (old command and settings in the proof packet's notes; the doctor is UNHEALTHY there only while the
+  Ghidra GUI bridge on 18080 does not answer). Owed: OWED rows 9 and 18. Live ledger `selfcad` holds six declared gaps;
+  voxel-model is closed with a ConfirmedFact (Layer C is Yazeed's).
 - Side project spun out of this one: using rea-mcp to reverse-engineer SelfCAD led to a decision to recreate
   its AI Image-to-3D feature as an independent, model-agnostic app — that became **modelsmith**
   (`C:\Users\yazz9\workspace\modelsmith`, separate repo, its own CLAUDE.md/README). Don't conflate the two:

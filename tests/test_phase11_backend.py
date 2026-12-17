@@ -348,6 +348,13 @@ def test_a_worker_that_sends_a_hostile_path_ends_the_job_and_keeps_nothing(tmp_p
     assert rig.spawner.workers[0].stopped == 1
 
 
+def test_a_worker_that_sends_the_same_path_twice_is_a_bad_stream_not_a_crash(tmp_path: Path) -> None:
+    rig = make_rig(tmp_path, stream=file_frame("a.js", b"1") + file_frame("a.js", b"2") + end_frame())
+    response = rig.extract()
+    assert response.status == "error" and response.error is not None and "bad stream" in response.error.message
+    assert rig.jobs() == [] and rig.spawner.workers[0].stopped == 1
+
+
 @pytest.mark.parametrize("reason", ["files", "bytes", "file_size"])
 def test_a_very_large_app_stops_at_the_limit_and_says_so(reason: str, tmp_path: Path) -> None:
     small = {
