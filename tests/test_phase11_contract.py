@@ -142,7 +142,7 @@ def test_a_hostile_asar_stays_inside_the_job_folder(live: Live, tmp_path: Path) 
     job, rows, files = live.write("app_extract", "hostile.asar")
     assert sorted(p.name for p in files.iterdir()) == ["ok.js"]
     assert not list(live.roots.rglob("escape*.js")) and not (live.roots / "abs.js").exists()
-    assert job["refused"] >= 4
+    assert int(str(job["refused"])) >= 4
 
 
 # --------------------------------------------------------------------------- #
