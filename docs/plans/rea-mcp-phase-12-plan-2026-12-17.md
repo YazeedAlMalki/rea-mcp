@@ -6,7 +6,7 @@
 
 **Architecture:** A new `DebuggerBackend` (shaped like `TriageBackend` and `ManagedBackend`) on the host drives a `VmController` (a thin wrapper over `VBoxManage`) and a small JSON-lines protocol carried over a virtual serial port (host named pipe to guest COM1). The target gets into the VM as a read-only disc image, built by a packaged PowerShell helper (a separate process) and attached as the VM's DVD, so the server process never opens the target. A stdlib-only agent inside the guest runs `cdb` and Frida; the server treats every reply as untrusted. The VM has no network adapter, no shared folders, no clipboard, no drag-and-drop.
 
-**Tech Stack:** Python 3.12+, Pydantic, VirtualBox (`VBoxManage`) and built-in Windows PowerShell/IMAPI2 on the host; in the guest: Windows 11 Enterprise evaluation, Python, Frida, Debugging Tools for Windows (`cdb`). No host dependency is added to `requirements-dev.lock`.
+**Tech Stack:** Python 3.12+, Pydantic, VirtualBox (`VBoxManage`) and built-in Windows PowerShell/IMAPI2 on the host; in the guest: Windows 11 Enterprise evaluation, Python from its full offline installer (so pip is present), Frida from hash-pinned wheels installed with `pip install --no-index --require-hashes`, Debugging Tools for Windows (`cdb`). No host dependency is added to `requirements-dev.lock`.
 
 **Spec:** `docs/plans/rea-mcp-phases-8-15-verification-2026-12-05.md` (Phase 12, G1–G9) and `docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md` (section 5, gaps N9–N14, decisions Q3–Q6). Branch `phase-12` from tag `phase-11-provisional` (`b11693f`). Task numbers here run 12.0–12.8: the disc task (12.3) is added to section 5 of the cross-phase plan, so later numbers are one higher than there.
 
@@ -20,6 +20,11 @@
 | Q6 | Runtime-value task | **Added to the benchmark** (approved under G8) | One new task, `dynamic-01`, in a new tier `dynamic`. The 30 frozen tasks, `prompt_template.md` and `checker.py` stay untouched. |
 | T1 | How the target gets into the VM | **Disc image built by a PowerShell helper; the server never opens the target** | Keeps the project's "server never opens a target" rule (G6) intact and unchanged. The serial link carries only small messages, never the target. |
 | T2 | Where `dynamic-01` is reported | **Separately: left out of the 20–60% spread rule and the G7 median** | The 30-task baselines stay comparable. |
+| A1 | Review PR | **Push `phase-12` and open a draft, review-only PR** (base `phase-11`; never merged) | CI runs on every push, and 12.8 links a real CI run. |
+| A2 | Guest Python and Frida | **Pin a full offline Python installer and hash-pinned Frida wheels** | Embeddable Python has no pip, and Frida needs its wheel. Installed with `pip install --no-index --require-hashes`. |
+| A3 | Serial port check | **`doctor --vm` verifies the one serial port is in server mode on `\\.\pipe\rea-vm`** | Beyond "no adapter": a port that is off, in client mode or on another pipe is a problem. |
+
+Plan approved by Yazeed on 2026-12-17 with A1–A3 added. The helper hash check and the server-never-opens test stay as written.
 
 ## Global Constraints
 
@@ -64,6 +69,7 @@
 - Create: `docs/proof/phase-12/SPIKE.md` (findings only)
 - Test: none (measurements)
 
+- [ ] **Step 0: Review PR (A1).** Push `phase-12` and open a draft PR with base `phase-11`, titled "Phase 12 (dynamic analysis): review only, not for merge". It is never merged; it exists so CI runs on every push and 12.8 can link a real CI run. Record its URL at the top of `SPIKE.md`.
 - [ ] **Step 1: Record the baseline.** In the `phase-12` worktree run `python -m pytest --co -q` and `python -m mypy src tests scripts bench`; paste the counts at the top of `SPIKE.md` (G2). Expected at start: 1175 passed, 43 skipped in a full run.
 - [ ] **Step 2: You install VirtualBox** (admin, base package only; no Extension Pack, no Guest Additions). I give you the download page, the version and its SHA-256 to check before you run it. I install nothing myself.
 - [ ] **Step 3: You create the guest** from the Windows 11 Enterprise evaluation ISO (hash checked): no network adapter, no shared folders, clipboard and drag-and-drop disabled, one serial port (UART 1, `0x3F8`, IRQ 4) in server mode on the pipe `\\.\pipe\rea-vm`, and an empty DVD drive.
@@ -74,11 +80,12 @@
   4. Disk used by the VM and one snapshot (107 GB free on C:).
   5. The disc route: with the built-in IMAPI2 object in a PowerShell process, build a read-only ISO from a 50 MB file and time it; attach it as the VM's DVD with `VBoxManage storageattach` while the VM is off and while it is running, and detach it. The same route puts the offline tools into the guest. If this fails, stop and say so; do not add an adapter or a shared folder.
   6. Whether a packaged `.ps1` runs on ym-dell with a process-scoped `-ExecutionPolicy Bypass` and no change to the machine's policy.
-  7. That `cdb` and Frida both run from the guest agent with no network.
+  7. Offline install of the guest tools with no network: Python from its full offline installer (embeddable Python is not used: it has no pip), then Frida with `pip install --no-index --find-links <tools disc>\wheels --require-hashes -r requirements.txt`. Confirm `import frida` works and `cdb` runs from the guest agent.
   8. Whether the guest's evaluation period and rearm are workable (the rebuild-on-expiry cost).
+  9. The exact `showvminfo --machinereadable` lines for the network, shared-folder, clipboard, drag-and-drop, USB, serial (`uart1`..`uart4`, `uartmode1`..`uartmode4`) and DVD fields on ym-dell, so the fake output in 12.2 is copied from the real thing.
 - [ ] **Step 5: Stop and report.** Fail-safe rule: if the serial link or the disc route is unusable, report it and ask. Do not fall back to a network adapter or a shared folder, because that reverses your decisions.
 
-**Done when:** `SPIKE.md` answers all eight points and you have said "go" for 12.1.
+**Done when:** `SPIKE.md` answers all nine points and you have said "go" for 12.1.
 
 ---
 
@@ -88,12 +95,12 @@
 - Create: `docs/vm-setup.md`, `src/rea_mcp/adapters/vm_inputs.py`, `tests/test_phase12_inputs.py`
 
 **Interfaces:**
-- Produces: `PINNED_GUEST_INPUTS: Final[tuple[GuestInput, ...]]` where `GuestInput` is a frozen dataclass `(name: str, version: str, size: int, sha256: str)`; `verify_guest_input(path: Path, expected: GuestInput) -> None` raising `GuestInputError`.
+- Produces: `PINNED_GUEST_INPUTS: Final[tuple[GuestInput, ...]]` where `GuestInput` is a frozen dataclass `(name: str, version: str, size: int, sha256: str, kind: Literal["iso", "installer", "wheel", "tool"])`; `verify_guest_input(path: Path, expected: GuestInput) -> None` raising `GuestInputError`; `requirements_text() -> str`, the hash-pinned `requirements.txt` for every wheel (`name==version --hash=sha256:<hex>`), which goes on the tools disc.
 
-- [ ] **Step 1: Write the failing tests** in `tests/test_phase12_inputs.py`: `test_verify_accepts_the_pinned_file`, `test_verify_refuses_a_wrong_hash`, `test_verify_refuses_a_wrong_size`, and `test_every_pinned_input_has_a_64_hex_sha256`.
+- [ ] **Step 1: Write the failing tests** in `tests/test_phase12_inputs.py`: `test_verify_accepts_the_pinned_file`, `test_verify_refuses_a_wrong_hash`, `test_verify_refuses_a_wrong_size`, `test_every_pinned_input_has_a_64_hex_sha256`, `test_the_pins_include_the_full_python_installer_and_no_embeddable_zip`, `test_the_pins_include_the_frida_wheel_and_every_wheel_it_depends_on`, and `test_the_requirements_text_lists_every_wheel_with_its_hash`.
 - [ ] **Step 2: Run them; expected FAIL** (module missing).
-- [ ] **Step 3: Implement `vm_inputs.py`.** Hash with `hashlib.sha256` in 1 MiB chunks; the pins are the Windows evaluation ISO, Python (embeddable), Frida and its wheels, and Debugging Tools for Windows, with versions and sizes taken from the vendors on the day, and shown to you before they are written.
-- [ ] **Step 4: Write `docs/vm-setup.md`:** create the VM, the settings that must hold (these match `VmController.problems()`), build the tools disc with the 12.3 helper, install, take the snapshot named `rea-clean` with the VM powered off and the drive empty, and a "rebuild when the evaluation expires" section.
+- [ ] **Step 3: Implement `vm_inputs.py`.** Hash with `hashlib.sha256` in 1 MiB chunks; the pins are the Windows evaluation ISO, the full Python offline installer (A2; no embeddable zip), the Frida wheel with every wheel it needs, and Debugging Tools for Windows, with versions and sizes taken from the vendors on the day, and shown to you before they are written. The wheel set is found on the host with `pip download frida==<version> --only-binary=:all: --platform win_amd64 --python-version <guest Python> --dest <new empty folder>` (an untrusted download, kept in its own folder), and every wheel it returns is pinned by SHA-256.
+- [ ] **Step 4: Write `docs/vm-setup.md`:** create the VM, the settings that must hold (these match `VmController.problems()`), build the tools disc with the 12.3 helper (installers, a `wheels\` folder and `requirements.txt`), install Python with `/quiet InstallAllUsers=1 Include_pip=1`, install Frida with `pip install --no-index --find-links <disc>\wheels --require-hashes -r requirements.txt`, take the snapshot named `rea-clean` with the VM powered off and the drive empty, and a "rebuild when the evaluation expires" section.
 - [ ] **Step 5: Run the tests (expected PASS) and commit** `Phase 12: pinned guest inputs and the VM build guide`.
 
 ---
@@ -106,12 +113,14 @@
 
 **Interfaces:**
 - Consumes: `ProcessLauncher` from `adapters/podman_runner.py` (the same fake style as `tests/test_phase10_triage.py`).
-- Produces: `VmSettings.from_environ(env) -> VmSettings | None` (`REA_VM_NAME`, `REA_VM_SNAPSHOT` default `rea-clean`, `REA_VBOXMANAGE` optional path); `class VmController` with `async problems() -> list[str]`, `async revert_and_start() -> None`, `async stop() -> None`, `async attach_disc(iso: Path) -> None`, `async detach_disc() -> None`.
+- Produces: `VmSettings.from_environ(env) -> VmSettings | None` (`REA_VM_NAME`, `REA_VM_SNAPSHOT` default `rea-clean`, `REA_VBOXMANAGE` optional path); `class VmController` with `async problems() -> list[str]`, `async revert_and_start() -> None`, `async stop() -> None`, `async attach_disc(iso: Path) -> None`, `async detach_disc() -> None`; `PIPE_NAME: Final = r"\\.\pipe\rea-vm"`.
 
 - [ ] **Step 1: Write the failing tests** against a fake `VBoxManage` that returns `showvminfo --machinereadable` text:
   - `test_a_clean_vm_has_no_problems`
   - `test_any_network_adapter_is_a_problem` (parametrised over `nic1` to `nic8` not `none`)
-  - `test_a_shared_folder_is_a_problem`, `test_clipboard_or_drag_and_drop_is_a_problem`, `test_usb_or_a_second_serial_port_is_a_problem`
+  - `test_a_shared_folder_is_a_problem`, `test_clipboard_or_drag_and_drop_is_a_problem`, `test_usb_is_a_problem`
+  - `test_exactly_one_serial_port_is_enabled` (a second port on is a problem; none on is a problem)
+  - `test_the_one_serial_port_must_be_uart1_in_server_mode_on_the_rea_vm_pipe` (A3; parametrised: port off, `client` mode, `disconnected` mode, host-device mode, a different pipe path, a wrong I/O base or IRQ: each is a problem that names the value found) and `test_the_correct_serial_port_passes`
   - `test_a_disc_left_in_the_drive_at_rest_is_a_problem`
   - `test_a_missing_snapshot_is_a_problem`
   - `test_revert_and_start_restores_the_snapshot_before_starting` (the fake records the call order: `controlvm poweroff` if running, `snapshot restore`, then `startvm`)
@@ -121,7 +130,7 @@
   - `test_doctor_vm_fails_with_an_adapter_and_names_it`
 - [ ] **Step 2: Run; expected FAIL.**
 - [ ] **Step 3: Implement `VmController`** over `VBoxRunner` (a `Protocol` with `async run(*args: str) -> VBoxResult`; the default runs `VBoxManage` through `ProcessLauncher`). `revert_and_start` always powers off, restores, then starts headless; a start that has not reached the agent's hello within the boot timeout powers off and raises `VmError`. `attach_disc` and `detach_disc` use `storageattach` on the DVD drive only.
-- [ ] **Step 4: Wire `doctor --vm`** (`live_vm(env) -> Sequence[Check]`), listing each problem.
+- [ ] **Step 4: Wire `doctor --vm`** (`live_vm(env) -> Sequence[Check]`), listing each problem. `problems()` reads `uart1` to `uart4` and `uartmode1` to `uartmode4` from `showvminfo --machinereadable`: exactly `uart1` is on (I/O base `0x03f8`, IRQ 4), its mode is `server` with the path `PIPE_NAME`, and the other three are off. The field formats are copied from the real output recorded in 12.0 item 9.
 - [ ] **Step 5: Run tests (PASS), mypy clean, commit** `Phase 12: VM controller and doctor --vm`.
 
 ---
@@ -211,6 +220,8 @@
 - [ ] **Step 1: Write the live tests**, each named for the verify line it proves:
   - `test_offline_from_inside_the_vm`: the guest agent's built-in `selftest` tries the internet, DNS and the host's addresses (all fail) and reports no network adapters; the only live channel is COM1.
   - `test_doctor_refuses_when_an_adapter_is_attached`: add `nic1` to the VM, expect `doctor --vm` to fail and no debug capability to enable, then remove it (`finally`) and assert the VM's settings are back as they were.
+  - `test_doctor_refuses_when_the_serial_port_is_not_in_server_mode` (A3: change the mode with `modifyvm`, expect `doctor --vm` to fail, restore in `finally` and assert the settings are back)
+  - `test_guest_python_and_frida_import_offline` (the guest agent's `selftest` imports `frida` and reports the Python and Frida versions, which must equal the pins)
   - `test_a_marker_file_from_session_1_is_gone_in_session_2`
   - `test_the_host_process_list_never_shows_the_target` (sample `tasklist` while a session runs; the target's image name never appears)
   - `test_the_target_reaches_the_guest_unchanged` (the guest's SHA-256 equals the original's)
@@ -241,7 +252,7 @@
 **Files:**
 - Modify: `CHANGELOG.md`, `CLAUDE.md` (State: Phase 12 built, unmeasured; Decisions), `docs/proof/phase-12/PROOF.md`, `bench/OWED.md`, `README.md` (VM section, capability table)
 
-- [ ] **Step 1: Layer A proof packet** `docs/proof/phase-12/PROOF.md`: CI link for the last commit (all jobs green); test counts before and after with the new test list; the output of every Phase 12 "Verify" command in full (table below); tools added with their approval (VirtualBox, Windows evaluation, cdb, Frida, guest Python); and "could not do": x64dbg left out (Q5), the agent runs owed (row 10), the evaluation expiry.
+- [ ] **Step 1: Layer A proof packet** `docs/proof/phase-12/PROOF.md`: CI link for the last commit on the review PR (A1), all jobs green; test counts before and after with the new test list; the output of every Phase 12 "Verify" command in full (table below); tools added with their approval (VirtualBox, Windows evaluation, cdb, Frida, guest Python); and "could not do": x64dbg left out (Q5), the agent runs owed (row 10), the evaluation expiry.
 - [ ] **Step 2: Gate commands:** `python -m pytest -q -rs`, `python -m mypy src tests scripts bench`, the frozen diff from 12.7, `python -m pytest --co -q` before and after (G2), and the `git diff phase-11-provisional..HEAD -- tests bench | grep` check for deleted or skipped tests (G3), every hit explained.
 - [ ] **Step 3: Code review** (`mattpocock-skills:code-review` against `phase-11-provisional`), fix real findings.
 - [ ] **Step 4: Stop.** Hand you the packet. You check the VM's settings in VirtualBox: network "Not connected", no shared folders, clipboard and drag-and-drop disabled. No merge, no tag until you approve.
@@ -265,4 +276,4 @@
 - **Spec coverage:** every Phase 12 Build, Done-when and Verify line maps to a task above. The lines that change are recorded as decisions (Q3, Q5, T1). Row 10 stays owed.
 - **Consistency:** names used across tasks (`VmController`, `VmChannel`, `DiscBuilder`, `PowerShellDiscBuilder`, `DebuggerBackend`, `BackendKind.DEBUGGER`, `REA_VM_NAME`, `REA_VM_SNAPSHOT`, snapshot `rea-clean`, pipe `\\.\pipe\rea-vm`, disc file `target.bin`) are defined once in the interfaces blocks.
 - **What "the server never opens the target" means here, stated plainly:** the server process never opens, reads or parses the target or the disc. A separate PowerShell helper process, started by the server and checked against a pinned hash, does read the target's bytes to copy them into the disc image. It does not interpret them. The audit-hook test covers the server process only, as G6 always has.
-- **Things I could not confirm from the code and will check in 12.0, not guess:** VirtualBox beside the Windows hypervisor; serial reliability; the IMAPI2 route and a process-scoped execution policy on ym-dell; whether the `ProcessLauncher` protocol needs an extra method for `VBoxManage` and PowerShell; the compiler the benchmark build uses for `dynamic-01`; how `RunFolders` can carry the task id into `_rea_env`.
+- **Things I could not confirm from the code and will check in 12.0, not guess:** VirtualBox beside the Windows hypervisor; serial reliability; the exact `showvminfo` field formats for the serial and DVD checks; an offline Frida install with `--require-hashes`; the IMAPI2 route and a process-scoped execution policy on ym-dell; whether the `ProcessLauncher` protocol needs an extra method for `VBoxManage` and PowerShell; the compiler the benchmark build uses for `dynamic-01`; how `RunFolders` can carry the task id into `_rea_env`.
