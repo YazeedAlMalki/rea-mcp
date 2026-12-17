@@ -71,7 +71,6 @@ from rea_mcp.core.models import (
     MANAGED_ARGS,
     MANAGED_READ_ARGS,
     MANAGED_WRITE_ARGS,
-    WasmTextArgs,
 )
 from rea_mcp.core.paging import window
 from rea_mcp.core.router import BackendCall, BackendError, SandboxUnavailableError, UnsupportedOperationError
@@ -315,8 +314,6 @@ class ManagedBackend:
         if path is None:
             raise BackendError("managed targets need a resolved input path")
         wire: dict[str, JsonValue] = {}
-        if isinstance(args, WasmTextArgs):
-            wire["mode"] = args.mode
         if call.capability in WRITE_CAPABILITIES:
             if not isinstance(args, MANAGED_WRITE_ARGS):
                 raise UnsupportedOperationError(f"managed targets cannot {call.capability.value}")

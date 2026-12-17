@@ -111,7 +111,7 @@ class Handler:
 
     def write_ops(self) -> dict[str, Callable[[str, Limits], Iterator[Frame]]]:
         return {"app_extract": self.app_extract, "dotnet_decompile": self.dotnet_decompile,
-                "jvm_decompile": self.jvm_decompile, "apk_resources": self.apk_resources}
+                "jvm_decompile": self.jvm_decompile, "apk_resources": self.apk_resources, "wasm_text": self.wasm_text}
 
     def input_sha256(self, name: str) -> str | None:
         path = f"{TARGET_DIR}/{name}"
@@ -159,6 +159,24 @@ class Handler:
         started = self.clock()
         log = self.tools.run("ilspycmd", ["-p", "-o", OUT_WORK, path], self._timeout(limits, started))
         yield from self._produced(OUT_WORK, DECOMPILED_SUFFIXES, limits, started, log=log)
+
+    # ---- WebAssembly --------------------------------------------------------
+
+    def wasm_text(self, name: str, limits: Limits) -> Iterator[Frame]:
+        path = self._input_file(name)
+        started = self.clock()
+        text = self.tools.run("wasm2wat", ["--enable-all", path], self._timeout(limits, started)).encode("utf-8", "replace")
+        base = name.rsplit("/", 1)[-1]
+        stem = base[:base.rfind(".")] if base.rfind(".") > 0 else base
+        out_name = f"{stem}.wat"
+        note: str | None = None
+        if len(text) > limits.max_file_bytes:
+            cut = text[:limits.max_file_bytes]
+            text = cut[:cut.rfind(b"\n") + 1] if b"\n" in cut else cut
+            note = f"cut at {limits.max_file_bytes} bytes: the module's text is longer than the file limit"
+        yield from self._emit(out_name, text, limits, started, fmt=False)
+        if note is not None:
+            yield NoteOut(out_name, note)
 
     # ---- JVM and Android ----------------------------------------------------
 

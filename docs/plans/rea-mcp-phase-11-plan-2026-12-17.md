@@ -364,3 +364,13 @@ read-only, allowed roots, hashed: Tasks 2, 3. Electron and .NET tasks pass: Task
 Task 10. JS-never-runs: Tasks 4, 9. Zip-slip canary: Tasks 2, 4, 6, 9. Outside-root refused: Task 3. Fixture tests
 .NET, JVM, Android, WASM: Tasks 5-7, 9. You check: Task 10 and Layer C. Gaps N1, N2: Task 8; N3: Tasks 2, 3; N4: P2, P4;
 N5: Task 4; N6: Task 11; N7: Task 3; N8: Task 10.
+
+## Changes found while building (2026-12-17)
+- **`wasm_text` has one mode, WebAssembly text.** The `decompile` mode (`wasm-decompile`, `.dcmp`) cannot be built:
+  the pinned wabt 1.0.42 Linux release has no `wasm-decompile` (its `bin/` holds `wasm2wat`, `wasm-objdump`,
+  `wasm-strip`, `wasm-validate`, `wasm-interp`, `wasm2c`, `wast2json`, `wat-desugar`, `wat2wasm`, `spectest-interp`,
+  `wasm-stats`). No new download was added. The `mode` field is gone from `WasmTextArgs`, and `.dcmp` is not a
+  plain-text suffix in Task 8. A wasm decompiler would be a separate, hash-pinned download for you to approve.
+- **Apktool needs its own framework to build** (fixture only): Apktool 3 carries `prebuilt/android-framework.jar`, which
+  `scripts/build_managed_fixtures.py android` installs inside the image first. Decoding needs no install.
+- **The fixture `fixture.apk` is not byte-reproducible** (Apktool stamps the zip entries); the DLL and JAR are.

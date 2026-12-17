@@ -519,7 +519,6 @@ class ApkResourcesArgs(_ManagedWriteArgs):
 
 class WasmTextArgs(_ManagedWriteArgs):
     capability: Literal["wasm_text"]
-    mode: Literal["wat", "decompile"] = "wat"
 
 
 MANAGED_READ_ARGS: Final = (DotnetTypesArgs, ApkInfoArgs)

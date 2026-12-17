@@ -25,6 +25,7 @@ MAX_PROGRAM_OUTPUT: Final = 64 << 20
 DOTNET: Final = "/opt/dotnet/dotnet"
 ILSPYCMD: Final = "/opt/ilspy/ilspycmd.dll"
 JADX: Final = "/opt/jadx/bin/jadx"
+WASM2WAT: Final = "/opt/wabt/bin/wasm2wat"
 JAVA: Final = "/opt/jdk/bin/java"
 APKTOOL: Final = "/opt/apktool/apktool.jar"
 FRAMEWORK_DIR: Final = "/tmp/apktool-framework"
@@ -44,6 +45,8 @@ def argv_for(program: str, args: Sequence[str]) -> tuple[list[str], dict[str, st
     # The container sets JAVA_TOOL_OPTIONS (heap size, user.home=/tmp): without it Java looks for a home folder that is not there.
     java_env = _env(JAVA_HOME="/opt/jdk", XDG_CONFIG_HOME="/tmp", XDG_CACHE_HOME="/tmp", XDG_DATA_HOME="/tmp",
                     JAVA_TOOL_OPTIONS=os.environ.get("JAVA_TOOL_OPTIONS", "-Duser.home=/tmp -Djava.io.tmpdir=/tmp"))
+    if program == "wasm2wat":
+        return [WASM2WAT, *args], _env()
     if program == "jadx":
         # --config none: no settings file is looked up or written; jadx never makes a network request.
         return [JADX, "--config", "none", *args], java_env
