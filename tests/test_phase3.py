@@ -111,8 +111,10 @@ class Decompiler:
 
 
 class Rig:
-    def __init__(self, root: Path, *, grant: bool = True, ledger_dir: Path | None = None) -> None:
-        env = {ROOTS_ENV: str(root)}
+    def __init__(
+        self, root: Path, *, grant: bool = True, ledger_dir: Path | None = None, extra_env: Mapping[str, str] | None = None
+    ) -> None:
+        env = {ROOTS_ENV: str(root), **(extra_env or {})}
         if grant:
             env[AUTO_GRANT_ENV] = "1"
         if ledger_dir is not None:
