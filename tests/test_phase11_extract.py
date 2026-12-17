@@ -8,7 +8,7 @@ import pytest
 
 from rea_mcp.core import extract
 from rea_mcp.core.extract import UnsafePathError, safe_write
-from tests.platform_support import dir_link, is_link
+from platform_support import dir_link, is_link
 
 
 def _tree(path: Path) -> list[str]:
