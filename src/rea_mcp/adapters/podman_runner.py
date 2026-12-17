@@ -150,6 +150,31 @@ def is_local_connection(uri: str) -> bool:
     return parts.scheme == "ssh" and parts.hostname in _LOCAL_HOSTS
 
 
+def forwarded_environment(source: Mapping[str, str]) -> dict[str, str]:
+    """The few variables podman itself needs; never host secrets, never ``CONTAINER_HOST``."""
+    return {k: source[k] for k in _ENV_ALLOWLIST if k in source}
+
+
+async def check_podman_machine(launcher: ProcessLauncher, podman: str, env: Mapping[str, str]) -> None:
+    """Windows: the VM must run podman rootless, and the default connection must be this computer's."""
+    info = await launcher.run(
+        (podman, "info", "--format", "{{.Host.Security.Rootless}}"),
+        env=env, timeout_s=_MACHINE_PROBE_S, max_output=4_096,
+    )
+    if info.exit_code != 0 or info.timed_out:
+        raise SandboxUnavailableError("podman machine is not reachable (start it with: podman machine start): " + _first_line(info.stderr))
+    if info.stdout.strip().lower() != b"true":
+        raise SandboxUnavailableError("refusing a rootful podman machine: rootless podman is required (podman machine set --rootful=false)")
+    listing = await launcher.run(
+        (podman, "system", "connection", "list", "--format", "{{.Default}} {{.URI}}"),
+        env=env, timeout_s=_MACHINE_PROBE_S, max_output=16_384,
+    )
+    lines = listing.stdout.decode("utf-8", errors="replace").splitlines()
+    defaults = [line.split(" ", 1)[1].strip() for line in lines if line.startswith("true ")]
+    if listing.exit_code != 0 or len(defaults) != 1 or not is_local_connection(defaults[0]):
+        raise SandboxUnavailableError("the default podman connection is not a podman machine on this computer; refusing to send a script elsewhere")
+
+
 def build_podman_argv(
     *, podman: str, image: str, name: str, input_dir: PurePath, limits: SandboxLimits, timeout_s: int, windows: bool = False
 ) -> tuple[str, ...]:
@@ -198,7 +223,7 @@ class PodmanScriptRunner:
         self._launcher: ProcessLauncher = launcher if launcher is not None else SubprocessLauncher()
         self._tmp_root = tmp_root
         source = os.environ if environ is None else environ
-        self._env = {k: source[k] for k in _ENV_ALLOWLIST if k in source}  # never forward host secrets
+        self._env = forwarded_environment(source)  # never forward host secrets
         self._geteuid = geteuid
         self._windows = windows
         self._machine_checked = False
@@ -207,22 +232,7 @@ class PodmanScriptRunner:
         """Windows only: the VM must run podman rootless, and the default connection must be this computer's."""
         if self._machine_checked:
             return
-        info = await self._launcher.run(
-            (podman, "info", "--format", "{{.Host.Security.Rootless}}"),
-            env=self._env, timeout_s=_MACHINE_PROBE_S, max_output=4_096,
-        )
-        if info.exit_code != 0 or info.timed_out:
-            raise SandboxUnavailableError("podman machine is not reachable (start it with: podman machine start): " + _first_line(info.stderr))
-        if info.stdout.strip().lower() != b"true":
-            raise SandboxUnavailableError("refusing a rootful podman machine: rootless podman is required (podman machine set --rootful=false)")
-        listing = await self._launcher.run(
-            (podman, "system", "connection", "list", "--format", "{{.Default}} {{.URI}}"),
-            env=self._env, timeout_s=_MACHINE_PROBE_S, max_output=16_384,
-        )
-        lines = listing.stdout.decode("utf-8", errors="replace").splitlines()
-        defaults = [line.split(" ", 1)[1].strip() for line in lines if line.startswith("true ")]
-        if listing.exit_code != 0 or len(defaults) != 1 or not is_local_connection(defaults[0]):
-            raise SandboxUnavailableError("the default podman connection is not a podman machine on this computer; refusing to send a script elsewhere")
+        await check_podman_machine(self._launcher, podman, self._env)
         self._machine_checked = True
 
     async def run(self, code: str, files: Sequence[ScriptFile], timeout_s: float) -> BackendResult:

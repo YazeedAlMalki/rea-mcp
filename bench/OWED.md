@@ -1,0 +1,44 @@
+# Owed checks (Plan D)
+
+Under Plan D (Yazeed, 2026-12-16; see `CLAUDE.md`, Decisions), Phases 9-15 are built before the benchmark is
+measured. Every check below needs an agent run, so none of them has passed. Each one is **owed**. A phase's proof
+packet lists the items it added here. Nothing here may be reported as passed until a measured run shows it.
+
+Source of the checks: `claude/rea-mcp-phases-8-15-verification-2026-12-05.md` (claude.ai project), gate G7 and each
+phase's "Verify" and "Done when".
+
+Rules while anything is owed:
+- No `rea_bench run` until Yazeed asks.
+- No PyPI release and no published results until this file is empty (Phase 15 does the hardening only).
+- Phase branches stay unmerged to `master` until measured.
+- Measure on the frozen benchmark: tag `bench-freeze`, plus `bench/FREEZE.md` for the private store.
+- Plan: measure the shell baseline, GhidraMCP alone and the final build, all on the same pinned model
+  (`claude-sonnet-5-5`, 3 runs per task). Per-phase rows are settled from those runs where they can be; use the
+  `phase-N-provisional` tags only to trace a bad result back to a phase.
+
+When an item is measured: record the run id and the result in its row, then move it to "Settled" with the date.
+
+## Owed
+
+| # | Phase | Check | What settles it | Status |
+|---|---|---|---|---|
+| 1 | 8 | Shell baseline: `report` prints `SPREAD OK` (median solve rate 20-60%) | Finish `baseline-2026-12b` (35/90 done). Re-run its 5 contaminated runs as `baseline-2026-12b-redo` (`--cells`), then `report results\baseline-2026-12b --fill results\baseline-2026-12b-redo`. Needs Yazeed's spend cap, a fresh sign-in file, and his call on whether `b575438` counts as a third recalibration. | owed |
+| 2 | 8 | Leak test as the verification doc words it: run the agent on every task with the binary replaced by an empty file; solve rate about 0 | An agent run (30 tasks). The Phase 8 plan covered this with static scans (`selftest`) and the transcript canary, which pass; the agent run itself was never done. Yazeed may accept the static scans instead. | owed |
+| 3 | 8 | Phase 8 close: commit the summary, finish `PROOF.md`, Layer B; Layer C ("You check": results table shows 30 tasks, 3 runs, model id, commit) and the `phase-8` tag are Yazeed's | After items 1-2 | owed |
+| 4 | 9-15 | G7 for each phase: median solve rate drops by no more than 1 task and false-claim rate does not rise, vs the previous phase | The final-build run vs the shell baseline; a phase's own row only if a result needs tracing | owed |
+| 5 | 9 | GhidraMCP-alone baseline on the 30 tasks | Full run (3 x 30) with `--agent ghidramcp --server <bridge_mcp_ghidra.py>` (built in Phase 9, tested with a fake claude only). Needs the Ghidra GUI open with GhidraMCP 2.0, and each task's binary open in a CodeBrowser before its runs (GhidraMCP cannot open a file itself); how to do that for 90 runs is decided at measuring time. Spend cap: Yazeed's | owed |
+| 6 | 9 | rea-mcp baseline on the 30 tasks | Full run (3 x 30) with `--agent rea-mcp` (built in Phase 9, tested with a fake claude only). Start with a one-task pilot: a run whose server did not start is `contaminated`, so that is where a real `claude -p` would show it. The agent's server sees only the run's work folder, keeps its ledger in the run's temp folder, has headless Ghidra on, edits auto-approved, privileged capabilities off, and no knowledge corpus. Spend cap: Yazeed's | owed |
+| 7 | 9 | rea-mcp >= shell baseline | Items 1 and 6 | owed |
+| 8 | 10 | Packed tier: median solve rate higher than in Phase 9 | Measured run on the packed tier | owed |
+| 9 | 11 | Electron and .NET benchmark tasks pass in at least 2 of 3 runs | Measured run on the real-app tier | owed |
+| 10 | 12 | The runtime-value task is solved end-to-end in at least 2 of 3 runs | Measured run | owed |
+| 11 | 13 | The exported ledger report for one benchmark task matches its answer key (the report reproduces a full task's findings) | A solved agent run whose ledger is exported | owed |
+| 12 | 14 | Tokens per solved task at least 30% lower than Phase 13, solve rate holds (G7) | Measured runs before and after the schema change | owed |
+| 13 | 15 | D1 bar: rea-mcp median solve rate >= GhidraMCP-alone + 15 points, no rise in false-claim rate | Items 5 and the final-build run | owed |
+| 14 | 15 | Clean-machine install: on `yamal` or a fresh Windows VM, following only the README, one benchmark task is solved | An agent run on the clean machine | owed |
+| 15 | 15 | Reproduction: a fresh session runs the published command and gets results within the G7 tolerance | A second full run | owed |
+| 16 | 15 | Final benchmark table published in the README, PyPI release | Blocked by Plan D until rows 1-15 are settled | owed |
+
+## Settled
+
+(none yet)

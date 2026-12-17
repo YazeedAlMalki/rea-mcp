@@ -1,0 +1,12 @@
+id = "packed-05"
+tier = "packed"
+packer = "custom"
+question = "The program reads one line from standard input and checks it against a secret token. What is that token?"
+files = ["packed-05.exe"]
+deterministic_build = true
+
+[fields]
+value = "the token, exactly"
+
+[sha256]
+"packed-05.exe" = "dd9cd084b34b9cff1e1e99daa4b057fc6d79b8b1e0f10560ed814699cc6da965"

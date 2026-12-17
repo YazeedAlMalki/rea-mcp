@@ -1,0 +1,32 @@
+# rea-mcp Ghidra sandbox image (Phase 9).
+# Build with: python -m rea_mcp.ghidra_image build --inputs <folder with the two files below>
+# That command checks both files against the pins in src/rea_mcp/ghidra_image.py first and runs
+# podman build --pull=never --network=none, so nothing here can download anything.
+
+FROM docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS unpack
+COPY ghidra_12.1.4.zip OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz /in/
+# Check the pins again here, so a file swapped after the host-side check is refused too.
+RUN printf '%s  %s\n' \
+      ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db /in/ghidra_12.1.4.zip \
+      bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e /in/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz \
+    | sha256sum -c - \
+ && mkdir -p /opt/jdk \
+ && tar -xzf /in/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz -C /opt/jdk --strip-components=1 \
+ && python3 -I -c 'import os, zipfile; z = zipfile.ZipFile("/in/ghidra_12.1.4.zip"); [os.chmod(z.extract(i, "/opt"), 0o755) if (i.external_attr >> 16) & 0o111 and not i.is_dir() else z.extract(i, "/opt") for i in z.infolist()]' \
+ && mv /opt/ghidra_12.1.4_PUBLIC /opt/ghidra \
+ && rm -rf /opt/ghidra/docs \
+ && find /opt/ghidra -name '*-src.zip' -delete
+
+FROM docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+COPY --from=unpack /opt/jdk /opt/jdk
+COPY --from=unpack /opt/ghidra /opt/ghidra
+ENV JAVA_HOME=/opt/jdk \
+    GHIDRA_INSTALL_DIR=/opt/ghidra \
+    PATH=/opt/jdk/bin:/usr/local/bin:/usr/bin:/bin \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+RUN python3 -m pip install --no-index --no-cache-dir --disable-pip-version-check --root-user-action=ignore \
+      --find-links /opt/ghidra/Ghidra/Features/PyGhidra/pypkg/dist pyghidra==3.1.0 \
+ && python3 -I -c 'import pyghidra, jpype; print("pyghidra", pyghidra.__version__)'
+USER 65534:65534
+WORKDIR /tmp

@@ -1,24 +1,30 @@
-"""The README's capability table says what ``rea_capabilities`` reports on a Ghidra-only setup."""
+"""The README's capability table says what ``rea_capabilities`` reports on a Ghidra-only setup.
+
+Ghidra-only means GhidraMCP 2.0 and headless Ghidra (Phase 9); headless Ghidra alone, with the GUI closed, enables
+the same set.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import re
+import sys
 from pathlib import Path
 
+from ghidra_fakes import InProcessSpawner, LocalRootlessMachine
 from test_ghidra_v2 import backend, fake_v2
 
 from rea_mcp.adapters import ida_pro
+from rea_mcp.adapters.ghidra_headless import GhidraHeadlessBackend, HeadlessSettings
 from rea_mcp.core.models import CapabilityEntry
+from rea_mcp.core.router import DisassemblerBackend
 from rea_mcp.server import ReaApp, load_config
 
 ROOT = Path(__file__).resolve().parent.parent
-ROW = re.compile(r"^\| `(?P<name>[a-z_]+)` \| (?P<tier>[a-z-]+) \| (?P<status>[A-Za-z ()]+) \|$", re.MULTILINE)
+ROW = re.compile(r"^\| `(?P<name>[a-z_]+)` \| (?P<tier>[a-z-]+) \| (?P<status>[A-Za-z ()-]+) \|$", re.MULTILINE)
 TIERS = {"read-only": "read_only", "mutate-safe": "mutate_safe", "privileged": "privileged_dangerous"}
-PLANNED = {  # the owner's list, plus declare_type: no adapter (IDA's included) implements any of these yet
-    "define_function", "define_code", "undefine", "declare_stack_var", "delete_stack_var", "add_bookmark",
-    "patch_bytes", "patch_asm", "write_memory", "save_database", "debugger_control", "declare_type",
-}
+PLANNED = {"write_memory", "debugger_control"}  # no adapter (IDA's included) implements these
+ALLOW_LISTED = {"patch_bytes", "patch_asm", "save_database"}  # headless Ghidra; off until the operator allows each
 
 
 def unlocked(tmp_path: Path) -> dict[str, str]:
@@ -36,11 +42,20 @@ def readme_rows() -> dict[str, tuple[str, str]]:
     return rows
 
 
-def ghidra_only(env: dict[str, str]) -> dict[str, CapabilityEntry]:
+def ghidra_only(env: dict[str, str], *, gui: bool = True) -> dict[str, CapabilityEntry]:
     async def listing() -> dict[str, CapabilityEntry]:
+        headless = GhidraHeadlessBackend(  # ready as on ym-dell: podman rootless, the pinned image present
+            HeadlessSettings(output_dir=Path("exports")), environ={}, podman_path="podman",
+            spawner=InProcessSpawner("project"), launcher=LocalRootlessMachine(), image_check=lambda podman: [],
+            windows=sys.platform == "win32", geteuid=lambda: 1000,
+        )
+        await headless.start()
+        backends: list[DisassemblerBackend] = [headless]
         ghidra = backend(fake_v2())
-        await ghidra.detect()  # GhidraMCP 2.0, as on the owner's machine
-        app = ReaApp(load_config(env), env, extra_backends=(ghidra,))
+        if gui:
+            await ghidra.detect()  # GhidraMCP 2.0, as on the owner's machine
+            backends.append(ghidra)
+        app = ReaApp(load_config(env), env, extra_backends=tuple(backends))
         entries = {e.capability.value: e for e in app.router.capabilities().entries}
         await ghidra.aclose()
         return entries
@@ -67,6 +82,11 @@ def test_enabled_in_the_readme_means_enabled_in_rea_capabilities() -> None:
         assert (status == "enabled") == entries[name].enabled, name
 
 
+def test_headless_ghidra_alone_with_the_gui_closed_enables_the_same_set() -> None:
+    with_gui = {name for name, entry in ghidra_only({}).items() if entry.enabled}
+    assert with_gui == {name for name, entry in ghidra_only({}, gui=False).items() if entry.enabled}
+
+
 def test_planned_capabilities_have_no_backend_and_stay_off_even_when_unlocked(tmp_path: Path) -> None:
     rows = readme_rows()
     assert {n for n, (_, s) in rows.items() if s == "planned"} == PLANNED
@@ -75,11 +95,16 @@ def test_planned_capabilities_have_no_backend_and_stay_off_even_when_unlocked(tm
     assert not any(entries[name].enabled for name in PLANNED)
 
 
-def test_ida_only_rows_are_exactly_what_only_the_frozen_ida_adapter_offers() -> None:
-    rows = readme_rows()
-    ida_only = {n for n, (_, s) in rows.items() if s == "IDA only (frozen)"}
+def test_nothing_is_ida_only_any_more() -> None:
     entries = ghidra_only({})
-    assert ida_only == {n for n in ida_capabilities() if not entries[n].enabled}
+    assert [n for n in sorted(ida_capabilities()) if not entries[n].enabled] == []
+
+
+def test_patching_and_saving_stay_off_until_the_operator_allows_them(tmp_path: Path) -> None:
+    rows = readme_rows()
+    assert {n for n, (_, s) in rows.items() if s == "disabled until allow-listed"} == ALLOW_LISTED
+    assert not any(ghidra_only({})[name].enabled for name in ALLOW_LISTED)
+    assert all(ghidra_only(unlocked(tmp_path))[name].enabled for name in ALLOW_LISTED)
 
 
 def test_script_eval_is_off_by_default_and_only_the_operator_turns_it_on(tmp_path: Path) -> None:
@@ -90,8 +115,9 @@ def test_script_eval_is_off_by_default_and_only_the_operator_turns_it_on(tmp_pat
 
 def test_the_readme_totals_match_the_table() -> None:
     statuses = [status for _, status in readme_rows().values()]
-    counts = (statuses.count("enabled"), statuses.count("IDA only (frozen)"), statuses.count("planned"),
+    counts = (statuses.count("enabled"), statuses.count("disabled until allow-listed"), statuses.count("planned"),
               statuses.count("off by default"))
     assert len(statuses) == sum(counts)
-    totals = f"**{counts[0]} enabled, {counts[1]} IDA only (frozen), {counts[2]} planned, {counts[3]} off by default.**"
+    totals = (f"**{counts[0]} enabled, {counts[1]} disabled until allow-listed, {counts[2]} planned, "
+              f"{counts[3]} off by default.**")
     assert totals in (ROOT / "README.md").read_text(encoding="utf-8")

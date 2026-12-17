@@ -1,0 +1,14 @@
+id = "realapp-dotnet-02"
+tier = "real_app"
+question = "The program's activate command takes a user name and an activation code. What activation code does it accept for the user name night-shift-04?"
+files = ["Tallyhouse.dll", "Tallyhouse.runtimeconfig.json", "Tallyhouse.deps.json", "tallyseal.dll"]
+deterministic_build = true
+
+[fields]
+code = "the activation code, exactly as typed"
+
+[sha256]
+"Tallyhouse.dll" = "d9819aefd8f4db723e2b97233f96703142cebac31ad7d2cc490c9a249bbe1c4d"
+"Tallyhouse.runtimeconfig.json" = "2ca90a18bac3b48286c20acd3c1ae4f83fa38de5acf4b2f8cdd277bf90dc9bd7"
+"Tallyhouse.deps.json" = "c5128e562d4d172888e20668cbb0210bd0437407d3d5bd4ae19773999bb88fbf"
+"tallyseal.dll" = "78a85f939975eb18c3be97dbe0e88c66616455fdd2e362d860a460ff69f7be10"

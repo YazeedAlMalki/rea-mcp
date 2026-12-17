@@ -27,8 +27,9 @@ this file is about where things stand and how to continue, not a restatement of 
   `registry/` (`rea://` resources, txt-to-md converter), `evidence/` (ledger), `bootstrap.py`, `doctor.py`,
   `register.py`, `hostconfig.py`, `sandbox_check.py`.
 - `tests/` — `test_phase1.py` .. `test_phase5.py` plus `test_arg_coercion.py`, `test_ghidra_v2.py`,
-  `test_register.py`, `test_windows_portability.py`. 322 tests total; see "State" below for current pass
-  rate on native Windows — it is NOT all green right now, for a known, understood reason.
+  `test_register.py`, `test_windows_portability.py`, and `test_bench_*.py` for the benchmark. About 830
+  tests; see "State" below for the latest counts.
+- `bench/` — the Phase 8 benchmark (`rea_bench` harness, 30 task cards and binaries); see `bench/README.md`.
 - `skills/rea-mcp/SKILL.md` — teaches a host model how to use the plugin.
 - `mcp.json`, `plugin.json` — Agent Plugins 1.0.0 manifest (so this repo can be dropped in as a plugin directly).
 
@@ -51,6 +52,18 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   folders, symlinks, or non-text files.
 - GhidraMCP 2.0 (JSON, `/functions`) vs 1.x (plain text, `/methods`) are told apart via `GET /health` — do not
   assume one dialect.
+- Plan D (Yazeed, 2026-12-16): Phases 9-15 are built before the benchmark is measured.
+  - Phase 8 is not approved; no phase-8 tag. This replaces 'Phase 9 waits for Phase 8 approval'.
+  - No `rea_bench run` (including resuming baseline-2026-12b) until I ask. Keep its files.
+  - Any check that needs an agent run goes in bench/OWED.md as owed, never as passed: G7, the Phase 9 baselines
+    and rea-mcp >= shell, Phase 10 packed tier, Phase 11/12 task solves, Phase 14 tokens per solve, Phase 15 D1
+    bar, and any other you find.
+  - Frozen at tag bench-freeze: bench/tasks, bench/prompt_template.md, bench/rea_bench/checker.py, and the private
+    store's keys and sources.
+  - Where the docs say phase-<N-1> or phase-8, use the previous phase-<N>-provisional tag (bench-freeze for
+    Phase 9). G8 compares the frozen items against bench-freeze.
+  - Phase 15: do the hardening, but no PyPI release or published results until OWED.md is empty.
+  - Phase branches stay unmerged to master until measured.
 
 ## State
 - Phases 1–6 approved and implemented: core router + tiers, IDA/Ghidra adapters + Podman sandbox runner,
@@ -67,7 +80,37 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   `pyproject.toml`; changes in `CHANGELOG.md`. `rea-mcp-doctor --sandbox` passes on `ym-dell` (2026-12-05): Virtual
   Machine Platform enabled, Podman 5.8.10, rootless `podman-machine-default` (WSL), image
   `python:3.12-slim` pulled. The machine must be running (`podman machine start`) for the sandbox to work.
-  Phase 8 not started.
+- **Phase 8 (benchmark, branch `phase-8`, pushed at `3e733cb` on 2026-12-15; NOT approved yet):** `bench/`
+  harness and all 30 tasks built. On ym-dell 2026-12-15: `pytest` 816 passed / 10 skipped with
+  `REA_BENCH_PRIVATE` set (7 skips need symlink rights, Developer Mode is off), `mypy` clean, `validate --complete`
+  OK (30 tasks), `selftest` 153 checks 0 failed, `rebuild` 30/30 byte-identical. Private store:
+  `C:\Users\yazz9\workspace\rea-data\bench-private` (set `REA_BENCH_PRIVATE`; not set machine-wide). Run from
+  `bench\` with the `.venv` python; commands in `bench/README.md`. Decisions (Yazeed, 2026-12-06): runs sign
+  in with `--auth subscription`, model `claude-sonnet-5-5` pinned for Phases 9+. Pass
+  `--claude (Get-Command claude.cmd).Source`, not `claude` (that finds the `.ps1`, which cannot start).
+  - Baseline history (details, ids and reasons in `bench/results/baseline-2026-12/PROOF.md`): the first baseline
+    `baseline-2026-12` failed the spread rule at 96.7%. Both allowed recalibrations are used (`f949979`). After
+    that, another session rebuilt the six real_app helpers again and changed two real_app questions (`b575438`,
+    committed at Yazeed's word); whether that counts as a third recalibration is Yazeed's call.
+  - Second baseline `baseline-2026-12b` is **paused** (Yazeed, 2026-12-15: "not now"): 35 of 90 runs, $10.08
+    recorded, median 23.3% over only 12 tasks, 5 runs contaminated. All 5 must be re-run in a separate run id
+    (`baseline-2026-12b-redo`, `--cells`), then `report results\baseline-2026-12b --fill results\baseline-2026-12b-redo`.
+    Run with `REA_BENCH_RUNS=C:\rea-bench-runs-b` (`C:\rea-bench-runs\work` is locked by an unknown process),
+    `--tools-dir C:\rea-bench-tools --no-installs --run-budget-usd 3`, same run id to resume.
+  - Before resuming, Yazeed must give: a total spend cap (it includes the $10.08 already spent; about $28 plus $3
+    for the re-runs), a fresh sign-in file in the store's `auth\` (the last one expired 2026-12-15 12:17; never
+    copy his own login there), and a stop to the "Phase 8 Task 12 Step 3 probe redo" session, which has started its
+    own runs on the same subscription. Do not spend money without his cap.
+  - If the spread check fails again: stop and go back to Yazeed; no more rebuilds or recalibrations.
+  - Left after `SPREAD OK`: commit the summary, finish `PROOF.md`, Layer B check. Layer C and the `phase-8` tag are
+    Yazeed's. Phase 9 is drafted only; under Plan D (see Decisions) it no longer waits for Phase 8 approval.
+- **Phase 9 (headless Ghidra, branch `phase-9` from `bench-freeze`; built 2026-12-16, approved by Yazeed 2026-12-17, tag `phase-9-provisional`; unmeasured under Plan D):** plan
+  `docs/plans/rea-mcp-phase-9-plan-2026-12-16.md` (Yazeed's 6 decisions in it). `REA_GHIDRA_HEADLESS=on` runs
+  Ghidra 12.1.4 in rootless Podman, image `localhost/rea-ghidra:12.1.4` built on ym-dell from the pinned inputs in
+  `C:\Users\yazz9\workspace\rea-data\sandbox-inputs` (`python -m rea_mcp.ghidra_image build --inputs <that>`).
+  Contract tests: `$env:REA_GHIDRA_CONTRACT="1"; pytest -m ghidra` (ym-dell only, needs `podman machine start`).
+  The bench has `--agent rea-mcp` / `--agent ghidramcp`, never run (OWED rows 5-7). Podman machine memory was not
+  raised: WSL refuses it and the VM already has 16 GB.
 - Side project spun out of this one: using rea-mcp to reverse-engineer SelfCAD led to a decision to recreate
   its AI Image-to-3D feature as an independent, model-agnostic app — that became **modelsmith**
   (`C:\Users\yazz9\workspace\modelsmith`, separate repo, its own CLAUDE.md/README). Don't conflate the two:
@@ -79,7 +122,7 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   Image-to-3D internals were extracted (see `selfcad-re-handover-2026-11-09.md`), but response JSON schemas for
   several commands (voxel-model, point-cloud, revolve, bridge, follow-path, custom-shape) are only partly
   extracted, and a Ghidra pass on the native `renderer.exe` was never done.
-- Stray `C:\WINDOWS\system32\.venv` from an earlier session was flagged for cleanup — not confirmed removed.
+- The stray `C:\WINDOWS\system32\.venv` from an earlier session is gone (checked 2026-12-06).
 
 ## Suggested skills
 - `mattpocock-skills:tdd` — this codebase is built test-first; keep using it for new phases.

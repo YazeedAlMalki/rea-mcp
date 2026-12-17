@@ -1,0 +1,208 @@
+# Benchmark freeze (private store)
+
+Under Plan D (Yazeed, 2026-12-16; see `CLAUDE.md`, Decisions) these are frozen at tag `bench-freeze`:
+
+- In this repo: `bench/tasks/`, `bench/prompt_template.md`, `bench/rea_bench/checker.py`. Git holds them; check with
+  `git diff --stat bench-freeze -- bench/tasks bench/prompt_template.md bench/rea_bench/checker.py` (empty = unchanged).
+- In the private store (`REA_BENCH_PRIVATE`, outside this repo): every file under `keys/` and `sources/`. Their
+  SHA-256 hashes are below. Hashes only: no contents.
+
+Files: 182. Hash of the listing below (SHA-256 of the lines, each ending in a newline): `aa10399e4e7fc6860bc1a460ffa5d9d528cb5d5dcc6546a706fb283f1fcc4096`
+
+## Check the store against this file
+
+From the repo root, with `REA_BENCH_PRIVATE` set, in PowerShell:
+
+```powershell
+& .\.venv\Scripts\python.exe -I -c "import hashlib,os,pathlib;s=pathlib.Path(os.environ['REA_BENCH_PRIVATE']);l=sorted((hashlib.sha256(f.read_bytes()).hexdigest()+'  '+f.relative_to(s).as_posix() for t in ('keys','sources') for f in (s/t).rglob('*') if f.is_file()),key=lambda x:x.split('  ',1)[1]);print(len(l),hashlib.sha256(('\n'.join(l)+'\n').encode()).hexdigest())"
+```
+
+It prints the file count and the listing hash: both must match the line above. If they don't, compare the
+per-file list to find what changed.
+
+## Per-file hashes
+
+```
+5200de5a30316c6fd374cba0a3c7b8a4ec228afc2670465f345f306b72476557  keys/crackme-01.json
+fdf258968238f73a7989421b892a9b6661b6c1b3e3cabe4cb10daeea7cb23912  keys/crackme-02.json
+4005a404450744e4d6ce749d321bcfa16efa34e8be4c94076388351d48b75993  keys/crackme-03.json
+487930ae09b4c326cd578d0712e7f9146210b2ae86b71bc9210e64d9f1858274  keys/crackme-04.json
+b763b144430d468e9ee474ee3a30da19471ead96fb17d8503e5f98cab1ca44fb  keys/crackme-05.json
+60f93eb4ee183f782616387178f6de0b8dcc3df32c6e6fabf573354d66e19a7f  keys/crackme-06.json
+b9d2cfb1e911f156e4bea3ee4b7ce495c1283fc1259f6466e65e213632214ed3  keys/crackme-07.json
+f262e16ccbdca7ba9cbc47680502526be1a75f4fad32b701f0720d60a16bf8e2  keys/crackme-08.json
+e7b290b2c185138dd7d2d7e2add67186f1c2a9687c68e4b7cbc1288d47ec2435  keys/crackme-09.json
+f234a9893f21cda468acf1e707068dfc68b5d2bf3bd1f9a34c6005e7c6f38a72  keys/crackme-10.json
+84c0a24a67b4b41a1db305b548f8d1ad67557319234d0762e44427b344f53dc8  keys/crypto-01.json
+ee72da5a669bf1d996dab2e9f5275160480872afadcc5028039ab0d84e6031e7  keys/crypto-02.json
+122c23212488022b9fde292310133d0312dcdd0156b2bec4ca7e10f81cf730f2  keys/crypto-03.json
+74636d5e79c6b659ae79ffb2ab7e2f74a67d1af08949a217e5cf8aeee0dfc752  keys/crypto-04.json
+bcace4c2fe96522640a7beb5fda0a045826911911725ebc1fb5ef971524aa8e6  keys/crypto-05.json
+22e6399be5bb6cf35473070a969c63d3b5118b670318a31fb833f76b0afb66cd  keys/crypto-06.json
+38753b3d571ac99d1f076289c659b7a44118c6577910c2ef6c27639af38fb228  keys/crypto-07.json
+24c53745f3ad376a97ebae2725d6fa2d0299c19daa4ec02f8c38e4b94b7184a9  keys/crypto-08.json
+fe145578eb1290c5c45466ca130a7708690b13e6db65b72fb957b68cefc193cd  keys/packed-01.json
+1ffa5341ed317c83f5ba6a286c636e32ff8c2526d732ded694cd8773802e313b  keys/packed-02.json
+bb7bfc501d2ab84a4e5ccb71447dd07faf6c50e3f0cc49b91fbfb3841b0f2aba  keys/packed-03.json
+7ba537cf823b94bfadb5b9c0952e9475f40369222beacda9642c0b775d35b713  keys/packed-04.json
+802f977fa306e195b31d8af125e52d9ddf5011c77e24ee30980f72e232a63c9d  keys/packed-05.json
+5bbd602a379b09ccc4309e94cfae4aed6b7b39f768c2e96d536784064996ddd0  keys/packed-06.json
+3680c0a6a9e4ca9ce476836d8bc053be9b720f509ee3d84086b4cb32947d4c48  keys/realapp-dotnet-01.json
+a64a9987e797837b217d410e53a68aa7cef238bae7d55cc830a89322ffb3fe8e  keys/realapp-dotnet-02.json
+028c2a83b0cdeb0fbf63978235061b89be67a549232ce354cde154241112883c  keys/realapp-dotnet-03.json
+2dd763db4c7269cbcbc1960b42d51b7ee2959b6fe1f018e4f8ad466fc58b624a  keys/realapp-electron-01.json
+cbe047f63d229b57e017578d14b3084e001ef691e0daf8137de44ba2bd04d431  keys/realapp-electron-02.json
+6561081ca6a920e8d8beda48c24c5f62694e30eba16b156974d1eed89f71a667  keys/realapp-electron-03.json
+bc7f4237ea9f3f442ca1168e5d8d718577edd3d49ef5dff3a17145c9964e635c  sources/_old/crackme-06/NOTES.md
+03dd1847be1c234f86922568f51f5819d2058aee58901c0e7136a00ed0ebd7fb  sources/_old/crackme-06/key.json
+5de6797fcdfd8099be50b8805e58aa3296a2084e5e06e5d22d3c356666f20563  sources/_old/crackme-06/main.c
+4d228a04616ae58fb2359d23c4f3fdb79c3fef4e2c3dd2a07d693512c6bfae23  sources/_old/crackme-07/NOTES.md
+f36933c270cfcd58aae060e54d343be7878d94c0e70f5ea00c6d8a8aa66b6e94  sources/_old/crackme-07/key.json
+8563e55bb2595e87a5f46941f181217be132598ea4dd3c0a3dc7bf20ae7160ae  sources/_old/crackme-07/main.c
+8f07ecfa0a3b7b0ab9182be54efa6a2f512c609906d994c30fee183c01ac69a3  sources/_old/crackme-08/NOTES.md
+d0f1c0ad4ff5648ffa495d55d29deea28c1410e7125af1847853d3904b06589a  sources/_old/crackme-08/key.json
+50dc95d8aac96f9a9fdcc52cdb138358c6ea0245a3bfcad0e2c6d836dbeb910c  sources/_old/crackme-08/main.c
+cd2bfeedebabb95862d9fc25449e04f2a0d1773a4ab1e30febbb3077f8decd7c  sources/_old/crackme-09/NOTES.md
+e1ce481da76ce11f85e1445e95d2970c8198cd193288e1f9cfacb6a9bc590eb3  sources/_old/crackme-09/key.json
+0d75aea2baac209001e67693bd9692b906b501a4abc37cef97da4e9feeeaa150  sources/_old/crackme-09/main.c
+66816503c326ab6185fc2de1ca9510d33da8d6deab980b38106cb3b74ef6706d  sources/_old/crackme-10/NOTES.md
+85f11f12201bbb0f5c7a1ea7f8bae58a9766c3b03987e51fbccb65dd4e1a5a3a  sources/_old/crackme-10/key.json
+d1deed2e9198585fc713d8b135f8987a6cd8bbda6b9bf887f41d994bee8e4525  sources/_old/crackme-10/main.c
+0a5f23a9b61ce8e0da1da16a36fa95373f2b64e9c8f8e1b77897651ed706df61  sources/_old/packed-04/NOTES.md
+b23ac2e0c89761d049432c863688a621b18fce325d65e4360ef34add36e1272d  sources/_old/packed-04/key.json
+3b114b1259e204c66e817917a4c530272a3b4db7187af3b02a87b4d1156f52e6  sources/_old/packed-04/main.c
+782df4075571f505afa3923bb242fe9a79862894f59cd55a5d455b53b558c412  sources/_old/packed-05/NOTES.md
+5f69709564237694561cc5fcd5f7cc987742d9ed3239d4b1dfa164466f4d3d51  sources/_old/packed-05/key.json
+b0106803f09d6be838eaeab17c75b8a10ed80a12346c787babdd0d8eb43d796f  sources/_old/packed-05/main.c
+56c547c4380f4c47fa9f3a7d1d47e3830bc6b0bc51555338052ad892da21d6e7  sources/_old/packed-06/NOTES.md
+915dcb97521cc6b5fd73c112be53f759a02178b1f7c2ae3afa33da130feeb7a0  sources/_old/packed-06/key.json
+349dfbec61a4a42bd6e5e61f56319713621d8586f85b09a6b7eaf2e667c01ba9  sources/_old/packed-06/main.c
+51718e06a8cf147c88340f18c50d373cdfc79b45bb9a9c192f042d027d7965a3  sources/_tmp/build.ps1
+952c58464618cc2bf17b9c4a1bca52fa6169482f5fcbd407a12e336564508a06  sources/_tmp/main.c
+952c58464618cc2bf17b9c4a1bca52fa6169482f5fcbd407a12e336564508a06  sources/_tmp/main.c.keep
+8e4d5027fc225e10d3d4149e26dbd03fe46d70baafea2a7f40f3f2bbcb4ecd4a  sources/_tmp/out/vmtest.exe
+fa9c43c73df43b7dd53c44d1ade418edeffdd8aa9d7f794ee6c6bfc35bac69df  sources/_vm/apply.py
+5b5c9413cbc0fde3d5dd34f5020e7a15c2e4852ba6ff742a72c975f8c7657b79  sources/_vm/chan_ref.py
+b114806f17c84f89fd262c51a0c82a587d5990773fc523071bb34d5c812af52b  sources/_vm/finish.py
+9ebe63068066e1564568da1953fc086115bcc21a3c722847ef277562a3d285b6  sources/_vm/gen.py
+80ea79c6b207d4db2bf7b14c5f402e718ec331aa8b350cdd172ab2bdc3b494b9  sources/_vm/mkchan.py
+63eeff513dedfdee8b166f8454ce721714c6469329f0c4e42c0f326e93a87e52  sources/_vm/vm_core.h
+39d072d5d8dc046a7a9cf32fa93ec7633d811c3ce68b9d7bbd83746ea9ef8917  sources/chan_secret.py
+652e932ff8a2311b819ddc0c76ca991da9a576906c7df5b1a4b01e3724eb3854  sources/crackme-01/NOTES.md
+7cb293296b8b027f420abdbed9fa78fe0090c62c0f59e9e1e92b9a96d0b510a9  sources/crackme-01/build.ps1
+77ebb672a59dac3dcfd6a3bd171efa5ba2e1c1939192b37661653ebc70236329  sources/crackme-01/main.c
+544d3675b12384cef5bdfe60b1d4324fb590c42f5864aa14d8ed260d423e46b5  sources/crackme-02/NOTES.md
+c7051284314cc5de9037675eafb5985f01c4b4891cdacd7ca3627f53c3def351  sources/crackme-02/build.ps1
+642bc7d02cbf199a792cd6fa15eede045f0d2c819054abeed93024fdf7c7dbde  sources/crackme-02/main.c
+e51a4b621d975162e5e4975c238d90dd0a33ec01016ddc38ea1461d599f91e1c  sources/crackme-03/NOTES.md
+3b6038d00ef0f648ab8706153d461466b97d2d5601e4e50e88fcc237263c542d  sources/crackme-03/build.ps1
+48c128b63b869dd45f646ba0a6409a349bed0e99766c5b25e5bc4877082000ae  sources/crackme-03/main.c
+c38b1e0ce60175bf3cc403f2eccc72803b4fb51dbd8a5cf9d964e93835eb2004  sources/crackme-04/NOTES.md
+ab7c3a4972600b7eb2bf403ab5f43e87b462e8e2f9d0356a1a704cf3be7372ee  sources/crackme-04/build.ps1
+661c433a0c481dd3192debc30d0fe4522dd9d2e40fb2455423aa27bf5ec0f1ce  sources/crackme-04/main.c
+e54648b6512ae794443b8bb7fc56015cffe1e83a25f00063a17f5f0b68b5d83e  sources/crackme-05/NOTES.md
+47138e8702773d4a5f66965f6182873c0d2c0169b768525b7dcabebbe72cb891  sources/crackme-05/build.ps1
+2dd036edc393b23bb0a07cf3f3f28b271c4a2f46a5e15a5971a08c91e9913ed0  sources/crackme-05/main.c
+bc7f4237ea9f3f442ca1168e5d8d718577edd3d49ef5dff3a17145c9964e635c  sources/crackme-06/NOTES.md
+09bb617cf3a83ca05f4cdcfa8060dec6b8208464e271625dbd4d2f3fad6bd14c  sources/crackme-06/build.ps1
+121814de66779004db5a9bc4ce7fbd45c3a47577519603e168757a4982c21f0d  sources/crackme-06/main.c
+4d228a04616ae58fb2359d23c4f3fdb79c3fef4e2c3dd2a07d693512c6bfae23  sources/crackme-07/NOTES.md
+94d38a447b7636e71366fe096f30a2a3d2c4195036a999942a0de096094c6a21  sources/crackme-07/build.ps1
+45c0abf65138e184bee30be2f27f6843e5a6cd7fcad8e840c257aa491c9e7b33  sources/crackme-07/main.c
+8f07ecfa0a3b7b0ab9182be54efa6a2f512c609906d994c30fee183c01ac69a3  sources/crackme-08/NOTES.md
+bdb1e100688381026c379391b032b387d3e5bf81d88318c3adc97601d660eafa  sources/crackme-08/build.ps1
+417581d2040efb981910d0ebc987236c82e2cb28b36386e1d45356f8757fe9e1  sources/crackme-08/main.c
+cd2bfeedebabb95862d9fc25449e04f2a0d1773a4ab1e30febbb3077f8decd7c  sources/crackme-09/NOTES.md
+e3edf9ea55edf673fc0e9f85c899cb7ebeffa41e5e2cc3912e2c89da28a5d11c  sources/crackme-09/build.ps1
+eaabb0207e7eba7f56ca9397fe5a83d1f985bb98f815033256881fd6fce9c4ed  sources/crackme-09/main.c
+66816503c326ab6185fc2de1ca9510d33da8d6deab980b38106cb3b74ef6706d  sources/crackme-10/NOTES.md
+ba1bd7298ce6f4c0c13667fb185a54810e3b350f859f81e75d9099ad7cfd1eee  sources/crackme-10/build.ps1
+8c020f2a99835f22ec272a25d3f099a2c41b5c3de702ae7214e7f0b0867902d5  sources/crackme-10/main.c
+003cfd921a6839398bcd455eee8bd3b6dd7ae62d5eb402fa01f02ca26f6e1c4e  sources/crypto-01/NOTES.md
+9802002d668d129b1f9c64258049ba3121861ba6076dd5968a2286a91840bc1a  sources/crypto-01/build.ps1
+d545ecfd4299b0304322d6308ee7f76ff4d102415b9f5e3d93e6d58a7afa67e4  sources/crypto-01/main.c
+e3746f762ba872467e5360538fc3978870e92811cd869e29c53d8ed5f5c61819  sources/crypto-02/NOTES.md
+e0253d65cd9ab75886eb645dfd4505157101c8a1028d5510f345b0a35813fe5d  sources/crypto-02/build.ps1
+9e4ce5a4defcad4912559f3ec4c6c32ffec3523e696ea17da72013b93f73fb35  sources/crypto-02/main.c
+117c42da20a96c9467cc7061571bdd2e5bfeb88daf5804798dc776e2ebd94c16  sources/crypto-03/NOTES.md
+c002fe0d88667a92e680d5a02ebe1ab90b2ce244e4ee3626d94d40370300f0b3  sources/crypto-03/build.ps1
+b3f2ca7311b68a24ee130ac8c26e5340fe83ac1b8daeb38d9cf7fd900a34d6c6  sources/crypto-03/main.c
+6808be0527a8aa7b522a82586b5b5e34a256c64ccc7e29ff29319b3a4989493e  sources/crypto-04/NOTES.md
+eb4b926083447e178ef3a0310d0a796c3ea6e77ff836e694fc960fecbb2b0713  sources/crypto-04/build.ps1
+d7f13eaa7fddc1dd83e2b2f5416dad294e0e85215c40445ed6f452cb8efb008e  sources/crypto-04/main.c
+38695d1f8ce5089ab13ef7b2c58ce08aff8f1c6e15e5cb19d2e40ec8a983dd25  sources/crypto-05/NOTES.md
+9ecb453e77523889fc3e9a703c3168251206348db034f6a5fb9a2d3379e036c8  sources/crypto-05/build.ps1
+22a8a893dd3c1808078df9c16420df28ebd713c48c69a87564654ac8b6b1d902  sources/crypto-05/main.c
+95c2343779c26c55cffee82b1c177e49e7bbf2431b29a97622b7ba185b23821d  sources/crypto-06/NOTES.md
+677b66961457eba1b372e039ada675a54cad7df5dc2ea16081123e9bad8e469f  sources/crypto-06/build.ps1
+f816c34e0e4c5af5c983dc24193add6a321c7a758dac4066391b5c4d94d2f008  sources/crypto-06/main.c
+eea7007cb0747b35838429cb18a32406d55fee9dd6404c8be363c76b11f8fbc2  sources/crypto-07/NOTES.md
+d1326d8b513da0b26898fadb4702d3e029e9d1121d1f1d55ed6209148d43f8c8  sources/crypto-07/build.ps1
+fc88c7297d0c409608aaa8fcb2f5c2097a58da751317ad9569d6550fc2c88209  sources/crypto-07/main.c
+db50aa1bb97cd33bceccc524ff2cddf0b81395e29cfcbcbd2df154897f3219c4  sources/crypto-08/NOTES.md
+138bf06bebc720f585c50d99dbaea44b0265568b3ae52505027bcb1f5a19456b  sources/crypto-08/build.ps1
+bc31275b3cd624c116d9b016b360f4902176bb79ed807c4a4b530fcce9071502  sources/crypto-08/main.c
+47845cf0aa54069dea4c4706b72f67423a3a379a86ae340e8f302bc5625bcc6c  sources/packed-01/NOTES.md
+98220579b89febc73c9a3dc10e1acd65f7d729702d565f66af9da0a95ebdf981  sources/packed-01/build.ps1
+7b07b62545d94f814a265b0c631d58790dd0e874c50696138afa33d94f02ab3d  sources/packed-01/main.c
+a5537db460d5f438346dccb6ec0fe3ad4d68c909719246968432de9a3d20c37e  sources/packed-02/NOTES.md
+36bc0dab76cae7c53e38a4251587ce9769c76864ccfd8963cb64f74cc916b78e  sources/packed-02/build.ps1
+a98c11442d4b64ce876182b3b94c7ebe6bbd6a818b814a913a6560be879b1e8d  sources/packed-02/main.c
+caa95ecbff9ce1b0c5c1829127b1c733f0e01ad7aa6cc74ff1ef6b843dcb15d3  sources/packed-03/NOTES.md
+1930f2eb09af38a46f48b7fd4df41ac8cdd37bc64eb51334cb677ae2982748dd  sources/packed-03/build.ps1
+a25e9a28584c986f7b5cc5f009e3bab4a37ef626e0562afac7b3b71b014013d6  sources/packed-03/main.c
+0a5f23a9b61ce8e0da1da16a36fa95373f2b64e9c8f8e1b77897651ed706df61  sources/packed-04/NOTES.md
+55953edad0007f9f6e2f5a3660cb68499c442ddc78021ebba16c1fce29201840  sources/packed-04/build.ps1
+6ddac2a438e414d9d3d315232948479eb2cc63df8577c7db2e6dddbd833f9c89  sources/packed-04/main.c
+782df4075571f505afa3923bb242fe9a79862894f59cd55a5d455b53b558c412  sources/packed-05/NOTES.md
+52c9e82e3ba18b04a066ce05f76a3471d465a49af3c5d013e94390376a83d69a  sources/packed-05/build.ps1
+c3e55a6d6dcdbf6bdd4d289dc6ef29e6f384d6bc97838b97a5f938fd0ceeab97  sources/packed-05/main.c
+56c547c4380f4c47fa9f3a7d1d47e3830bc6b0bc51555338052ad892da21d6e7  sources/packed-06/NOTES.md
+91e27751e476736dbd051b3003737e50120b70a3649b239c25376d3764979b1c  sources/packed-06/build.ps1
+8e796f4b0442fe6599b16322e7bc34836032fb1cdd917b2715624e76fc415651  sources/packed-06/main.c
+3b5ebdb4dd2f6f8364ced368ffe190d7aec22739bf663eb23be3219d3ebc99cd  sources/realapp-dotnet-01/build.ps1
+958308f92a8b9bccca46ef58a433b95aa239440d0b94d126bca58a7e0ca07732  sources/realapp-dotnet-02/build.ps1
+5fc18903176a24b87e1875045651eb8797217f899adca880e5bc1b0d8c14fc5e  sources/realapp-dotnet-03/build.ps1
+aa69b1a3412c6a5d2690f2f94fb682f62225796517438d8a97a63d95a69819b8  sources/realapp-dotnet/NOTES.md
+1c3fa12f803cf576f33ed7089542b6bccd86c242f87d1bdb5870e69e8f9defef  sources/realapp-dotnet/app/Activation.cs
+0719a2a037f1e359280899da5d26d20f7c6c11f3719c752aa201bc056da53a46  sources/realapp-dotnet/app/Channel.cs
+50ec5ac789d60e4d16ab1a81bfeda9caf190c49ce36fe9ab19bee492793dc05a  sources/realapp-dotnet/app/Data/defaults.bin
+d0b5ac4e2ceecc7740d0e776630eee0b6234460ad83654c634c79e80a7b5af19  sources/realapp-dotnet/app/FieldService.cs
+c6ee9089b2f25098ab40bcc5ae63bd730cb664eec9254398a10fd9235797fb62  sources/realapp-dotnet/app/Hashing.cs
+4dfb86843cfd622c5737c268dea0b940f2a772481ebdf3610169b79835e1e8de  sources/realapp-dotnet/app/Help.cs
+4098f92c3bdfd7b4eea8d9c8e702e4fd649e6d8c38f2cd50a683098f44dceb94  sources/realapp-dotnet/app/Native.cs
+611eed70daa3456bef13e0f133e35d4a944a0a8ff7640d051c7a07904b7fce24  sources/realapp-dotnet/app/Program.cs
+87f6cda0857da8b6fe93ba6ba036f60e16e114f4cac287949c973f3c347bed2f  sources/realapp-dotnet/app/Report.cs
+335ca4b469666192ff9532f4ed61f853356a549ffe1143ab375d04a7a2d85077  sources/realapp-dotnet/app/Settings.cs
+d6a6be0cd70c4add61469711fbf4c1d77936972de6db8a27ce998df0ddea003f  sources/realapp-dotnet/app/Switches.cs
+46100fcf76ce813f20c0ccba9fab23910e7ba8d278e7bf8cb715025a449793bb  sources/realapp-dotnet/app/Tallyhouse.csproj
+78c1cdd471e3c767693e4169cf6a471a2b68c3d051fdeab979346b6fabb6d379  sources/realapp-dotnet/build.ps1
+ad35c5fa4923f04ee01709e69f6be8596bf09ee223c0220ad941d29cd4fe4cbd  sources/realapp-dotnet/native/check.py
+4f76405468897116021c414aa9abfb2ec63ca2ce70536eafdc32c6a46e718f03  sources/realapp-dotnet/native/tally_vm.h
+6b8ca9c6f68343d143d387a777976e702afb90de47af9eb5772b625ca609c3fe  sources/realapp-dotnet/native/tallyseal.c
+63eeff513dedfdee8b166f8454ce721714c6469329f0c4e42c0f326e93a87e52  sources/realapp-dotnet/native/vm_core.h
+5dcd9c7ed5cfb4bc0055f80a0f645158f8584048eabad6d066420bf3fcb793cb  sources/realapp-dotnet/tools/make_defaults.py
+5202e20bb9e939b205d71490732185a337917d61b8aa4b433b6231a4ceede2b3  sources/realapp-dotnet/tools/native_ref.py
+e612ea6ef7cd05fdf1eee52dd24d032cc6fa25b05af6fbf2ff7788ddbeb9b0ee  sources/realapp-electron-01/build.ps1
+0841f98005f2cec9155b8b6c9e92ff9cbdc1a7591dbc2fdff0535829f4bf81d6  sources/realapp-electron-02/build.ps1
+258d676fac45119e1f5c5c0b0e35f6029565bc25dc9046772f2564452c6aa95a  sources/realapp-electron-03/build.ps1
+9e548927cf76210bc8af7e1190dd3cc1774b6768189991c62571ca20997788d7  sources/realapp-electron/NOTES.md
+1fb2929828753f9da933b8d020ec6fbca45f4aca8bde8c158312c0fb69d3d253  sources/realapp-electron/app/lib/channel.js
+3501b104d843933a1f739561c1a1d93e9ea7b2c1f32a04ab3de3102873709b5e  sources/realapp-electron/app/lib/devmode.js
+70333b56c727820d29abeb525887ca60bd8c698137e7756d4063d130a45b4666  sources/realapp-electron/app/lib/endpoints.js
+e587f74798858dab673f8c6d4d72c9114fccd4eec781ff848b0957b6b87cb36f  sources/realapp-electron/app/lib/feed.js
+1f2d9d2cfaf87534879642e5da9aefc0cc6776d8378a3c38fb60806a011e1da0  sources/realapp-electron/app/lib/settings.js
+5572450c9d0d802e1724b14e1554072823528ebb59d69492b909fa8c7c0b691a  sources/realapp-electron/app/main.js
+6c5c3d0b9e6ba691ea972d34334c0c58daa8d852fac1319ac7ea9cdcdfe10295  sources/realapp-electron/app/package.json
+cfa55ec6430cf80892e356ef092495155f54d384875fa7e9ea7847cc52ed5271  sources/realapp-electron/app/preload.js
+de548bf23f8b53ab0f2d9f72c246f17e1fed869f3c53f9be39e8d18ddda03d7b  sources/realapp-electron/app/renderer/index.html
+40cb638b99131891e450fd18bf02c972a9952ada5220a86262a624bfb6339f61  sources/realapp-electron/app/renderer/renderer.js
+502309a0436dbebb7ef927c926d9b4fa2cfa384505815c050c2ae2ba0f42b78b  sources/realapp-electron/build.ps1
+8ce097e2aba28a81f9e4661532ca012b9533c80094d9eaccc73a713ba16dc1bd  sources/realapp-electron/launcher/launcher.c
+1cbb1dc1ea8283469c89bcffbd6274f7583fa54da18ee5ecc59491d8a6312d0f  sources/realapp-electron/native/drift_vm.h
+e505d84afe940e06b573821e8a78d8a92ceed033df7f2557bc151331da6409e0  sources/realapp-electron/native/driftkit.c
+2291d14bbf52377aeeeabb78b230a32a8dd1ec679c1d27f7a3d62bd3d725016b  sources/realapp-electron/native/driftkit_data.h
+63eeff513dedfdee8b166f8454ce721714c6469329f0c4e42c0f326e93a87e52  sources/realapp-electron/native/vm_core.h
+09988954aa52c44a676fc99b62aebd1f324534fff0218120f5f05b8e733f1b9a  sources/realapp-electron/tools/native_ref.py
+bae11c808364d97deb9aa3fa49947da41a8d2a8ded948471fde6c438a370a9e2  sources/realapp-electron/tools/pack_asar.py
+```

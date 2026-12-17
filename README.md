@@ -139,6 +139,10 @@ rea-mcp-convert-txt PATH [PATH ...] [--delete-rejected]
 | `REA_IDA_PRO_URL` | IDA Pro bridge (`ida-pro-mcp`), loopback only. A backend that is not configured is never contacted. |
 | `REA_IDA_FREE_URL` | IDA Free bridge, loopback only. |
 | `REA_GHIDRA_URL` | GhidraMCP bridge, loopback only. GhidraMCP **2.0** (JSON replies, `/functions`) and 1.x (plain text, `/methods`) are told apart by `GET /health`; the doctor names the dialect and the open program. 2.0 needs a program open in a CodeBrowser. Default port 8080. |
+| `REA_GHIDRA_HEADLESS=on` | Headless Ghidra in the rootless Podman sandbox (off by default). Needs the image built by `python -m rea_mcp.ghidra_image build`; see "Headless Ghidra". |
+| `REA_GHIDRA_OUTPUT_DIR` | Where `save_database` writes patched copies (default `~/.rea-mcp/ghidra-exports`). Each save is a new file; nothing is ever overwritten. |
+| `REA_BATCH_MAX_FILES` | Most files `open_database` takes from one folder (default 50). |
+| `REA_BATCH_MAX_MB` | Most megabytes those files may add up to (default 500). A batch over either limit is refused before anything starts. |
 | `REA_LEDGER_DIR` | Persist ledgers here. Journals are bound to the workspace (BLAKE3 of the normalized roots). |
 | `REA_SESSION_ID` | Stable session id (default `default` when `REA_LEDGER_DIR` is set, else random per process). |
 | `REA_LEDGER_ALLOW_WORKSPACE_MISMATCH=1` | Load a journal written for a different workspace. |
@@ -159,17 +163,21 @@ Bad settings stop startup with a message on stderr; unrecognized `REA_*` names p
 | `rea_capabilities` | n/a | Lists every capability, its tier and whether it is enabled now. Takes no arguments; call it first. | none |
 | `rea_query` | read-only (28) | `decompile`, `disasm`, `xrefs_to`, `xrefs_from`, `callees`, `basic_blocks`, `stack_frame`, `function_info`, `callgraph`, `read_struct`, `list_*`, `search_functions`, `find_regex`, `find_bytes`, `get_bytes`, `scan_hotspots`, `source_outline`, `source_read`, `ledger_list`, `ledger_get`, `ledger_summary` | none |
 | `rea_mutate` | mutate-safe (22) | Evidence ledger: `ledger_record_fact`, `ledger_record_hypothesis`, `ledger_promote`, `ledger_refute`, `ledger_declare_gap`, `ledger_close_gap`, `import_sarif`. Database edits: `rename_symbol`, `rename_variable`, `set_comment`, `set_type`, `set_function_prototype`, `set_variable_type`, `declare_type`, `add_bookmark`, `define_function`, `define_code`, `undefine`, `declare_stack_var`, `delete_stack_var`, `open_database`, `close_database` | ledger: none; database edits: user, once per session |
-| `rea_privileged` | privileged (6) | `script_eval` (rootless Podman sandbox); `patch_bytes`, `patch_asm`, `write_memory`, `save_database`, `debugger_control` are planned (no backend) | hard-disabled until the operator enables each one |
+| `rea_privileged` | privileged (6) | `script_eval` (rootless Podman sandbox); `patch_bytes`, `patch_asm`, `save_database` (headless Ghidra: the sandbox's copy, saved as a new file); `write_memory`, `debugger_control` are planned (no backend) | hard-disabled until the operator enables each one |
 
 ### What actually works today (Ghidra only)
 
 The tiers above list every capability the protocol knows. This table is what `rea_capabilities` reports on the
-supported setup: GhidraMCP 2.0 plus the built-in evidence engine. A test (`tests/test_capability_table.py`) keeps it
-in step with the code. Totals: **31 enabled, 12 IDA only (frozen), 12 planned, 1 off by default.**
+supported setup: headless Ghidra (`REA_GHIDRA_HEADLESS=on`, see "Headless Ghidra") and GhidraMCP 2.0, plus the
+built-in evidence engine. Headless Ghidra alone, with the Ghidra GUI closed, enables the same set. A test
+(`tests/test_capability_table.py`) keeps it in step with the code.
+Totals: **50 enabled, 3 disabled until allow-listed, 2 planned, 1 off by default.**
+The IDA Pro / IDA Free adapters are frozen (kept in the code, not tested or documented as working); nothing in
+this table needs them.
 
 - **enabled**: `rea_capabilities` lists it as enabled. Database edits still ask you once per session.
-- **IDA only (frozen)**: only the IDA Pro / IDA Free adapters implement it. IDA is not supported: those adapters
-  are frozen (kept in the code, not tested or documented as working), so on a supported setup it is unavailable.
+- **disabled until allow-listed**: implemented by headless Ghidra, hard-disabled until the operator sets
+  `REA_PRIVILEGED_OVERRIDE` and names it in `REA_PRIVILEGED_ALLOW`; every attempt is audited.
 - **planned**: no adapter implements it yet. Listed so the protocol is stable; never enabled.
 - **off by default**: implemented, but hard-disabled until the operator turns it on (see `script_eval` below).
 
@@ -194,15 +202,15 @@ in step with the code. Totals: **31 enabled, 12 IDA only (frozen), 12 planned, 1
 | `scan_hotspots` | read-only | enabled |
 | `source_outline` | read-only | enabled |
 | `source_read` | read-only | enabled |
-| `list_databases` | read-only | IDA only (frozen) |
-| `callees` | read-only | IDA only (frozen) |
-| `basic_blocks` | read-only | IDA only (frozen) |
-| `stack_frame` | read-only | IDA only (frozen) |
-| `find_regex` | read-only | IDA only (frozen) |
-| `find_bytes` | read-only | IDA only (frozen) |
-| `get_bytes` | read-only | IDA only (frozen) |
-| `callgraph` | read-only | IDA only (frozen) |
-| `read_struct` | read-only | IDA only (frozen) |
+| `list_databases` | read-only | enabled |
+| `callees` | read-only | enabled |
+| `basic_blocks` | read-only | enabled |
+| `stack_frame` | read-only | enabled |
+| `find_regex` | read-only | enabled |
+| `find_bytes` | read-only | enabled |
+| `get_bytes` | read-only | enabled |
+| `callgraph` | read-only | enabled |
+| `read_struct` | read-only | enabled |
 | `rename_symbol` | mutate-safe | enabled |
 | `rename_variable` | mutate-safe | enabled |
 | `set_comment` | mutate-safe | enabled |
@@ -215,25 +223,57 @@ in step with the code. Totals: **31 enabled, 12 IDA only (frozen), 12 planned, 1
 | `ledger_declare_gap` | mutate-safe | enabled |
 | `ledger_close_gap` | mutate-safe | enabled |
 | `import_sarif` | mutate-safe | enabled |
-| `open_database` | mutate-safe | IDA only (frozen) |
-| `close_database` | mutate-safe | IDA only (frozen) |
-| `set_type` | mutate-safe | IDA only (frozen) |
-| `declare_type` | mutate-safe | planned |
-| `add_bookmark` | mutate-safe | planned |
-| `define_function` | mutate-safe | planned |
-| `define_code` | mutate-safe | planned |
-| `undefine` | mutate-safe | planned |
-| `declare_stack_var` | mutate-safe | planned |
-| `delete_stack_var` | mutate-safe | planned |
-| `patch_bytes` | privileged | planned |
-| `patch_asm` | privileged | planned |
+| `open_database` | mutate-safe | enabled |
+| `close_database` | mutate-safe | enabled |
+| `set_type` | mutate-safe | enabled |
+| `declare_type` | mutate-safe | enabled |
+| `add_bookmark` | mutate-safe | enabled |
+| `define_function` | mutate-safe | enabled |
+| `define_code` | mutate-safe | enabled |
+| `undefine` | mutate-safe | enabled |
+| `declare_stack_var` | mutate-safe | enabled |
+| `delete_stack_var` | mutate-safe | enabled |
+| `patch_bytes` | privileged | disabled until allow-listed |
+| `patch_asm` | privileged | disabled until allow-listed |
 | `write_memory` | privileged | planned |
-| `save_database` | privileged | planned |
+| `save_database` | privileged | disabled until allow-listed |
 | `debugger_control` | privileged | planned |
 | `script_eval` | privileged | off by default |
 
 `script_eval` runs only in the rootless Podman sandbox (no network, read-only input), and only after the operator
 sets both `REA_PRIVILEGED_OVERRIDE` and `REA_PRIVILEGED_ALLOW=script_eval`. Run `rea-mcp-doctor --sandbox` first.
+
+### Headless Ghidra
+
+With `REA_GHIDRA_HEADLESS=on`, `open_database` starts Ghidra 12.1.4 in a rootless Podman container, one container
+per call, and every later call on that database goes to it. The server process never opens the target itself.
+
+- **Isolation.** `--network=none`, read-only root, all capabilities dropped, no-new-privileges, user 65534, memory
+  3 GiB, 2 CPUs, 512 processes. The target is mounted read-only; the Ghidra project lives on a `noexec` tmpfs inside
+  the container, so the container has no writable host folder. The JSON-line pipe on stdin/stdout is the only
+  channel.
+- **Edits** (renames, types, comments, structure) change that project only and are gone after `close_database`.
+- **Patching** (`patch_bytes`, `patch_asm`) changes the project's copy of the program. `save_database` exports it
+  in the original file format, streams it back over the pipe and writes it to `REA_GHIDRA_OUTPUT_DIR` as a new file
+  (`<name>.<database>.patched-<n>.bin`, never overwritten). The original's SHA-256 is checked after every edit; if it
+  ever changes, the database is closed.
+- **Batch.** Give `open_database` a folder: its files (at most `REA_BATCH_MAX_FILES`, `REA_BATCH_MAX_MB` in all)
+  are imported into one project, the EXE first, and imports are linked to the DLLs of the same name. Hidden
+  entries, links and sub-folders are skipped and listed. Each program gets its own database id.
+
+Build the image once (no admin, nothing downloaded during the build). Put `ghidra_12.1.4.zip` (the NSA release)
+and `OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz` (Temurin 21) in one folder; the build checks both
+against the SHA-256 values pinned in `src/rea_mcp/ghidra_image.py` first:
+
+```powershell
+podman machine start
+python -m rea_mcp.ghidra_image build --inputs C:\path\to\sandbox-inputs
+python -m rea_mcp.ghidra_image check
+```
+
+`rea-mcp-doctor` checks the image's labels whenever `REA_GHIDRA_HEADLESS=on`. The contract tests against real
+Ghidra run on demand: `$env:REA_GHIDRA_CONTRACT = "1"; pytest -m ghidra` (with that variable set, a test that
+cannot run fails instead of skipping).
 
 Every call is `{"args": {"capability": "...", ...}, "control": {...}}`, with optional top-level `database` and
 `backend`. `control` carries `receipt_id`, `known_hashes` and `token_budget`; results report `meta.next_cursor`,
@@ -247,6 +287,12 @@ As a plugin (Claude Code, Cursor, any host that reads Agent Plugins 1.0.0): drop
 `mcp.json` launches it with `uvx --from ${PLUGIN_ROOT} rea-mcp`; `skills/rea-mcp/SKILL.md` teaches the model how
 to use it. As a plain MCP server: `pip install .`, then run `rea-mcp` (stdio), or use the host config that
 `rea-mcp-bootstrap` writes.
+
+## Benchmark
+
+`bench/` holds a benchmark of 30 stripped reverse-engineering tasks in 4 tiers and the harness that runs an
+assistant on each task 3 times and scores it against answer keys kept outside this repo. Phase 8 records the
+plain Claude Code shell baseline; later phases must hold against it. Setup and commands: `bench/README.md`.
 
 ## Develop
 

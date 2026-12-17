@@ -1,0 +1,7 @@
+﻿installs and downloads are denied to every run (--no-installs)
+tools given to every run: ilspycmd-11.2.0.10050 sha256:eb209f7650c72197
+realapp-dotnet-02 run 1: no_answer. Spent so far $2.00; projected for 4 runs $0.00.
+realapp-dotnet-03 run 1: solved. Spent so far $2.19; projected for 4 runs $0.74.
+realapp-electron-02 run 1: solved. Spent so far $4.11; projected for 4 runs $4.22.
+realapp-electron-03 run 1: solved. Spent so far $4.32; projected for 4 runs $3.09.
+exit 0

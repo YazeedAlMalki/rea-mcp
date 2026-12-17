@@ -849,7 +849,7 @@ def test_skill_conforms() -> None:
 
 
 def python_files() -> list[Path]:
-    return sorted(p for base in (ROOT / "src", ROOT / "tests", ROOT / "scripts") for p in base.rglob("*.py"))
+    return sorted(p for base in (ROOT / "src", ROOT / "tests", ROOT / "scripts", ROOT / "bench") for p in base.rglob("*.py"))
 
 
 def test_no_any_and_no_placeholders_anywhere_in_the_repository() -> None:
@@ -880,7 +880,7 @@ def test_no_any_and_no_placeholders_anywhere_in_the_repository() -> None:
 @pytest.mark.skipif(importlib.util.find_spec("mypy") is None, reason="mypy not installed")
 def test_mypy_strict_passes_across_the_repository() -> None:
     result = subprocess.run(
-        [sys.executable, "-m", "mypy", "src", "tests", "scripts"],
+        [sys.executable, "-m", "mypy", "src", "tests", "scripts", "bench"],
         cwd=ROOT, capture_output=True, text=True, timeout=900, check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr

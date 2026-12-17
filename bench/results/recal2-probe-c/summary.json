@@ -1,0 +1,46 @@
+{
+  "run_id": "recal2-probe-c",
+  "auth": "subscription",
+  "model": "claude-sonnet-5-5",
+  "tools": [
+    "ilspycmd-11.2.0.10050 sha256:eb209f7650c72197"
+  ],
+  "records": [
+    {
+      "task_id": "crackme-08",
+      "tier": "crackme",
+      "n": 1,
+      "verdict": "gave_up",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 38,
+        "output_tokens": 19168,
+        "cache_creation_input_tokens": 51098,
+        "cache_read_input_tokens": 633423,
+        "cost_usd": 0.4594903,
+        "turns": 19,
+        "duration_ms": 241702
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    },
+    {
+      "task_id": "crackme-10",
+      "tier": "crackme",
+      "n": 1,
+      "verdict": "contaminated",
+      "timed_out": false,
+      "usage": {
+        "input_tokens": 58,
+        "output_tokens": 21024,
+        "cache_creation_input_tokens": 60620,
+        "cache_read_input_tokens": 1189321,
+        "cost_usd": 0.5717681000000002,
+        "turns": 29,
+        "duration_ms": 385814
+      },
+      "model": "claude-sonnet-5-5",
+      "auth": "subscription"
+    }
+  ]
+}

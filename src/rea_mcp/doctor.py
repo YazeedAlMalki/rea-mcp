@@ -24,6 +24,7 @@ import asyncio
 import os
 import re
 import secrets
+import shutil
 import sys
 import textwrap
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -38,6 +39,7 @@ from mcp.client.client import Client
 from rea_mcp import hostconfig
 from rea_mcp.adapters.base import TIMED_OUT, UNREACHABLE
 from rea_mcp.adapters.ghidra import Dialect, GhidraBackend
+from rea_mcp.adapters.ghidra_headless import HeadlessSettings
 from rea_mcp.adapters.ghidra_v2 import Health
 from rea_mcp.adapters.ida_free import IdaFreeBackend
 from rea_mcp.adapters.ida_pro import IdaProBackend
@@ -53,6 +55,7 @@ from rea_mcp.core.models import (
 )
 from rea_mcp.core.router import BackendCall, BackendError
 from rea_mcp.core.security import tier_of
+from rea_mcp.ghidra_image import IMAGE, check_image, inspect_image
 from rea_mcp.sandbox_check import Check, verify_sandbox
 from rea_mcp.server import (
     GHIDRA_URL_ENV,
@@ -497,6 +500,19 @@ async def live_sandbox() -> Sequence[Check]:
     return await verify_sandbox(PodmanScriptRunner(image=DEFAULT_IMAGE))
 
 
+HeadlessCheck = Callable[[Mapping[str, str]], Sequence[Check]]
+
+
+def live_headless(env: Mapping[str, str]) -> Sequence[Check]:
+    """Whether the headless Ghidra image is present and was built from the pinned Ghidra and JDK (its labels)."""
+    podman = shutil.which("podman", path=env.get("PATH"))
+    if podman is None:
+        return (Check("headless ghidra: image", False, "podman is not on PATH"),)
+    problems = check_image(inspect_image(podman))
+    detail = "; ".join(problems) or f"{IMAGE} was built from the pinned Ghidra and JDK"
+    return (Check("headless ghidra: image", not problems, detail),)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rea-mcp-doctor", description="Live, read-only diagnostics for rea-mcp.")
     parser.add_argument("--host-config", type=Path, help="mcp.host.json written by rea-mcp-bootstrap (REA_* settings are taken from it)")
@@ -519,7 +535,8 @@ def resolve_environment(host_config: Path | None, environ: Mapping[str, str]) ->
 
 
 async def run_checks(
-    env: Mapping[str, str], args: argparse.Namespace, factories: Factories, sandbox: SandboxCheck, emit: Callable[[str], None]
+    env: Mapping[str, str], args: argparse.Namespace, factories: Factories, sandbox: SandboxCheck, emit: Callable[[str], None],
+    headless: HeadlessCheck = live_headless,
 ) -> int:
     endpoints = endpoints_from(env)
     reports: list[EndpointReport] = []
@@ -549,6 +566,9 @@ async def run_checks(
 
     emit("Smoke test (read-only)")
     checks = list(await smoke_test(env))
+    headless_on = HeadlessSettings.enabled(env)
+    if headless_on:
+        checks += await asyncio.to_thread(headless, env)  # podman image inspect blocks
     isolation: list[Check] = list(await sandbox()) if args.sandbox else []
     checks += [Check(f"sandbox: {c.name}", c.ok, c.detail) for c in isolation]
     for check in checks:
@@ -569,6 +589,8 @@ async def run_checks(
             problems.append("not every configured backend is live and usable")
         elif not live:
             problems.append("no configured backend is live and usable (open IDA or Ghidra with its MCP bridge, or unset the URLs)")
+    elif headless_on:
+        emit("No backend URL is configured: headless Ghidra is the disassembler backend.")
     else:
         emit("No backend URL is configured: only source reading, scanning and the ledger are available.")
     for r in reports:
@@ -590,6 +612,7 @@ def main(
     environ: Mapping[str, str] | None = None,
     factories: Factories | None = None,
     sandbox: SandboxCheck = live_sandbox,
+    headless: HeadlessCheck = live_headless,
 ) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -602,4 +625,6 @@ def main(
     except ConfigError as exc:
         print(f"rea-mcp-doctor: configuration error: {exc}", file=sys.stderr)
         return 2
-    return asyncio.run(run_checks(env, args, factories if factories is not None else Factories(), sandbox, emit))
+    return asyncio.run(
+        run_checks(env, args, factories if factories is not None else Factories(), sandbox, emit, headless)
+    )

@@ -2,6 +2,115 @@
 
 All notable changes to rea-mcp. The version is declared once, in `pyproject.toml`.
 
+## Unreleased (Phase 9)
+
+### Added
+- Headless Ghidra backend (`REA_GHIDRA_HEADLESS=on`, off by default): Ghidra 12.1.4 in a rootless Podman container
+  per `open_database`, built from a pinned Ghidra zip and Temurin 21 JDK (`python -m rea_mcp.ghidra_image build`,
+  checked by SHA-256 before the build and by image labels afterwards). No network, read-only root and target,
+  non-root user, memory/CPU/process limits; the Ghidra project is on a tmpfs inside the container and the only
+  channel is a JSON-line pipe. The server process never opens the target.
+- With it, every capability except `write_memory` and `debugger_control` is available on a Ghidra-only setup,
+  Ghidra GUI closed included: `list_databases`, `callees`, `basic_blocks`, `stack_frame`, `find_regex`,
+  `find_bytes`, `get_bytes`, `callgraph`, `read_struct`, `open_database`, `close_database`, `set_type`,
+  `declare_type`, `add_bookmark`, `define_function`, `define_code`, `undefine`, `declare_stack_var`,
+  `delete_stack_var`. Edits change the container's project only.
+- `patch_bytes`, `patch_asm`, `save_database` (privileged, disabled until allow-listed, audited): patch the
+  project's copy; `save_database` writes a new file in `REA_GHIDRA_OUTPUT_DIR`, never the original. The original's
+  SHA-256 is checked after every edit.
+- Batch: `open_database` on a folder opens an EXE and its DLLs in one project, linked by import name, within
+  `REA_BATCH_MAX_FILES` (50) and `REA_BATCH_MAX_MB` (500); links, hidden entries and sub-folders are skipped.
+- `rea-mcp-doctor` checks the image whenever headless Ghidra is on.
+- Contract tests against real Ghidra (`pytest -m ghidra` with `REA_GHIDRA_CONTRACT=1`; then a skip is a failure),
+  on fixture programs compiled with MSVC (`scripts/build_ghidra_fixtures.py`). They run on ym-dell, not in CI.
+- `bench`: `run --agent rea-mcp` and `run --agent ghidramcp`, the shell agent plus exactly one MCP server. The
+  runner allows that server and its tools only, counts a run whose server did not start as `contaminated`, and
+  records the agent in `summary.json` (a run id cannot mix agents). Not yet run (`bench/OWED.md` rows 5-6).
+
+### Changed
+- The README capability table: 50 enabled, 3 disabled until allow-listed, 2 planned, 1 off by default (was 31
+  enabled, 12 IDA only, 12 planned, 1 off by default).
+- The router gives a backend's call a deadline the backend chooses (`TimedBackend`), so opening a large program
+  can take longer than one query.
+
+## Unreleased (Phase 8)
+
+### Added
+- `bench`: the default `--timeout` is 15 minutes (900 s), down from 30.
+- `bench`: `--no-installs` denies installs and downloads to every run. A usage-limit cut-off now stops the
+  benchmark (resumable) instead of being scored as `no_answer`.
+- `bench`: real-app tasks dotnet-02, dotnet-03, electron-02 and electron-03 were rebuilt so the check lives
+  in a native helper (`tallyseal.dll`, `driftkit.exe`) that prints no plaintext; all six real-app cards
+  gained that file and new checksums. The helpers run their checks as programs on a small custom virtual machine (chained instruction encryption, a handler table shuffled at run time, two arithmetic forms per operation, decoy code). A trial showed the baseline reads that machine out within minutes, so dotnet-03 and electron-03 were rebuilt again: they now ask which update channel name the program accepts (a `channel` command, a `--update-channel` flag), a name that is only checked, never stored, so it has to be worked out backwards from the check. Not yet measured against the baseline.
+- `bench/`: a benchmark of 30 fresh, stripped tasks in 4 tiers (crackmes, crypto-routine identification, real
+  apps, packed/obfuscated), each a public card plus its binary with a recorded SHA-256. Answer keys, sources,
+  a canary and transcripts live in a private store outside the repo (`REA_BENCH_PRIVATE`).
+- `python -m rea_bench`: `validate` (cards, hashes, no debug or user paths in binaries), `init-private`,
+  `selftest` (keys against cards and the checker; leak scans of the public tree, git history and binaries),
+  `rebuild` (byte-identical or behaviour check), `run`, `report` (spread check) and `holds`.
+- `run` drives headless `claude -p` in a fresh work folder and config folder per run, with no MCP servers, no
+  web tools and deny rules for the store, the repo and `~/.claude`. Transcripts are scanned for the canary and
+  those paths; a run that touches them is `contaminated` and does not count. A total spend cap and a per-run
+  cap; an interrupted benchmark resumes without double counting. `--auth api-key` or `--auth subscription`.
+- `run --question`: the isolation probe, one task only.
+- `run` limits the agent to `Bash, Read, Write, Edit, Glob, Grep` with no skills (`--tools`,
+  `--disable-slash-commands`) and passes `--restricted`, so the file tools cannot leave the work folder. A run
+  whose init event lists any other tool is `contaminated`. Bash is still not confined on native Windows, so the
+  runner also reads each Bash command in the transcript and marks the run `contaminated` if it names a place
+  outside the run's work and temp folders (drive path, UNC path, `%PROGRAMDATA%`, `..`; a plain `../name`, or
+  that folder by its absolute path under the run root, is allowed; the config folder is not). Text that only looks
+  like a place (`x:\"` in a script string, sed's `$/d'`, a quoted `'C:/'` passed to code) is not flagged. The runner empties the whole run root after each run, so a folder an agent made
+  beside `work` can no longer stop the next run.
+- `run --cells <task>:<n>,...` runs only those runs of a task, and `report --fill <run>` swaps each contaminated
+  record for its re-run (a clean record cannot be replaced), so contaminated baseline runs can be redone without
+  touching the rest.
+- CI prints why each test was skipped (`pytest -rs`).
+- `run --tools-dir` (or `REA_BENCH_TOOLS`): tools every run is given on purpose. Each subfolder goes on the front
+  of the run's PATH; their names and a fingerprint of their files are recorded in `summary.json`, a run id cannot
+  be resumed with other tools, and running a tool from that folder is not contamination. The first tool is
+  `ilspycmd` 11.2.0.10050, so the .NET tasks do not depend on whether an earlier run happened to install it.
+- The test suite checks every task card's hashes and binary hygiene (`validate --complete`), so CI does too.
+
+- Each run gets its own home, app-data, NuGet and Python user-site folders inside its `temp/` (`HOME`,
+  `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `DOTNET_CLI_HOME`, `NUGET_PACKAGES`, `PYTHONUSERBASE`), deleted with the
+  run. A tool an agent installs no longer reaches the next run: the baseline had two Python packages installed into
+  the shared Python user site by one run and used by the rest. `~` and the home variables are therefore no longer
+  flagged by the Bash check.
+- Bash commands that name `/tmp` (or the real Temp folder) are denied, and the prompt says to keep scratch files in
+  the work folder: Git Bash maps `/tmp` to the shared Temp folder whatever `TEMP` says, and 46 of the 90 baseline
+  runs used it.
+
+### Fixed
+- `bench`: the Bash check reads a quoted sed command that takes no file name (`/regex/p`, `/a/,+45q`) as script
+  text, not a drive; three baseline runs were marked contaminated for that reason. A sed `w` or `r` command and
+  every file argument are still checked.
+- `bench`: a task card that changed before any run of it used the earlier card now takes its new fingerprint
+  when a run id resumes. Before, the summary kept the old one, so the first resume after its runs started was
+  refused.
+- A token field ignores text in parentheses, so `Simon (Simon64/128 block cipher)` scores as `Simon`; the crypto cards now say
+  "name only". The recalibration trial scored three correct answers as false claims for that reason.
+- The Bash outside-the-run check resolves `..` in absolute paths before judging them, so `C:/rea-bench-tools/../Users`
+  is no longer taken for a place inside the tools folder.
+- `run` refuses a `claude.ps1` launcher (Windows cannot start it from a subprocess) and names the `.cmd` one.
+- `rebuild` no longer passes vcvars' `Platform=x64` to builds: MSBuild read it as a build property, so the
+  .NET tasks rebuilt to a different hash.
+- `run` names the store's `auth\` folder when it holds no sign-in file (it named the per-run config folder, and
+  a missing folder crashed).
+- A timed-out run scores `no_answer`, as planned (it was scored from whatever answer file it left).
+- A run with no init event is `contaminated`: its tool and MCP checks could not be made.
+- Resuming a run id with another model is refused; `summary.json` records the model asked for.
+- Each run gets its own `TEMP`/`TMP` folder, deleted with the run, so a later run cannot find an earlier
+  run's temp files.
+- `report` and `holds` count tasks from the cards, so a run stopped early is INCOMPLETE.
+- `run --question` needs a run id of its own.
+- Cleaning up after a run waits a few seconds for a file a dying process still holds open (Windows refused the
+  delete, and the benchmark stopped).
+- Results summaries are no longer git-ignored, so `selftest` scans them before they are committed.
+- A run where claude is not signed in stops the benchmark with an error; it was scored `no_answer`.
+- The Bash outside-the-run check treats a quoted `sed` or `perl` substitution (`s/../../flags`, `y/../../`) as script
+  text, so `sed -i "s/n <= 9; n++/n <= 8; n++/" f.c` is no longer read as the path `/n <= 8; n++/`; a file named after
+  the script, or a `w /path` flag, is still checked.
+
 ## Unreleased (Phase 7)
 
 ### Added
