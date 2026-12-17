@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -283,6 +283,8 @@ def test_extract_writes_a_job_folder_and_answers_with_the_job_then_the_manifest(
     assert (folder / "manifest.json").is_file()
     sent = json.loads(rig.spawner.workers[0].sent[0])
     assert sent["op"] == "app_extract" and sent["args"]["max_files"] == 20_000
+    for key in ("max_files", "max_bytes", "max_file_bytes", "max_seconds"):  # the worker accepts whole numbers only
+        assert type(sent["args"][key]) is int, key
     assert rig.spawner.workers[0].stopped == 1
 
 
@@ -487,3 +489,36 @@ def test_bench_agent_sets_extract_dir_inside_work() -> None:
     env = _rea_env(folders)
     assert Path(env["REA_EXTRACT_DIR"]).parent == folders.work
     assert Path(env["REA_EXTRACT_DIR"]) != folders.work
+
+
+# --------------------------------------------------------------------------- #
+# G6: the server process never opens a target
+# --------------------------------------------------------------------------- #
+
+_OPENED: list[str] = []
+
+
+def _record_open(event: str, args: tuple[object, ...]) -> None:
+    if event == "open" and args and isinstance(args[0], (str, bytes, Path)):
+        _OPENED.append(str(args[0]))
+
+
+sys.addaudithook(_record_open)  # audit hooks cannot be removed; this one only appends to a list
+
+
+@pytest.fixture
+def opened() -> Iterator[list[str]]:
+    _OPENED.clear()
+    yield _OPENED
+    _OPENED.clear()
+
+
+@pytest.mark.parametrize("capability", sorted(MANAGED_CAPABILITIES, key=str))
+def test_the_server_never_opens_the_input(capability: Capability, tmp_path: Path, opened: list[str]) -> None:
+    rig = make_rig(tmp_path)
+    tool: ToolName = "rea_mutate" if capability in WRITE_CAPABILITIES else "rea_query"
+    opened.clear()  # from here on, only the server runs
+    response = rig.call({"args": {"capability": capability.value, "input_path": str(rig.target)}}, tool)
+    assert response.status == "ok", response.error
+    assert not [path for path in opened if path in {str(rig.target), str(rig.target.resolve())}]
+    assert len(rig.spawner.argvs) + len(rig.lines.argvs) == 1  # the container ran; the server did not read the file

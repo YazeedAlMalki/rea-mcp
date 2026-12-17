@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import collections
 import json
+import math
 import os
 import secrets
 import shutil
@@ -392,7 +393,7 @@ class ManagedBackend:
         request = json.dumps({
             "id": 1, "op": capability.value,
             "args": {"name": target.name, "max_files": limits.max_files, "max_bytes": limits.max_bytes,
-                     "max_file_bytes": limits.max_file_bytes, "max_seconds": limits.max_seconds, **wire},
+                     "max_file_bytes": limits.max_file_bytes, "max_seconds": math.ceil(limits.max_seconds), **wire},
         }).encode() + b"\n"
         try:
             job = JobFolder.create(extract_dir, capability.value)
