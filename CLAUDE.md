@@ -111,7 +111,7 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   Contract tests: `$env:REA_GHIDRA_CONTRACT="1"; pytest -m ghidra` (ym-dell only, needs `podman machine start`).
   The bench has `--agent rea-mcp` / `--agent ghidramcp`, never run (OWED rows 5-7). Podman machine memory was not
   raised: WSL refuses it and the VM already has 16 GB.
-- **Phase 10 (triage layer, branch `phase-10` from `phase-9-provisional`; built 2026-12-17, NOT approved yet):**
+- **Phase 10 (triage layer, branch `phase-10` from `phase-9-provisional`; built 2026-12-17, approved by Yazeed 2026-12-17, tag `phase-10-provisional`; unmeasured under Plan D):**
   plan `docs/plans/rea-mcp-phase-10-plan-2026-12-17.md` (Yazeed's 5 decisions in it). Built in the worktree
   `C:\Users\yazz9\workspace\rea-mcp-phase-10` (own `.venv`). Seven read-only capabilities: six file checks
   (`adapters/triage.py` + `triage_worker/`, one throwaway container per call) and `signature_match` (Ghidra
