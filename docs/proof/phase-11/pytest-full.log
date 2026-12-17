@@ -1,0 +1,44 @@
+commit f207f679ba5e2c76f84e1e5fc4dd6f7e27df362f
+date 2026-12-17T15:34:29+03:00
+host YM_DELL
+command: pytest -q -rs (REA_BENCH_PRIVATE set)
+E       AssertionError: ToolResponse(status='ok', fragments=(Fragment(hash='0ca2f5ab7d00bb534fb3018614886cd0f72e4c2575bc16ea56836e4011490db1',...es=('0ca2f5ab7d00bb534fb3018614886cd0f72e4c2575bc16ea56836e4011490db1',), next_cursor=None, omission=None), error=None)
+E       assert None is not None
+E        +  where None = ToolResponse(status='ok', fragments=(Fragment(hash='0ca2f5ab7d00bb534fb3018614886cd0f72e4c2575bc16ea56836e4011490db1',...es=('0ca2f5ab7d00bb534fb3018614886cd0f72e4c2575bc16ea56836e4011490db1',), next_cursor=None, omission=None), error=None).error
+
+tests\test_phase3.py:154: AssertionError
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_bench_workdir.py:263: folder permission bits are not meaningful on Windows
+SKIPPED [1] tests\test_bench_workdir.py:274: needs a POSIX path
+SKIPPED [1] tests\test_phase10_contract.py:94: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:104: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:112: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:118: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:123: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:129: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:135: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:181: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:113: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:124: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:129: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:138: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:153: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:159: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:170: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:175: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:181: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [2] tests\test_phase11_contract.py:199: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:217: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:228: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [8] tests\platform_support.py:56: creating a file symlink on Windows needs administrator rights or Developer Mode; this case runs on Linux and on the Windows CI runner
+SKIPPED [1] tests\test_phase9_contract.py:138: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:144: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:165: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:200: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:241: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:268: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:316: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:350: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:361: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_windows_portability.py:148: POSIX-only: this platform has no O_NOFOLLOW kernel flag
+1 failed, 1165 passed, 41 skipped, 8 deselected in 239.88s (0:03:59)

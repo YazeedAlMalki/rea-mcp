@@ -339,7 +339,7 @@ def test_paths_must_resolve_under_allowed_roots_including_through_symlinks(tmp_p
         assert err(scan) is ErrorCategory.DENIED_PATH
         relative = await rig.q({"capability": "source_outline", "target": {"kind": "file", "path": "a.c"}})
         assert err(relative) is ErrorCategory.DENIED_PATH
-        wrong_type = write(inside, "notes.txt", "hello")
+        wrong_type = write(inside, "notes.bin", "hello")
         assert err(await rig.q({"capability": "source_outline", "target": target_file(wrong_type)})) is ErrorCategory.INVALID_REQUEST
 
     asyncio.run(scenario())
