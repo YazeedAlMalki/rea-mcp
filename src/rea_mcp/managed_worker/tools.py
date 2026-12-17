@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import BinaryIO, Final, Literal
 
 from .handler import WalkEntry, WorkerError
@@ -20,8 +20,30 @@ _MAX_FORMATTED: Final = 128 << 20
 MAX_WALK: Final = 200_000
 
 
-def _env() -> dict[str, str]:
-    return {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp", "TMPDIR": TOOL_SCRATCH, "LANG": "C.UTF-8"}
+PROGRAM_TIMEOUT_CAP_S: Final = 3_600.0
+MAX_PROGRAM_OUTPUT: Final = 64 << 20
+DOTNET: Final = "/opt/dotnet/dotnet"
+ILSPYCMD: Final = "/opt/ilspy/ilspycmd.dll"
+
+
+def _env(**extra: str) -> dict[str, str]:
+    return {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp", "TMPDIR": TOOL_SCRATCH, "LANG": "C.UTF-8", **extra}
+
+
+def argv_for(program: str, args: Sequence[str]) -> tuple[list[str], dict[str, str]]:
+    """The command line and environment for one of the image's programs: fixed paths, fixed options, no network."""
+    if program == "ilspycmd":
+        env = _env(DOTNET_ROOT="/opt/dotnet", DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1",
+                   DOTNET_SYSTEM_GLOBALIZATION_INVARIANT="1", DOTNET_gcServer="0")
+        return [DOTNET, ILSPYCMD, *args], env
+    raise WorkerError(f"the worker does not know the program {program!r}")
+
+
+def _first_line(data: bytes) -> str:
+    for line in data.decode("utf-8", "replace").splitlines():
+        if line.strip():
+            return line.strip()
+    return ""
 
 
 class RealTools:
@@ -62,6 +84,19 @@ class RealTools:
                     yield WalkEntry(child, "file", os.path.getsize(full))
                 else:
                     yield WalkEntry(child, "other", 0)
+
+    def run(self, program: str, args: Sequence[str], timeout_s: float) -> str:
+        argv, env = argv_for(program, args)
+        try:
+            done = subprocess.run(argv, capture_output=True, env=env, timeout=min(timeout_s, PROGRAM_TIMEOUT_CAP_S),
+                                  check=False, stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired as exc:
+            raise WorkerError(f"{program} did not finish in {timeout_s:.0f} s") from exc
+        if done.returncode != 0:
+            raise WorkerError(f"{program} failed: {_first_line(done.stderr) or _first_line(done.stdout) or done.returncode}"[:400])
+        if len(done.stdout) > MAX_PROGRAM_OUTPUT:
+            raise WorkerError(f"{program} printed more than {MAX_PROGRAM_OUTPUT >> 20} MB")
+        return done.stdout.decode("utf-8", "replace")
 
     def prettier(self, name: str, source: bytes, timeout_s: float) -> bytes:
         argv = [NODE, PRETTIER, "--no-config", "--no-editorconfig", "--stdin-filepath", name]

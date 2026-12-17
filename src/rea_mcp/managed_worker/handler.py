@@ -11,7 +11,7 @@ import hashlib
 import json
 import time
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import BinaryIO, Final, Literal, Protocol
 
@@ -25,6 +25,10 @@ from .sourcemap import Recovered, SourceRefused, recover
 Record = dict[str, object]
 MAX_LINE_BYTES: Final = 1 << 16
 MAX_RECORDS: Final = 5_000
+OUT_WORK: Final = "/out/work"  # the tools write their output here (the container's /out tmpfs), never under /target
+DECOMPILED_SUFFIXES: Final = frozenset({".cs", ".csproj"})
+TYPE_FLAGS: Final = (("c", "class"), ("i", "interface"), ("s", "struct"), ("d", "delegate"), ("e", "enum"))
+TOOL_MARGIN_S: Final = 5.0
 TARGET_DIR: Final = "/target"
 TEXT_SUFFIXES: Final = frozenset({".js", ".mjs", ".cjs", ".json", ".html", ".htm", ".css", ".map", ".txt", ".md", ".xml"})
 FORMAT_SUFFIXES: Final = frozenset({".js", ".mjs", ".cjs", ".json", ".css", ".html", ".htm"})
@@ -52,6 +56,9 @@ class Tools(Protocol):
     def open(self, path: str) -> BinaryIO: ...
     def walk(self, path: str) -> Iterator[WalkEntry]: ...
     def prettier(self, name: str, source: bytes, timeout_s: float) -> bytes: ...
+    def run(self, program: str, args: Sequence[str], timeout_s: float) -> str:
+        """Run one of the image's programs (``ilspycmd`` ...) with fixed options and no network; its stdout comes back."""
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +85,11 @@ def _name(args: Mapping[str, object]) -> str:
     return name
 
 
+def clean_text(text: str, limit: int = 300) -> str:
+    """Text from a target's metadata for a record: control characters replaced, length cut."""
+    return "".join(c if c >= " " and c != "\x7f" else "?" for c in text[:limit])
+
+
 def _suffix(path: str) -> str:
     name = path.rsplit("/", 1)[-1]
     dot = name.rfind(".")
@@ -93,7 +105,7 @@ class Handler:
     # ---- the operations -----------------------------------------------------
 
     def write_ops(self) -> dict[str, Callable[[str, Limits], Iterator[Frame]]]:
-        return {"app_extract": self.app_extract}
+        return {"app_extract": self.app_extract, "dotnet_decompile": self.dotnet_decompile}
 
     def input_sha256(self, name: str) -> str | None:
         path = f"{TARGET_DIR}/{name}"
@@ -106,7 +118,62 @@ class Handler:
         return digest.hexdigest()
 
     def handle(self, op: str, args: Mapping[str, object]) -> list[Record]:
+        if op == "dotnet_types":
+            return self.dotnet_types(args)
         raise WorkerError(f"the managed worker has no read-only operation {op!r}")
+
+    def _input_file(self, name: str) -> str:
+        path = f"{TARGET_DIR}/{name}"
+        if self.tools.kind(path) != "file":
+            raise WorkerError("the target must be a single file for this operation")
+        return path
+
+    def _timeout(self, limits: Limits, started: float) -> float:
+        return max(1.0, limits.max_seconds - (self.clock() - started) - TOOL_MARGIN_S)
+
+    # ---- .NET ---------------------------------------------------------------
+
+    def dotnet_types(self, args: Mapping[str, object]) -> list[Record]:
+        path = self._input_file(_name(args))
+        records: list[Record] = []
+        for flag, type_kind in TYPE_FLAGS:
+            for line in self.tools.run("ilspycmd", ["-l", flag, path], Limits().max_seconds).splitlines():
+                full = line.split(" ", 1)[1].strip() if " " in line else ""
+                if not full or full.startswith("<"):
+                    continue  # blank, or the compiler-made <Module>
+                namespace, _, short = full.rpartition(".")
+                records.append({"kind": "type", "namespace": clean_text(namespace, 500), "name": clean_text(short, 500),
+                                "type_kind": type_kind})
+        return records
+
+    def dotnet_decompile(self, name: str, limits: Limits) -> Iterator[Frame]:
+        path = self._input_file(name)
+        started = self.clock()
+        self.tools.run("ilspycmd", ["-p", "-o", OUT_WORK, path], self._timeout(limits, started))
+        yield from self._produced(OUT_WORK, DECOMPILED_SUFFIXES, limits, started)
+
+    def _produced(self, root: str, suffixes: frozenset[str], limits: Limits, started: float) -> Iterator[Frame]:
+        """What a tool wrote under ``root``: text files with the given suffixes become frames; links and odd names are refused."""
+        skipped: Counter[str] = Counter()
+        for entry in self.tools.walk(root):
+            try:
+                check_relative(entry.path)
+            except UnsafePathError as exc:
+                yield RefusedOut(entry.path, str(exc))
+                continue
+            if entry.kind != "file":
+                yield RefusedOut(entry.path, "a link or special file; never followed")
+            elif _suffix(entry.path) not in suffixes:
+                skipped[_suffix(entry.path)] += 1
+            elif entry.size > limits.max_file_bytes:
+                yield RefusedOut(entry.path, f"{entry.size} bytes is over the {limits.max_file_bytes}-byte file limit")
+            else:
+                with self.tools.open(f"{root}/{entry.path}") as handle:
+                    data = handle.read(limits.max_file_bytes + 1)
+                yield from self._emit(entry.path, data, limits, started, fmt=False)
+        if skipped:
+            shown = ", ".join(f"{suffix or '(none)'} x{n}" for suffix, n in skipped.most_common(8))
+            yield RefusedOut("(other file types)", f"{sum(skipped.values())} files were not kept: {shown}")
 
     # ---- app_extract --------------------------------------------------------
 
@@ -300,7 +367,10 @@ def _reply(writer: BinaryIO, body: dict[str, object]) -> None:
 
 def _read_reply(handler: Handler, writer: BinaryIO, request_id: int, op: str, args: Mapping[str, object]) -> None:
     try:
-        records = [cap_record(r) for r in handler.handle(op, args)[:MAX_RECORDS]]
+        found = handler.handle(op, args)
+        records = [cap_record(r) for r in found[:MAX_RECORDS]]
+        if len(found) > MAX_RECORDS:
+            records.append({"kind": "truncated", "note": f"{len(found) - MAX_RECORDS} more records were not sent"})
         body: dict[str, object] = {"id": request_id, "ok": True, "records": records}
     except WorkerError as exc:
         body = {"id": request_id, "ok": False, "kind": "error", "error": str(exc)[:400]}
