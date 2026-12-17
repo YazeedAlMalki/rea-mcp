@@ -50,7 +50,50 @@ def dotnet() -> None:
         shutil.copy(work / "out" / "Fixture.dll", FIXTURES / "dotnet" / "Fixture.dll")
 
 
-COMMANDS = {"dotnet": dotnet}
+def jvm() -> None:
+    with tempfile.TemporaryDirectory() as work_name:
+        work = Path(work_name)
+        src = work / "src" / "fixture"
+        src.mkdir(parents=True)
+        shutil.copy(FIXTURES / "jvm" / "Fixture.java", src / "Fixture.java")
+        (work / "classes").mkdir()
+        run(["javac", "--release", "21", "-g:none", "-d", "classes", "src/fixture/Fixture.java"], work)
+        run(["jar", "--create", "--file", "fixture.jar", "--date=2026-01-01T00:00:00Z", "--no-manifest", "-C", "classes", "."], work)
+        shutil.copy(work / "fixture.jar", FIXTURES / "jvm" / "fixture.jar")
+
+
+def in_image(script: str, mounts: list[tuple[Path, str]]) -> bytes:
+    """Run a shell script in the sandbox image (no network, writable exec /tmp) and return what it printed to stdout."""
+    argv = ["podman", "run", "--rm", "--network=none", "--user", "65534:65534", "--tmpfs", "/tmp:rw,exec,size=256m,mode=1777",
+            "-e", "HOME=/tmp", "-e", "JAVA_TOOL_OPTIONS=-Duser.home=/tmp -Xmx2g"]
+    for host, target in mounts:
+        argv += ["-v", f"{host}:{target}:ro"]
+    done = subprocess.run([*argv, IMAGE, "sh", "-c", script], capture_output=True, check=False)
+    if done.returncode != 0:
+        sys.exit(f"podman failed:\n{done.stderr.decode('utf-8', 'replace')[-1500:]}")
+    return done.stdout
+
+
+APKTOOL = "java -jar /opt/apktool/apktool.jar"
+
+
+def android() -> None:
+    """Apktool 3 builds with the Android framework it carries inside its own jar: install that first, offline."""
+    script = (
+        "cp -r /src /tmp/proj && cd /tmp && "
+        "python3 -c 'import zipfile; open(\"/tmp/fw.apk\", \"wb\").write("
+        "zipfile.ZipFile(\"/opt/apktool/apktool.jar\").read(\"prebuilt/android-framework.jar\"))' && "
+        f"{APKTOOL} if /tmp/fw.apk >&2 && {APKTOOL} b proj -o /tmp/fixture.apk >&2 && cat /tmp/fixture.apk"
+    )
+    (FIXTURES / "android" / "fixture.apk").write_bytes(in_image(script, [(FIXTURES / "android", "/src")]))
+
+
+def wasm() -> None:
+    script = "wat2wasm /src/add.wat -o /tmp/add.wasm && cat /tmp/add.wasm"
+    (FIXTURES / "wasm" / "add.wasm").write_bytes(in_image(script, [(FIXTURES / "wasm", "/src")]))
+
+
+COMMANDS = {"dotnet": dotnet, "jvm": jvm, "android": android, "wasm": wasm}
 
 
 def main(argv: list[str]) -> int:

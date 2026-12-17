@@ -17,6 +17,7 @@ from typing import BinaryIO, Final, Literal, Protocol
 
 from . import cap_record
 from .asar import AsarError, read_entries
+from .manifest import ManifestError, parse_manifest
 from .frames import FileOut, Frame, NoteOut, RefusedOut, write_end, write_frame
 from .namebook import NameBook
 from .names import UnsafePathError, check_relative
@@ -27,8 +28,12 @@ MAX_LINE_BYTES: Final = 1 << 16
 MAX_RECORDS: Final = 5_000
 OUT_WORK: Final = "/out/work"  # the tools write their output here (the container's /out tmpfs), never under /target
 DECOMPILED_SUFFIXES: Final = frozenset({".cs", ".csproj"})
+JAVA_SUFFIXES: Final = frozenset({".java"})
+APK_SUFFIXES: Final = frozenset({".smali", ".xml", ".yml"})
+APK_SKIPPED_FOLDERS: Final = ("original/",)  # Apktool's packed copy of the binary manifest
 TYPE_FLAGS: Final = (("c", "class"), ("i", "interface"), ("s", "struct"), ("d", "delegate"), ("e", "enum"))
 TOOL_MARGIN_S: Final = 5.0
+MAX_MANIFEST: Final = 4 << 20
 TARGET_DIR: Final = "/target"
 TEXT_SUFFIXES: Final = frozenset({".js", ".mjs", ".cjs", ".json", ".html", ".htm", ".css", ".map", ".txt", ".md", ".xml"})
 FORMAT_SUFFIXES: Final = frozenset({".js", ".mjs", ".cjs", ".json", ".css", ".html", ".htm"})
@@ -105,7 +110,8 @@ class Handler:
     # ---- the operations -----------------------------------------------------
 
     def write_ops(self) -> dict[str, Callable[[str, Limits], Iterator[Frame]]]:
-        return {"app_extract": self.app_extract, "dotnet_decompile": self.dotnet_decompile}
+        return {"app_extract": self.app_extract, "dotnet_decompile": self.dotnet_decompile,
+                "jvm_decompile": self.jvm_decompile, "apk_resources": self.apk_resources}
 
     def input_sha256(self, name: str) -> str | None:
         path = f"{TARGET_DIR}/{name}"
@@ -120,6 +126,8 @@ class Handler:
     def handle(self, op: str, args: Mapping[str, object]) -> list[Record]:
         if op == "dotnet_types":
             return self.dotnet_types(args)
+        if op == "apk_info":
+            return self.apk_info(args)
         raise WorkerError(f"the managed worker has no read-only operation {op!r}")
 
     def _input_file(self, name: str) -> str:
@@ -149,12 +157,49 @@ class Handler:
     def dotnet_decompile(self, name: str, limits: Limits) -> Iterator[Frame]:
         path = self._input_file(name)
         started = self.clock()
-        self.tools.run("ilspycmd", ["-p", "-o", OUT_WORK, path], self._timeout(limits, started))
-        yield from self._produced(OUT_WORK, DECOMPILED_SUFFIXES, limits, started)
+        log = self.tools.run("ilspycmd", ["-p", "-o", OUT_WORK, path], self._timeout(limits, started))
+        yield from self._produced(OUT_WORK, DECOMPILED_SUFFIXES, limits, started, log=log)
 
-    def _produced(self, root: str, suffixes: frozenset[str], limits: Limits, started: float) -> Iterator[Frame]:
+    # ---- JVM and Android ----------------------------------------------------
+
+    def apk_info(self, args: Mapping[str, object]) -> list[Record]:
+        path = self._input_file(_name(args))
+        self.tools.run("apktool", ["d", "-s", "-o", OUT_WORK, path], Limits().max_seconds)
+        try:
+            manifest = self._read_output(f"{OUT_WORK}/AndroidManifest.xml", MAX_MANIFEST + 1)
+            yml = self._read_output(f"{OUT_WORK}/apktool.yml", 1 << 20)
+            return parse_manifest(manifest, yml)
+        except ManifestError as exc:
+            raise WorkerError(str(exc)) from exc
+
+    def _read_output(self, path: str, limit: int) -> bytes:
+        if self.tools.kind(path) != "file":
+            return b""
+        with self.tools.open(path) as handle:
+            return handle.read(limit)
+
+    def jvm_decompile(self, name: str, limits: Limits) -> Iterator[Frame]:
+        path = self._input_file(name)
+        started = self.clock()
+        args = ["--no-res", "-j", "2", "--log-level", "error", "-d", OUT_WORK, path]
+        log = self.tools.run("jadx", args, self._timeout(limits, started))
+        yield from self._produced(OUT_WORK, JAVA_SUFFIXES, limits, started, log=log)
+
+    def apk_resources(self, name: str, limits: Limits) -> Iterator[Frame]:
+        path = self._input_file(name)
+        started = self.clock()
+        log = self.tools.run("apktool", ["d", "-o", OUT_WORK, path], self._timeout(limits, started))
+        yield from self._produced(OUT_WORK, APK_SUFFIXES, limits, started, skip=APK_SKIPPED_FOLDERS, log=log)
+
+    def _produced(
+        self, root: str, suffixes: frozenset[str], limits: Limits, started: float, skip: tuple[str, ...] = (),
+        log: str = "",
+    ) -> Iterator[Frame]:
         """What a tool wrote under ``root``: text files with the given suffixes become frames; links and odd names are refused."""
         skipped: Counter[str] = Counter()
+        if self.tools.kind(root) != "dir":
+            lines = [ln.strip() for ln in log.splitlines() if ln.strip() and "progress:" not in ln]
+            raise WorkerError(f"the tool wrote no output: {clean_text(lines[-1], 200) if lines else 'it said nothing'}")
         for entry in self.tools.walk(root):
             try:
                 check_relative(entry.path)
@@ -163,6 +208,8 @@ class Handler:
                 continue
             if entry.kind != "file":
                 yield RefusedOut(entry.path, "a link or special file; never followed")
+            elif entry.path.startswith(skip):
+                continue
             elif _suffix(entry.path) not in suffixes:
                 skipped[_suffix(entry.path)] += 1
             elif entry.size > limits.max_file_bytes:
