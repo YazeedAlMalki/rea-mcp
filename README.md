@@ -327,6 +327,42 @@ the last record says `"kind": "truncated"` with how many there were. Strings are
 error a tool printed is quoted and marked untrusted. `signature_match` (headless Ghidra, on an open database) lists the functions Ghidra's
 FunctionID recognised as library code.
 
+### Managed targets
+
+Apps that are not native code: Electron apps, .NET assemblies, Java archives, Android packages and WebAssembly
+modules. Seven capabilities, in the same sandbox image. Give each an `input_path` under `REA_ALLOWED_ROOTS` (a file;
+`app_extract` also takes a folder). The server never opens the input: the container does.
+
+| Capability | Tier | Tool | Returns |
+|---|---|---|---|
+| `dotnet_types` | read-only | ILSpy `ilspycmd` | The types of an assembly: namespace, name, kind (class, interface, struct, delegate, enum) |
+| `apk_info` | read-only | built in (reads the manifest) | Package, permissions, activities, services, receivers, providers |
+| `app_extract` | mutate-safe | built in, Prettier 3 | An Electron app: `.asar` archives and folders unpacked, `.js` and `.json` formatted, source maps expanded |
+| `dotnet_decompile` | mutate-safe | ILSpy `ilspycmd` | C# project of an assembly |
+| `jvm_decompile` | mutate-safe | jadx | Java source of a `.jar`, `.apk` or `.dex` |
+| `apk_resources` | mutate-safe | Apktool | Decoded manifest and resources, and smali |
+| `wasm_text` | mutate-safe | WABT `wasm2wat` | The text form (`.wat`) of a module |
+
+The five writers need `REA_EXTRACT_DIR` (a folder inside `REA_ALLOWED_ROOTS`, so `source_read` can open the
+result) and ask the user once per session. Each call makes a new job folder
+`<REA_EXTRACT_DIR>/<capability>-<UTC time>-<token>/` holding `files/` (the extracted text) and `manifest.json` (one
+entry per line: path, size, SHA-256, and what was refused or cut). The answer is the job (`job`, `files_dir`, counts)
+and up to `limit` manifest rows; a writer has no cursor, so run it again for another view. Read the files with
+`source_outline` and `source_read`: `.js`, `.java`, `.cs`, `.smali`, `.xml`, `.wat`, `.json`, `.html`, `.yml` and
+`.csproj` all open. Outlines and symbol reads cover files up to 2 MiB; a line range reads a file up to 32 MiB, and
+one slice is cut at about 30,000 tokens (a minified file is a single line).
+
+Limits are fixed, not settings: 20,000 files, 512 MiB in all, 32 MiB a file, 600 s a job; the container gets 4 GiB,
+and its output goes to a 640 MiB tmpfs that is copied out as a stream and then deleted. Over a limit, the job ends
+with a `truncated` record that says which one and keeps what it has. Everything is untrusted data from the target:
+file names that would leave the job folder (`../x`, absolute paths, drive letters), links, and archive entries that lie
+about their size are refused and listed, never written. The target's own code is never run: Prettier reads text, the
+decompilers read bytes, and `/tmp` and `/out` do not allow running programs. A cancel stops and removes the container
+and deletes the job folder.
+
+WebAssembly has one mode, `wasm_text`. WABT 1.0.42 ships no `wasm-decompile`, so there is no C-like view of a module;
+adding one means pinning another download.
+
 Every call is `{"args": {"capability": "...", ...}, "control": {...}}`, with optional top-level `database` and
 `backend`. `control` carries `receipt_id`, `known_hashes` and `token_budget`; results report `meta.next_cursor`,
 `meta.truncated` and `meta.result_complete`. Results are compact JSON text (no `structuredContent`). Prompts:
