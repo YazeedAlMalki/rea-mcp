@@ -2,6 +2,37 @@
 
 All notable changes to rea-mcp. The version is declared once, in `pyproject.toml`.
 
+## Unreleased (Phase 11)
+
+### Added
+- Managed targets (on with `REA_GHIDRA_HEADLESS=on`; the writers also need `REA_EXTRACT_DIR`): `dotnet_types` and
+  `apk_info` (read-only), and `app_extract`, `dotnet_decompile`, `jvm_decompile`, `apk_resources` and `wasm_text`
+  (mutate-safe, one grant a session). Each call runs in its own container with the triage locks, plus a 4 GiB limit
+  and a `/out` tmpfs that does not allow running programs. The server never opens the input; it reads a framed
+  stream from the container, refuses hostile names, links and lying sizes, and writes a job folder
+  (`files/` and `manifest.json`) under `REA_EXTRACT_DIR`. A cancel stops the container and removes the folder.
+- `app_extract` reads `.asar` archives with the Python standard library, formats `.js` and `.json` with Prettier
+  (stdin only; a file it cannot format is kept as it was, with a note) and expands source maps.
+- Eight more tools in the image, each pinned by size and SHA-256 (the image now has 16 pinned inputs): Node.js,
+  Prettier, the .NET runtime, `ilspycmd`, jadx, Apktool, WABT and `libatomic1` (Node needs it).
+- `source_read` and `source_outline` open `.xml .smali .wat .json .html .yml .csproj` as plain text (lines, no
+  symbols). A line range reads a file up to 32 MiB; outlines and symbol reads keep 2 MiB and say so.
+
+### Changed
+- A slice that no token budget could carry (one minified line) is cut at about 30,000 tokens with a marker.
+- Doctor reports the extract folder and checks the image's 16 labels.
+
+### Fixed
+- Headless Ghidra `disasm` on an address that is data (not in a function, not an instruction) no longer lists the code
+  that follows it; it says the address is not code. Code outside a function still lists from its instruction.
+- `app_extract`: a source recovered from a source map whose name `source_read` cannot open (`App.vue`, `App.jsx`, a
+  webpack module with no suffix) is now written with `.txt` added, so it stays readable; the map is still replaced by its
+  sources. A name a host cannot hold because it is over 255 bytes (many multibyte characters) is refused for that one
+  file instead of ending the whole job; a full disk or a permission error still ends it.
+
+### Not done
+- `wasm_text` has no decompile mode: WABT 1.0.42 has no `wasm-decompile`.
+
 ## Unreleased (Phase 10)
 
 ### Added

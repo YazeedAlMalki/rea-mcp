@@ -332,6 +332,20 @@ class WorkerSpawner(Protocol):
     async def spawn(self, argv: Sequence[str], env: Mapping[str, str]) -> WorkerProcess: ...
 
 
+async def remove_container(podman: str, name: str, env: Mapping[str, str]) -> None:
+    """``podman rm -f`` of a sandbox container, whether or not it exists; never raises (shared by every sandbox backend)."""
+    try:
+        remover = await asyncio.create_subprocess_exec(
+            podman, "rm", "-f", "-t", "0", name,
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL, env=dict(env),
+        )
+        async with asyncio.timeout(15):
+            await remover.wait()
+    except (OSError, TimeoutError):
+        pass
+
+
 class _PodmanWorker:
     def __init__(
         self, proc: asyncio.subprocess.Process, podman: str, name: str, env: Mapping[str, str], what: str
@@ -391,16 +405,7 @@ class _PodmanWorker:
         if self._proc.returncode is None:
             self._proc.kill()
             await self._proc.wait()
-        try:  # --rm removes it on exit; make sure even if the client was killed
-            remover = await asyncio.create_subprocess_exec(
-                self._podman, "rm", "-f", "-t", "0", self._name,
-                stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.DEVNULL, env=self._env,
-            )
-            async with asyncio.timeout(15):
-                await remover.wait()
-        except (OSError, TimeoutError):
-            pass
+        await remove_container(self._podman, self._name, self._env)  # --rm removes it on exit; make sure even if killed
         self._drain.cancel()
 
 

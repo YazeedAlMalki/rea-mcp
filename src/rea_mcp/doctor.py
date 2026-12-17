@@ -40,6 +40,7 @@ from rea_mcp import hostconfig
 from rea_mcp.adapters.base import TIMED_OUT, UNREACHABLE
 from rea_mcp.adapters.ghidra import Dialect, GhidraBackend
 from rea_mcp.adapters.ghidra_headless import HeadlessSettings
+from rea_mcp.adapters.managed import EXTRACT_ENV
 from rea_mcp.adapters.ghidra_v2 import Health
 from rea_mcp.adapters.ida_free import IdaFreeBackend
 from rea_mcp.adapters.ida_pro import IdaProBackend
@@ -509,8 +510,25 @@ def live_headless(env: Mapping[str, str]) -> Sequence[Check]:
     if podman is None:
         return (Check("headless ghidra: image", False, "podman is not on PATH"),)
     problems = check_image(inspect_image(podman))
-    detail = "; ".join(problems) or f"{IMAGE} was built from the {len(PINNED_INPUTS)} pinned inputs (Ghidra, JDK, triage tools)"
-    return (Check("headless ghidra: image", not problems, detail),)
+    detail = "; ".join(problems) or (
+        f"{IMAGE} was built from the {len(PINNED_INPUTS)} pinned inputs (Ghidra, JDK, triage tools, managed-target tools)"
+    )
+    return (Check("headless ghidra: image", not problems, detail), live_extract_dir(env))
+
+
+def live_extract_dir(env: Mapping[str, str]) -> Check:
+    """Whether REA_EXTRACT_DIR, the folder the managed-target writers fill, is usable (it is optional: unset means off)."""
+    name = "managed targets: extract folder"
+    if not env.get(EXTRACT_ENV):
+        return Check(name, True, f"{EXTRACT_ENV} is not set: dotnet_types and apk_info work; the five extractors are off")
+    try:
+        settings = load_config(env).managed
+    except ConfigError as exc:
+        return Check(name, False, str(exc))
+    folder = settings.extract_dir if settings is not None else None
+    if folder is None:
+        return Check(name, False, f"{EXTRACT_ENV} was not accepted")
+    return Check(name, True, f"{folder} (inside REA_ALLOWED_ROOTS; each job is a new folder there)")
 
 
 def build_parser() -> argparse.ArgumentParser:

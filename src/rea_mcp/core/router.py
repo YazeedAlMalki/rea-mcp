@@ -52,6 +52,7 @@ from rea_mcp.core.models import (
     CapabilityEntry,
     CapabilityListing,
     ErrorCategory,
+    AppExtractArgs,
     ErrorInfo,
     Fragment,
     MAX_TOKEN_BUDGET,
@@ -67,6 +68,7 @@ from rea_mcp.core.models import (
     ScriptEvalArgs,
     SecurityTier,
     ToolResponse,
+    MANAGED_ARGS,
     TRIAGE_FILE_ARGS,
     content_hash,
 )
@@ -549,6 +551,11 @@ class CapabilityRouter:
         elif isinstance(args, TRIAGE_FILE_ARGS):
             resolved = resolve_under_roots(args.input_path, roots)
             if not resolved.is_file():  # metadata only: the file itself is read inside the sandbox
+                raise SecurityDenied(ErrorCategory.DENIED_PATH, "input path is not a regular file")
+        elif isinstance(args, MANAGED_ARGS):
+            resolved = resolve_under_roots(args.input_path, roots)
+            # app_extract also takes an unpacked app folder; the tool still reads it only inside the sandbox
+            if not (resolved.is_file() or (isinstance(args, AppExtractArgs) and resolved.is_dir())):
                 raise SecurityDenied(ErrorCategory.DENIED_PATH, "input path is not a regular file")
         elif isinstance(args, SaveDatabaseArgs) and args.path is not None:
             resolved = resolve_under_roots(args.path, roots)

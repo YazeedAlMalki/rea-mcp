@@ -33,19 +33,24 @@ from rea_mcp.core.fsafe import open_nofollow
 # Hostile Python can raise SyntaxWarning while parsing; it is data, not a problem with this server.
 PARSE_NAME: Final = "<rea-source>"
 warnings.filterwarnings("ignore", category=SyntaxWarning, module=re.escape(PARSE_NAME))
-MAX_FILE_BYTES: Final = 2 * 1024 * 1024
+MAX_FILE_BYTES: Final = 2 * 1024 * 1024  # outlines, symbol reads and scans
+MAX_LINE_READ_BYTES: Final = 32 * 1024 * 1024  # a line-range read of one file (Phase 11: what the managed tools write)
 MAX_SYMBOLS: Final = 20_000
 C_LIKE_SUFFIXES: Final = frozenset({
     ".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".cs", ".java", ".js", ".mjs", ".cjs",
     ".ts", ".tsx", ".go", ".rs", ".m", ".mm", ".kt", ".swift", ".php",
 })
 SOURCE_SUFFIXES: Final = C_LIKE_SUFFIXES | {".py"}
+# Text the managed tools write (Phase 11): read by line range, with no symbols. The scanner does not look at these.
+PLAIN_SUFFIXES: Final = frozenset({".xml", ".smali", ".wat", ".json", ".html", ".yml", ".csproj", ".htm", ".css", ".map", ".txt", ".md"})
+MAX_LINES: Final = 2_000_000  # the line index is one number per line: a file of newlines must not cost gigabytes
+READABLE_SUFFIXES: Final = SOURCE_SUFFIXES | PLAIN_SUFFIXES
 
 SymbolKind = Literal[
     "function", "method", "struct", "class", "enum", "union", "interface", "trait",
     "namespace", "global", "macro",
 ]
-Language = Literal["c_like", "python"]
+Language = Literal["c_like", "python", "plain"]
 
 _MASK: Final = re.compile(
     rb"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`[^`]*`", re.DOTALL
@@ -165,24 +170,45 @@ def language_for(suffix: str) -> Language | None:
     return "c_like" if suffix in C_LIKE_SUFFIXES else None
 
 
+def reader_language(suffix: str, size: int) -> Language | None:
+    """The language for ``source_outline`` and ``source_read``: plain text for the managed tools' output and for big files."""
+    language = language_for(suffix)
+    if language is None:
+        return "plain" if suffix in PLAIN_SUFFIXES else None
+    return "plain" if size > MAX_FILE_BYTES else language
+
+
 def _line_starts(data: bytes) -> tuple[int, ...]:
     starts = [0]
-    starts.extend(i + 1 for i, byte in enumerate(data) if byte == 10 and i + 1 < len(data))
+    end = len(data)
+    at = data.find(b"\n")
+    while at != -1:
+        if at + 1 < end:
+            starts.append(at + 1)
+        at = data.find(b"\n", at + 1)
     return tuple(starts)
 
 
-def index_source(label: str, data: bytes, language: Language) -> IndexedSource:
-    if len(data) > MAX_FILE_BYTES:
-        raise SourceSkipped("too_large", f"{len(data)} bytes exceeds {MAX_FILE_BYTES}")
+def index_source(label: str, data: bytes, language: Language, *, max_bytes: int = MAX_FILE_BYTES) -> IndexedSource:
+    if len(data) > max_bytes:
+        raise SourceSkipped("too_large", f"{len(data)} bytes exceeds {max_bytes}")
     if b"\x00" in data:
         raise SourceSkipped("binary", "contains NUL bytes")
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise SourceSkipped("malformed_utf8", f"invalid UTF-8 at byte {exc.start}") from exc
+    lines = data.count(b"\n")
+    if lines > MAX_LINES:
+        raise SourceSkipped("too_many_lines", f"{lines} lines exceeds {MAX_LINES}")
     starts = _line_starts(data)
     notes: list[str] = []
-    symbols = _outline_python(text, data, starts, notes) if language == "python" else _outline_c_like(data, starts)
+    if language == "plain":
+        symbols: list[Symbol] = []
+    elif language == "python":
+        symbols = _outline_python(text, data, starts, notes)
+    else:
+        symbols = _outline_c_like(data, starts)
     if len(symbols) > MAX_SYMBOLS:
         notes.append(f"symbol list truncated at {MAX_SYMBOLS}")
         symbols = symbols[:MAX_SYMBOLS]

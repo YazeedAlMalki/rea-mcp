@@ -142,10 +142,10 @@ def test_the_live_check_reports_a_missing_podman_and_reads_the_image_labels(
     assert not missing.ok and "podman" in missing.detail
     monkeypatch.setattr(doctor, "inspect_image", lambda podman: ImageFacts(present=True, labels=ghidra_image.expected_labels()))
     monkeypatch.setattr(shutil, "which", lambda name, path=None: "podman")
-    [image] = doctor.live_headless({"PATH": str(tmp_path)})
+    [image, _] = doctor.live_headless({"PATH": str(tmp_path)})
     assert image.ok and ghidra_image.IMAGE in image.detail
     monkeypatch.setattr(doctor, "inspect_image", lambda podman: ImageFacts(present=False, labels={}))
-    [image] = doctor.live_headless({"PATH": str(tmp_path)})
+    [image, _] = doctor.live_headless({"PATH": str(tmp_path)})
     assert not image.ok
 
 def test_the_containerfile_rechecks_exactly_the_pinned_inputs() -> None:

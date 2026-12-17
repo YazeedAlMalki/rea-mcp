@@ -702,7 +702,7 @@ def test_capabilities_are_labelled_probed_live_or_static(tmp_path: Path) -> None
     fake = healthy_ghidra()
     fxs = factories(ida_pro=dead_ida, ida_free=dead_ida_free, ghidra=live_ghidra_factory(fake))
     _, out = run_doctor(tmp_path, env={"REA_GHIDRA_URL": "http://127.0.0.1:8080"}, fx=fxs)
-    assert "7 PROBED_LIVE / 11 STATIC_ROUTE_TABLE / 26 unsupported" in out  # the 7 Phase 10 ones are the sandbox's
+    assert "7 PROBED_LIVE / 11 STATIC_ROUTE_TABLE / 33 unsupported" in out  # 7 Phase 10 and 7 Phase 11 ones are the sandbox's
     live_block = out.split("PROBED_LIVE (called read-only, answered):")[1].split("STATIC_ROUTE_TABLE")[0]
     static_block = out.split("(matched from the route table; mutating routes are never fired):")[1].split("unsupported:")[0]
     for name in ("list_functions", "list_segments", "list_imports", "list_exports", "list_strings", "list_globals", "list_namespaces"):

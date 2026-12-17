@@ -151,6 +151,7 @@ class BackendKind(StrEnum):
     GHIDRA = "ghidra"
     GHIDRA_HEADLESS = "ghidra_headless"
     TRIAGE = "triage"
+    MANAGED = "managed"
 
 
 class SecurityTier(StrEnum):
@@ -193,6 +194,9 @@ class Capability(StrEnum):
     CAPA_SCAN = "capa_scan"
     FLOSS_STRINGS = "floss_strings"
     YARA_SCAN = "yara_scan"
+    # READ_ONLY, managed targets (Phase 11): one tool on one file in the sandbox; only text comes back
+    DOTNET_TYPES = "dotnet_types"
+    APK_INFO = "apk_info"
     # READ_ONLY, evidence engine (local files / decompiled text / the per-session ledger)
     LEDGER_LIST = "ledger_list"
     LEDGER_GET = "ledger_get"
@@ -204,6 +208,13 @@ class Capability(StrEnum):
     # boundaries; never program bytes. Per-session human grant; bumps the generation.)
     OPEN_DATABASE = "open_database"
     CLOSE_DATABASE = "close_database"
+    # MUTATE_SAFE, managed targets (Phase 11): unpack or decompile in the sandbox and write text files into a new job
+    # folder under REA_EXTRACT_DIR. The original is never written; the grant is the same per-session one.
+    APP_EXTRACT = "app_extract"
+    DOTNET_DECOMPILE = "dotnet_decompile"
+    JVM_DECOMPILE = "jvm_decompile"
+    APK_RESOURCES = "apk_resources"
+    WASM_TEXT = "wasm_text"
     RENAME_SYMBOL = "rename_symbol"
     RENAME_VARIABLE = "rename_variable"
     SET_COMMENT = "set_comment"
@@ -462,13 +473,65 @@ class YaraScanArgs(_TriageFileArgs):
 
 TRIAGE_FILE_ARGS: Final = (FileIdentifyArgs, PeElfInfoArgs, EntropyMapArgs, CapaScanArgs, FlossStringsArgs, YaraScanArgs)
 
+
+class _ManagedArgs(StrictModel):
+    """A managed target under ``REA_ALLOWED_ROOTS``; the tool reads it inside the sandbox, never in the server."""
+
+    input_path: PathText
+    cursor: CursorToken | None = None
+    limit: PageLimit = DEFAULT_PAGE_LIMIT
+
+
+class _ManagedWriteArgs(StrictModel):
+    """A managed target to unpack into a new job folder. No cursor: the router treats every ``rea_mutate`` call as a
+    change, so a cursor on one is always stale. ``limit`` is how many manifest rows the answer shows; the job's
+    ``manifest.json`` lists every file and is read with ``source_read``."""
+
+    input_path: PathText
+    limit: PageLimit = DEFAULT_PAGE_LIMIT
+
+
+class DotnetTypesArgs(_ManagedArgs):
+    capability: Literal["dotnet_types"]
+
+
+class ApkInfoArgs(_ManagedArgs):
+    capability: Literal["apk_info"]
+
+
+class AppExtractArgs(_ManagedWriteArgs):
+    """An Electron app (a folder, or an ``.asar``/packaged ``.exe``) unpacked into a new job folder as text."""
+
+    capability: Literal["app_extract"]
+
+
+class DotnetDecompileArgs(_ManagedWriteArgs):
+    capability: Literal["dotnet_decompile"]
+
+
+class JvmDecompileArgs(_ManagedWriteArgs):
+    capability: Literal["jvm_decompile"]
+
+
+class ApkResourcesArgs(_ManagedWriteArgs):
+    capability: Literal["apk_resources"]
+
+
+class WasmTextArgs(_ManagedWriteArgs):
+    capability: Literal["wasm_text"]
+
+
+MANAGED_READ_ARGS: Final = (DotnetTypesArgs, ApkInfoArgs)
+MANAGED_WRITE_ARGS: Final = (AppExtractArgs, DotnetDecompileArgs, JvmDecompileArgs, ApkResourcesArgs, WasmTextArgs)
+MANAGED_ARGS: Final = (*MANAGED_READ_ARGS, *MANAGED_WRITE_ARGS)
+
 ReadArgs = Annotated[
     ListDatabasesArgs | AddressArgs | DecompileArgs | PagedListArgs | SearchArgs | FindBytesArgs
     | GetBytesArgs | CallgraphArgs | ReadStructArgs
     | SourceOutlineArgs | SourceReadArgs | ScanHotspotsArgs
     | LedgerListArgs | LedgerGetArgs | LedgerSummaryArgs
     | SignatureMatchArgs | FileIdentifyArgs | PeElfInfoArgs | EntropyMapArgs | CapaScanArgs | FlossStringsArgs
-    | YaraScanArgs,
+    | YaraScanArgs | DotnetTypesArgs | ApkInfoArgs,
     Field(discriminator="capability"),
 ]
 
@@ -701,7 +764,8 @@ MutateArgs = Annotated[
     | DefineFunctionArgs | DefineCodeArgs | UndefineArgs | DeclareStackVarArgs
     | DeleteStackVarArgs
     | RecordFactArgs | RecordHypothesisArgs | PromoteArgs | RefuteArgs
-    | DeclareGapArgs | CloseGapArgs | ImportSarifArgs,
+    | DeclareGapArgs | CloseGapArgs | ImportSarifArgs
+    | AppExtractArgs | DotnetDecompileArgs | JvmDecompileArgs | ApkResourcesArgs | WasmTextArgs,
     Field(discriminator="capability"),
 ]
 
@@ -787,7 +851,8 @@ AnyArgs = (
     | SourceOutlineArgs | SourceReadArgs | ScanHotspotsArgs
     | LedgerListArgs | LedgerGetArgs | LedgerSummaryArgs
     | SignatureMatchArgs | FileIdentifyArgs | PeElfInfoArgs | EntropyMapArgs | CapaScanArgs | FlossStringsArgs
-    | YaraScanArgs
+    | YaraScanArgs | DotnetTypesArgs | ApkInfoArgs
+    | AppExtractArgs | DotnetDecompileArgs | JvmDecompileArgs | ApkResourcesArgs | WasmTextArgs
     | RecordFactArgs | RecordHypothesisArgs | PromoteArgs | RefuteArgs
     | DeclareGapArgs | CloseGapArgs | ImportSarifArgs
     | OpenDatabaseArgs | CloseDatabaseArgs | RenameSymbolArgs | RenameVariableArgs
@@ -800,7 +865,7 @@ AnyArgs = (
 
 PAGED_ARGS: Final = (
     PagedListArgs, SearchArgs, FindBytesArgs, SourceOutlineArgs, ScanHotspotsArgs, LedgerListArgs,
-    SignatureMatchArgs, *TRIAGE_FILE_ARGS,
+    SignatureMatchArgs, *TRIAGE_FILE_ARGS, *MANAGED_READ_ARGS,
 )
 EVIDENCE_CAPABILITIES: Final[frozenset[Capability]] = frozenset({
     Capability.LEDGER_LIST, Capability.LEDGER_GET, Capability.LEDGER_SUMMARY,

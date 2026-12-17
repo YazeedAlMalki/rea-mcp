@@ -143,6 +143,7 @@ rea-mcp-convert-txt PATH [PATH ...] [--delete-rejected]
 | `REA_GHIDRA_OUTPUT_DIR` | Where `save_database` writes patched copies (default `~/.rea-mcp/ghidra-exports`). Each save is a new file; nothing is ever overwritten. |
 | `REA_BATCH_MAX_FILES` | Most files `open_database` takes from one folder (default 50). |
 | `REA_BATCH_MAX_MB` | Most megabytes those files may add up to (default 500). A batch over either limit is refused before anything starts. |
+| `REA_EXTRACT_DIR` | Absolute folder, inside `REA_ALLOWED_ROOTS`, where `app_extract`, `dotnet_decompile`, `jvm_decompile`, `apk_resources` and `wasm_text` write each job as a new folder (never overwritten). Turns those five on; needs `REA_GHIDRA_HEADLESS=on`. |
 | `REA_YARA_RULES` | Absolute path of a folder of your own YARA rules (`.yar`, `.yara`); turns on `yara_scan`. None are shipped. A folder with more than 5,000 rule files or 50 MB of them is refused. |
 | `REA_LEDGER_DIR` | Persist ledgers here. Journals are bound to the workspace (BLAKE3 of the normalized roots). |
 | `REA_SESSION_ID` | Stable session id (default `default` when `REA_LEDGER_DIR` is set, else random per process). |
@@ -162,8 +163,8 @@ Bad settings stop startup with a message on stderr; unrecognized `REA_*` names p
 | Tool | Tier | Capabilities | Approval |
 |---|---|---|---|
 | `rea_capabilities` | n/a | Lists every capability, its tier and whether it is enabled now. Takes no arguments; call it first. | none |
-| `rea_query` | read-only (35) | `decompile`, `disasm`, `xrefs_to`, `xrefs_from`, `callees`, `basic_blocks`, `stack_frame`, `function_info`, `callgraph`, `read_struct`, `signature_match`, `list_*`, `search_functions`, `find_regex`, `find_bytes`, `get_bytes`, triage (`file_identify`, `pe_elf_info`, `entropy_map`, `capa_scan`, `floss_strings`, `yara_scan`), `scan_hotspots`, `source_outline`, `source_read`, `ledger_list`, `ledger_get`, `ledger_summary` | none |
-| `rea_mutate` | mutate-safe (22) | Evidence ledger: `ledger_record_fact`, `ledger_record_hypothesis`, `ledger_promote`, `ledger_refute`, `ledger_declare_gap`, `ledger_close_gap`, `import_sarif`. Database edits: `rename_symbol`, `rename_variable`, `set_comment`, `set_type`, `set_function_prototype`, `set_variable_type`, `declare_type`, `add_bookmark`, `define_function`, `define_code`, `undefine`, `declare_stack_var`, `delete_stack_var`, `open_database`, `close_database` | ledger: none; database edits: user, once per session |
+| `rea_query` | read-only (37) | `decompile`, `disasm`, `xrefs_to`, `xrefs_from`, `callees`, `basic_blocks`, `stack_frame`, `function_info`, `callgraph`, `read_struct`, `signature_match`, `list_*`, `search_functions`, `find_regex`, `find_bytes`, `get_bytes`, triage (`file_identify`, `pe_elf_info`, `entropy_map`, `capa_scan`, `floss_strings`, `yara_scan`), managed targets (`dotnet_types`, `apk_info`), `scan_hotspots`, `source_outline`, `source_read`, `ledger_list`, `ledger_get`, `ledger_summary` | none |
+| `rea_mutate` | mutate-safe (27) | Evidence ledger: `ledger_record_fact`, `ledger_record_hypothesis`, `ledger_promote`, `ledger_refute`, `ledger_declare_gap`, `ledger_close_gap`, `import_sarif`. Database edits: `rename_symbol`, `rename_variable`, `set_comment`, `set_type`, `set_function_prototype`, `set_variable_type`, `declare_type`, `add_bookmark`, `define_function`, `define_code`, `undefine`, `declare_stack_var`, `delete_stack_var`, `open_database`, `close_database`. Managed targets (write a new job folder on disk, not a database; need `REA_EXTRACT_DIR`): `app_extract`, `dotnet_decompile`, `jvm_decompile`, `apk_resources`, `wasm_text` | ledger: none; database edits: user, once per session |
 | `rea_privileged` | privileged (6) | `script_eval` (rootless Podman sandbox); `patch_bytes`, `patch_asm`, `save_database` (headless Ghidra: the sandbox's copy, saved as a new file); `write_memory`, `debugger_control` are planned (no backend) | hard-disabled until the operator enables each one |
 
 ### What actually works today (Ghidra only)
@@ -172,7 +173,7 @@ The tiers above list every capability the protocol knows. This table is what `re
 supported setup: the sandbox (`REA_GHIDRA_HEADLESS=on`: headless Ghidra and triage, see "Headless Ghidra" and
 "Triage") and GhidraMCP 2.0, plus the built-in evidence engine. The sandbox alone, with the Ghidra GUI closed,
 enables the same set. A test (`tests/test_capability_table.py`) keeps it in step with the code.
-Totals: **56 enabled, 3 disabled until allow-listed, 2 planned, 1 off by default, 1 off until rules are set.**
+Totals: **58 enabled, 3 disabled until allow-listed, 2 planned, 1 off by default, 1 off until rules are set, 5 off until an extract folder is set.**
 The IDA Pro / IDA Free adapters are frozen (kept in the code, not tested or documented as working); nothing in
 this table needs them.
 
@@ -183,6 +184,8 @@ this table needs them.
 - **off by default**: implemented, but hard-disabled until the operator turns it on (see `script_eval` below).
 - **off until rules are set**: `yara_scan` needs a folder of the operator's own YARA rules in `REA_YARA_RULES`;
   none are shipped.
+- **off until an extract folder is set**: the five managed-target writers need `REA_EXTRACT_DIR`, a folder
+  inside `REA_ALLOWED_ROOTS` that the operator names.
 
 | Capability | Tier | Status |
 |---|---|---|
@@ -221,6 +224,8 @@ this table needs them.
 | `capa_scan` | read-only | enabled |
 | `floss_strings` | read-only | enabled |
 | `yara_scan` | read-only | off until rules are set |
+| `dotnet_types` | read-only | enabled |
+| `apk_info` | read-only | enabled |
 | `rename_symbol` | mutate-safe | enabled |
 | `rename_variable` | mutate-safe | enabled |
 | `set_comment` | mutate-safe | enabled |
@@ -238,6 +243,11 @@ this table needs them.
 | `set_type` | mutate-safe | enabled |
 | `declare_type` | mutate-safe | enabled |
 | `add_bookmark` | mutate-safe | enabled |
+| `app_extract` | mutate-safe | off until an extract folder is set |
+| `dotnet_decompile` | mutate-safe | off until an extract folder is set |
+| `jvm_decompile` | mutate-safe | off until an extract folder is set |
+| `apk_resources` | mutate-safe | off until an extract folder is set |
+| `wasm_text` | mutate-safe | off until an extract folder is set |
 | `define_function` | mutate-safe | enabled |
 | `define_code` | mutate-safe | enabled |
 | `undefine` | mutate-safe | enabled |
@@ -271,13 +281,16 @@ per call, and every later call on that database goes to it. The server process n
   are imported into one project, the EXE first, and imports are linked to the DLLs of the same name. Hidden
   entries, links and sub-folders are skipped and listed. Each program gets its own database id.
 
-Build the image (`localhost/rea-sandbox:1`) once: no admin, nothing downloaded during the build. Put its eight
+Build the image (`localhost/rea-sandbox:1`) once: no admin, nothing downloaded during the build. Put its sixteen
 inputs in one folder; the build checks each against the size and SHA-256 pinned in `src/rea_mcp/ghidra_image.py`
 first. They are `ghidra_12.1.4.zip` (the NSA release), `OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz`
 (Temurin 21), `die_3.21_portable_Ubuntu_20.04_amd64.tar.gz` and `Detect_It_Easy-4.0.0-x86_64.AppImage` (Detect It
 Easy; the AppImage supplies only libraries), `capa-v10.0.0-linux.zip`, `floss-v3.2.0-linux.zip`, and the wheels
 `lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl` and
-`yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl`:
+`yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl`; and, for managed targets, Node.js
+(`node-v26.15.0-linux-x64.tar.xz`), `prettier-3.10.3.tgz`, the .NET runtime
+(`dotnet-runtime-10.0.16-linux-x64.tar.gz`), `ilspycmd.any.11.3.0.10298.nupkg`, `jadx-1.5.7.zip`,
+`apktool_3.0.3.jar`, `wabt-1.0.42-linux-x64.tar.gz` and Debian's `libatomic1_14.2.0-19_amd64.deb` (Node needs it):
 
 ```powershell
 podman machine start
@@ -313,6 +326,42 @@ change; a cursor from before the change is refused. A reply holds at most 20,000
 the last record says `"kind": "truncated"` with how many there were. Strings are capped at 1,000 characters, and an
 error a tool printed is quoted and marked untrusted. `signature_match` (headless Ghidra, on an open database) lists the functions Ghidra's
 FunctionID recognised as library code.
+
+### Managed targets
+
+Apps that are not native code: Electron apps, .NET assemblies, Java archives, Android packages and WebAssembly
+modules. Seven capabilities, in the same sandbox image. Give each an `input_path` under `REA_ALLOWED_ROOTS` (a file;
+`app_extract` also takes a folder). The server never opens the input: the container does.
+
+| Capability | Tier | Tool | Returns |
+|---|---|---|---|
+| `dotnet_types` | read-only | ILSpy `ilspycmd` | The types of an assembly: namespace, name, kind (class, interface, struct, delegate, enum) |
+| `apk_info` | read-only | built in (reads the manifest) | Package, permissions, activities, services, receivers, providers |
+| `app_extract` | mutate-safe | built in, Prettier 3 | An Electron app: `.asar` archives and folders unpacked, `.js` and `.json` formatted, source maps expanded |
+| `dotnet_decompile` | mutate-safe | ILSpy `ilspycmd` | C# project of an assembly |
+| `jvm_decompile` | mutate-safe | jadx | Java source of a `.jar`, `.apk` or `.dex` |
+| `apk_resources` | mutate-safe | Apktool | Decoded manifest and resources, and smali |
+| `wasm_text` | mutate-safe | WABT `wasm2wat` | The text form (`.wat`) of a module |
+
+The five writers need `REA_EXTRACT_DIR` (a folder inside `REA_ALLOWED_ROOTS`, so `source_read` can open the
+result) and ask the user once per session. Each call makes a new job folder
+`<REA_EXTRACT_DIR>/<capability>-<UTC time>-<token>/` holding `files/` (the extracted text) and `manifest.json` (one
+entry per line: path, size, SHA-256, and what was refused or cut). The answer is the job (`job`, `files_dir`, counts)
+and up to `limit` manifest rows; a writer has no cursor, so run it again for another view. Read the files with
+`source_outline` and `source_read`: `.js`, `.java`, `.cs`, `.smali`, `.xml`, `.wat`, `.json`, `.html`, `.yml` and
+`.csproj` all open. Outlines and symbol reads cover files up to 2 MiB; a line range reads a file up to 32 MiB, and
+one slice is cut at about 30,000 tokens (a minified file is a single line).
+
+Limits are fixed, not settings: 20,000 files, 512 MiB in all, 32 MiB a file, 600 s a job; the container gets 4 GiB,
+and its output goes to a 640 MiB tmpfs that is copied out as a stream and then deleted. Over a limit, the job ends
+with a `truncated` record that says which one and keeps what it has. Everything is untrusted data from the target:
+file names that would leave the job folder (`../x`, absolute paths, drive letters), links, and archive entries that lie
+about their size are refused and listed, never written. The target's own code is never run: Prettier reads text, the
+decompilers read bytes, and `/tmp` and `/out` do not allow running programs. A cancel stops and removes the container
+and deletes the job folder.
+
+WebAssembly has one mode, `wasm_text`. WABT 1.0.42 ships no `wasm-decompile`, so there is no C-like view of a module;
+adding one means pinning another download.
 
 Every call is `{"args": {"capability": "...", ...}, "control": {...}}`, with optional top-level `database` and
 `backend`. `control` carries `receipt_id`, `known_hashes` and `token_budget`; results report `meta.next_cursor`,

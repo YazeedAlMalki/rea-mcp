@@ -1,0 +1,9 @@
+dotnet_types	read_only	enabled
+apk_info	read_only	enabled
+app_extract	mutate_safe	enabled
+dotnet_decompile	mutate_safe	enabled
+jvm_decompile	mutate_safe	enabled
+apk_resources	mutate_safe	enabled
+wasm_text	mutate_safe	enabled
+
+63/70 capabilities enabled

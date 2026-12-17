@@ -1,0 +1,28 @@
+commit bd0280bf78b6c290b4c14a61797e2bfc3fa50661
+date 2026-12-17T15:43:44+03:00
+host YM_DELL
+image a8fe1eab670c1ab40da85c552a013d60f9f640d062141f80275079a5732d4d91
+command: REA_GHIDRA_CONTRACT=1 pytest -m ghidra -v -rs tests/test_phase11_contract.py
+============================= test session starts =============================
+platform win32 -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\yazz9\workspace\rea-mcp-phase-10\.venv\Scripts\python.exe
+rootdir: C:\Users\yazz9\workspace\rea-mcp-phase-11
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 13 items
+
+tests/test_phase11_contract.py::test_app_extract_formats_main_js_and_never_runs_the_planted_script PASSED [  7%]
+tests/test_phase11_contract.py::test_app_extract_takes_an_app_folder_with_its_asar_inside PASSED [ 15%]
+tests/test_phase11_contract.py::test_source_read_opens_what_app_extract_wrote PASSED [ 23%]
+tests/test_phase11_contract.py::test_a_hostile_asar_stays_inside_the_job_folder PASSED [ 30%]
+tests/test_phase11_contract.py::test_dotnet_types_lists_the_fixture_class PASSED [ 38%]
+tests/test_phase11_contract.py::test_dotnet_decompile_returns_the_source_with_the_hidden_method PASSED [ 46%]
+tests/test_phase11_contract.py::test_apk_info_names_the_package PASSED   [ 53%]
+tests/test_phase11_contract.py::test_jvm_decompile_returns_java PASSED   [ 61%]
+tests/test_phase11_contract.py::test_apk_resources_returns_smali_and_the_manifest PASSED [ 69%]
+tests/test_phase11_contract.py::test_a_zip_with_path_entries_writes_nothing_outside_the_job[jvm_decompile-jvm/fixture.jar-slip.jar] PASSED [ 76%]
+tests/test_phase11_contract.py::test_a_zip_with_path_entries_writes_nothing_outside_the_job[apk_resources-android/fixture.apk-slip.apk] PASSED [ 84%]
+tests/test_phase11_contract.py::test_wasm_text_returns_wat PASSED        [ 92%]
+tests/test_phase11_contract.py::test_cancel_leaves_no_container PASSED   [100%]
+
+============================= 13 passed in 48.06s =============================
+containers left: 0
