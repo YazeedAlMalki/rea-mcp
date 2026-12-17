@@ -128,9 +128,9 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   `adapters/managed.py`, `core/extract.py` (job folder and stream reader), `managed_worker/` (runs in the container).
   `source_read` also opens `.xml .smali .wat .json .html .yml .csproj .htm .css .map .txt .md` and files up to 32 MiB by line range.
   `wasm_text` has no decompile mode (WABT 1.0.42 has no `wasm-decompile`). Prettier cannot format SelfCAD's `.min.js`
-  files (each is a comma-terminated fragment); they are kept as they were. `rea-data\mcp.host.json` now points at the
-  Phase 11 build (old command and settings in the proof packet, "Decisions as built" item 7; the doctor is UNHEALTHY there only while the
-  Ghidra GUI bridge on 18080 does not answer). Owed: OWED rows 9 and 18. Live ledger `selfcad` holds six declared gaps;
+  files (each is a comma-terminated fragment); they are kept as they were. `rea-data\mcp.host.json` was pointed at this build for the live SelfCAD run and put back to its old values on 2026-12-17
+  (at Yazeed's word); to use Phase 11 tools there, set `PYTHONPATH` to the worktree's `src` and `REA_EXTRACT_DIR` (the real-config doctor is
+  UNHEALTHY only while the Ghidra GUI bridge on 18080 does not answer). Owed: OWED rows 9 and 18. Live ledger `selfcad` holds six declared gaps;
   voxel-model is closed with a ConfirmedFact (Layer C is Yazeed's). Measured on ym-dell: `pytest` 1166 passed, 0 failed,
   41 skipped (30 real-Ghidra contract tests, run apart: 13 of 13 Phase 11 passed; 11 platform skips); `mypy --strict` clean.
   Proof packet: `docs/proof/phase-11/PROOF.md`.

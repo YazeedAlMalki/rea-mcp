@@ -40,11 +40,11 @@ checks below come from the cross-phase plan, as the plan says. Please check them
 6. **`wasm_text` has one mode (WebAssembly text).** The `decompile` mode cannot be built: the pinned wabt 1.0.42 Linux
    release has no `wasm-decompile`. No new download was added. A wasm decompiler would be a separate, hash-pinned
    download for you to approve.
-7. **Outside the repo, with your "Yes":** `C:\Users\yazz9\workspace\rea-data\mcp.host.json` now points at the Phase 10
-   venv's Python, with `PYTHONPATH` set to this worktree's `src` and `REA_EXTRACT_DIR` set to
-   `C:\Users\yazz9\workspace\rea-data\targets\extracted`. The old file is saved in the session scratch folder as
-   `mcp.host.backup.json` (old command `C:\Users\yazz9\workspace\rea-mcp\.venv\Scripts\python.exe`, no `PYTHONPATH`,
-   no `REA_EXTRACT_DIR`). Say the word and I will put it back.
+7. **Outside the repo, with your "Yes":** for the live SelfCAD run, `C:\Users\yazz9\workspace\rea-data\mcp.host.json`
+   was pointed at the Phase 10 venv's Python with `PYTHONPATH` set to this worktree's `src` and `REA_EXTRACT_DIR` set to
+   `C:\Users\yazz9\workspace\rea-data\targets\extracted`. **At your word it was put back** to its original values
+   (command `C:\Users\yazz9\workspace\rea-mcp\.venv\Scripts\python.exe`, no `PYTHONPATH`, no `REA_EXTRACT_DIR`) and checked
+   identical to the saved copy. The doctor logs in this folder were made before that, so they show the Phase 11 settings.
 8. The rest of the "Changes found while building" list is in the plan: writers have no cursor; a `note` frame and
    capped refusals; `from_environ` takes `allowed_roots`; `apk_info` uses `-s`; byte-based cache eviction; the
    2,000,000-line cap; `.gitattributes`; the `.asar.unpacked` rule; `max_seconds` sent as a whole number.
