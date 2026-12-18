@@ -1,18 +1,93 @@
 # What `master` contains after the Phase 9 merge (read-only note, 2026-12-18)
 
-Written on ym-dell with `git log`, `git diff`, `git merge-base --is-ancestor` and read-only `gh` and `git ls-remote`
-queries. Nothing was reverted, rewritten, fetched into a branch, merged or tagged.
+Written on ym-dell (`YM_DELL`) with `git log`, `git merge-base --is-ancestor`, `git ls-remote` and read-only `gh pr view`
+queries. Nothing was reverted, rewritten, fetched into a branch, merged or tagged. The answers come first, in the order
+asked; the detail from the first version of this note follows them.
 
-## The short answer
-- **Yes, `master` on GitHub has Phase 9, and also all of Phase 8.** Phase 10, Phase 11 and Phase 12 are **not** in it.
-- It happened in one merge: [PR #2](https://github.com/YazeedAlMalki/rea-mcp/pull/2) ("Phase 9: headless Ghidra in
-  rootless Podman (review only, do not merge)") into `master`, merge commit `f3ca767`, 2026-12-17 01:58:37 UTC
-  (04:58 on ym-dell's clock, +0300).
-- `CLAUDE.md` (Decisions) and `bench/OWED.md` both say "Phase branches stay unmerged to `master` until measured".
-  The PR's own description began "Do not merge yet". So the merge went against the project's written rule.
-  This note does not say whether that was intended.
+## 1. Did Phase 8 reach `master` before PR #2, or through it?
 
-## What `master` is now
+**Through it.** Before PR #2 the old `master` tip was `a3afb4d` (Phase 7), and Phase 8's branch tip `ecc915f`
+(= tag `bench-freeze`) was not in it. `phase-9` was cut from `bench-freeze`, so PR #2 carried all of Phase 8 in with it.
+
+```text
+$ git merge-base --is-ancestor ecc915f a3afb4d; echo "ecc915f (bench-freeze, phase-8 branch tip) in old master a3afb4d: exit $?"
+ecc915f (bench-freeze, phase-8 branch tip) in old master a3afb4d: exit 1
+$ git merge-base --is-ancestor ecc915f origin/master; echo "ecc915f in origin/master: exit $?"
+ecc915f in origin/master: exit 0
+$ git merge-base --is-ancestor ecc915f f3ca767^2; echo "ecc915f in PR #2's branch side f3ca767^2: exit $?"
+ecc915f in PR #2's branch side f3ca767^2: exit 0
+$ git merge-base --is-ancestor ecc915f f3ca767^1; echo "ecc915f in the master side f3ca767^1: exit $?"
+ecc915f in the master side f3ca767^1: exit 1
+$ git rev-list --parents -n1 origin/master
+f3ca767de9769da7c39c7791db0c0f544f2931f1 a3afb4dc76d5be1b41bd892ce8c1dd61f92250ad f4e3aa952919087b04d8bec52743a10c3466f98b
+$ git log --oneline a3afb4d..origin/master | wc -l
+73
+$ git tag -l 'phase-8*'; echo "phase-8 tags above (none = empty)"
+phase-8 tags above (none = empty)
+$ gh pr view 1 --json state,baseRefName,headRefName,mergedAt,mergedBy,mergeCommit --jq '[.state,.baseRefName,.headRefName,.mergedAt,.mergedBy.login,.mergeCommit.oid]|@tsv'
+MERGED	master	phase-8	2026-12-17T01:58:39Z	YazeedAlMalki	ecc915f1129a2cbead4ed2a70a383ccede60c3cd
+$ gh pr view 2 --json state,baseRefName,headRefName,mergedAt,mergedBy,mergeCommit --jq '[.state,.baseRefName,.headRefName,.mergedAt,.mergedBy.login,.mergeCommit.oid]|@tsv'
+MERGED	master	phase-9	2026-12-17T01:58:37Z	YazeedAlMalki	f3ca767de9769da7c39c7791db0c0f544f2931f1
+```
+
+[PR #1](https://github.com/YazeedAlMalki/rea-mcp/pull/1) (the Phase 8 branch) shows as merged two seconds after PR #2,
+with `ecc915f` as its "merge commit", which is the branch tip itself, not a new commit. That fits GitHub marking it merged
+because its tip had already become part of `master` through PR #2. The output above does not prove that; it only shows
+there was no separate merge commit for PR #1.
+
+## 2. Does `master` now carry unmeasured Phase 8 code, and does that break the OWED rule as written?
+
+**Yes to both.** `master` carries Phase 8 (the benchmark harness, the 30 tasks, the paused baseline's logs), which has no
+`phase-8` tag, is not approved, and has not been measured (the baseline is paused at 35 of 90 runs). It also carries
+Phase 9 (provisionally approved, tagged, unmeasured). The rule written in two places says the opposite:
+
+```text
+$ grep -n -i "unmerged\|merge" bench/OWED.md
+13:- Phase branches stay unmerged to `master` until measured.
+$ grep -n -i "unmerged to master" CLAUDE.md
+66:  - Phase branches stay unmerged to master until measured.
+```
+
+So as written, the rule is broken by what is on `master` today. This note does not say whether the merge was intended and
+does not change the rule or `master`; both are the owner's call. Phases 10, 11 and 12 are not on `master`:
+
+```text
+$ git ls-remote origin master phase-8 | cut -c1-60
+f3ca767de9769da7c39c7791db0c0f544f2931f1	refs/heads/master
+ecc915f1129a2cbead4ed2a70a383ccede60c3cd	refs/heads/phase-8
+```
+
+## 3. Author vs committer: whose account, web page, bot or local merge?
+
+The author is the owner's GitHub account (a `users.noreply.github.com` address) and the committer is `GitHub`
+(`noreply@github.com`). That pattern is what GitHub itself writes when it makes the merge commit, so the merge was made
+**through GitHub, using the `YazeedAlMalki` account**. It was **not** a local merge (the local git identity here is
+`rea-mcp <rea-mcp@localhost>`, which appears nowhere in the commit) and the name is not a bot's (GitHub reports
+`mergedBy` as the `YazeedAlMalki` user, and the author field has no `[bot]` name). What the records cannot show is
+whether the owner clicked the merge button in the browser or something acting with that account's login or token did
+(for example `gh pr merge`). Both would give these same fields.
+
+## 4. The merge command output
+
+```text
+$ git log --merges -1 --format='%H%n%an <%ae>%n%cn <%ce>%n%s' origin/master
+f3ca767de9769da7c39c7791db0c0f544f2931f1
+Yazeed AlMalki <301722522+YazeedAlMalki@users.noreply.github.com>
+GitHub <noreply@github.com>
+Merge pull request #2 from YazeedAlMalki/phase-9
+$ git config user.name; git config user.email
+rea-mcp
+rea-mcp@localhost
+```
+
+The command as you wrote it, with no ref, looks at the current branch `phase-12`, which has no merge commit, so it prints
+nothing. The ref `origin/master` above is the branch the question is about.
+
+---
+
+## Detail from the first version of this note
+
+### What `master` is now
 | Item | Value |
 |---|---|
 | `origin/master` tip (checked with `git ls-remote origin master`) | `f3ca767de9769da7c39c7791db0c0f544f2931f1` |
@@ -21,61 +96,27 @@ queries. Nothing was reverted, rewritten, fetched into a branch, merged or tagge
 | Second parent | `f4e3aa9` = tip of `phase-9` = tag `phase-9-provisional` |
 | Tree of `origin/master` vs `phase-9` | **identical** (`git diff origin/master phase-9` is empty) |
 | Version in `pyproject.toml` | still `1.2.1` (no release) |
-| CHANGELOG | has `Unreleased (Phase 9)`, `Unreleased (Phase 8)`, `Unreleased (Phase 7)`, then `1.2.1` |
 | CI on the merge push | run 49955282533, `success` |
 | Tag `bench-freeze` | commit `ecc915f`, which is in `master` |
 
-## What `master` has beyond Phase 7 (`a3afb4d`)
+### What `master` has beyond Phase 7 (`a3afb4d`)
 `git diff --stat a3afb4d origin/master`: 203 files, +18,943 / -79 lines, 73 commits.
 
-**Phase 8 (benchmark), which is not approved and has no `phase-8` tag:**
-- `bench/`: the `rea_bench` harness (`bench/rea_bench/`), `bench/README.md`, `bench/FREEZE.md`, `bench/OWED.md`,
-  `bench/prompt_template.md`.
-- `bench/tasks/`: the 30 task cards and their binaries (30 task folders plus a `.gitattributes`).
-- `bench/results/` (run folders) and 20 `bench/results-*.log` / `.err` files: the pilot, probe, trial and partial baseline
-  records (summaries and logs; the answer keys are in the private store, not in the repo).
-- `tests/test_bench_*.py` (12 files) and `tests/bench_fakes.py`.
+**Phase 8 (benchmark), not approved, no `phase-8` tag:** `bench/` (the `rea_bench` harness, `README.md`, `FREEZE.md`,
+`OWED.md`, `prompt_template.md`), `bench/tasks/` (30 task cards and binaries), `bench/results/` and 20
+`bench/results-*.log` / `.err` files (pilot, probe, trial and partial baseline records; the answer keys are in the private
+store, not in the repo), `tests/test_bench_*.py` (12 files) and `tests/bench_fakes.py`.
 
-**Phase 9 (headless Ghidra in rootless Podman):**
-- `src/rea_mcp/adapters/ghidra_headless.py`, `src/rea_mcp/ghidra_image.py`, `src/rea_mcp/ghidra_worker/` (6 files),
-  `sandbox/ghidra/Containerfile`, changes to `podman_runner.py`, `router.py`, `server.py`, `doctor.py`, `models.py`.
-- Test fixtures (`tests/fixtures/ghidra/`: `fixture.exe`, `app.exe`, three DLLs, C sources),
-  `tests/test_phase9_*.py`, `tests/ghidra_fakes.py`, `scripts/build_ghidra_fixtures.py`.
-- `README.md` (+100), `CHANGELOG.md` (+109), `CLAUDE.md` (+51), `.github/workflows/ci.yml` (4 lines), `pyproject.toml`.
-- `docs/plans/` (Phase 9 and Phase 8 plans) and `docs/proof/phase-9/` (the proof packet).
+**Phase 9 (headless Ghidra in rootless Podman):** `src/rea_mcp/adapters/ghidra_headless.py`, `src/rea_mcp/ghidra_image.py`,
+`src/rea_mcp/ghidra_worker/`, `sandbox/ghidra/Containerfile`, changes to `podman_runner.py`, `router.py`, `server.py`,
+`doctor.py`, `models.py`, the test fixtures and `tests/test_phase9_*.py`, `README.md` (+100), `CHANGELOG.md` (+109),
+`CLAUDE.md` (+51), `.github/workflows/ci.yml`, `docs/plans/` and `docs/proof/phase-9/`.
 
-## Are Phases 10 and 11 in it? (and 12)
-`git merge-base --is-ancestor <ref> origin/master`:
+### Other pull requests
+PR #3 (Phase 11, base `phase-10`) and PR #4 (Phase 12, draft, base `phase-11`) are open and unmerged.
 
-| Ref | In `origin/master`? |
-|---|---|
-| `phase-8`, `bench-freeze`, `phase-9`, tag `phase-9-provisional` | yes |
-| `phase-10`, tag `phase-10-provisional` | **no** |
-| `phase-11`, tag `phase-11-provisional` | **no** |
-| `phase-12` | **no** |
-
-PR #3 (Phase 11, base `phase-10`) and PR #4 (Phase 12, draft, base `phase-11`) are open and unmerged. The remote heads
-(`git ls-remote`) are `phase-10` `1c9ae02`, `phase-11` `b11693f`, `phase-12` `d4b3cc1`, the same as the local ones.
-
-## Who or what merged it
-- GitHub records PR #2 as merged by the **`YazeedAlMalki`** account. The merge commit's author is that account's
-  GitHub identity and its committer is `GitHub` (the usual sign of a merge made through GitHub, not by a local
-  `git merge`). The CI run on the merge push names `YazeedAlMalki` as the actor.
-- [PR #1](https://github.com/YazeedAlMalki/rea-mcp/pull/1) (Phase 8) shows as merged two seconds later
-  (01:58:39 UTC) by the same account. No new commit was made for it: all of its commits had already come in through
-  PR #2, because `phase-9` was branched from `bench-freeze`, which sits on `phase-8`. It is most likely GitHub marking
-  it merged automatically; the log does not prove that.
-- **What the records cannot show:** whether the account's owner clicked "Merge" in the browser, or a tool or session
-  acting with that account's token did. Nothing in the repository's git log says. On ym-dell the local
-  `origin/master` was fast-forwarded by a fetch at 05:15 (+0300) the same day, 17 minutes after the merge, so some
-  session on this machine looked at the result.
-- PR #2 was reviewed on 2026-12-16 by the Codex connector (a comment, no approval) and twice by `YazeedAlMalki`
-  (comment reviews, no approval).
-
-## What I did not do, and what is open
-- I did not revert, force-push, fast-forward your local `master`, change branch protection, or touch any tag. `master`
-  on GitHub is not protected (`gh api .../branches/master` says `protected: false`).
-- Open for the owner: whether the merge stays; if the "unmerged until measured" rule still stands, whether `CLAUDE.md`
-  Decisions should say what actually is the case. That is a decision, not something this note changes.
-- Consequence to be aware of: the public README on `master` now describes Phase 9 (headless Ghidra) but nothing from
-  Phases 10 and 11; and `master` carries Phase 8's unapproved benchmark and its paused-baseline logs.
+### Not done
+I did not revert, force-push, fast-forward your local `master`, change branch protection, or touch any tag. `master` on
+GitHub is not protected (`gh api .../branches/master` said `protected: false` when I checked earlier today).
+Consequence to be aware of: the public README on `master` describes Phase 9 but nothing from Phases 10 and 11, and
+`master` carries Phase 8's unapproved benchmark and its paused-baseline logs.
