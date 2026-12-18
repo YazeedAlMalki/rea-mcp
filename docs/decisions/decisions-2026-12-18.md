@@ -11,6 +11,8 @@ Source: Q7–Q13 in `docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md`, plus t
 
 **Question:** Do we replace the 15 reference repos with hand-picked sources, or keep the 15 and fix each to one version?
 
+*Options check against the plan (`docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md`, section 3): the plan lists two options (A replace, B keep and pin); both are listed below.*
+
 **A. Replace with hand-picked sources**
 - Changes: the library becomes a list you approve. The rule "exactly 3,842 docs from the 15 repos" no longer holds and
   is rewritten.
@@ -28,6 +30,8 @@ Source: Q7–Q13 in `docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md`, plus t
 ## Q8 (Phase 13): What can the 20 search test questions point at?
 
 **Question:** Should the 20 test searches be allowed to find only the built-in playbooks, or playbooks and library documents?
+
+*Options check against the plan (`docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md`, section 3): the plan lists two options (A playbooks only, B playbooks and library documents); both are listed below.*
 
 **A. Built-in playbooks only**
 - Changes: each question has one of the 6 playbooks as its right answer.
@@ -48,6 +52,8 @@ Source: Q7–Q13 in `docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md`, plus t
 
 Today they are 42,258 characters.
 
+*Options check against the plan (`docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md`, section 3): the plan lists two options (A `estimate_tokens`, B four characters per token); both are listed below.*
+
 **A. The project's own count (`estimate_tokens`)**
 - Changes: the limit is about 9,000 characters.
 - Costs: the descriptions must shrink by about 79%.
@@ -63,6 +69,8 @@ Today they are 42,258 characters.
 ## Q10 (Phase 15): How do we scan the full history for leaked secrets?
 
 **Question:** Use the gitleaks program, or write our own check?
+
+*Options check against the plan (`docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md`, section 3): the plan lists two options (A gitleaks, B our own script); both are listed below.*
 
 **A. Approve gitleaks**
 - Changes: a new outside tool is added to the approved list and used once on the whole history.
@@ -82,6 +90,8 @@ Today they are 42,258 characters.
 
 A virtual Windows on ym-dell can't be used, because it can't run Podman.
 
+*Options check against the plan (`docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md`, section 3): the plan lists two options (A `yamal`, B another physical PC); both are listed below.*
+
 **A. `yamal`**
 - Changes: the install is tried on your second workstation.
 - Costs: it is not confirmed that `yamal` has anything set up. The Windows steps that need administrator rights and a
@@ -99,6 +109,8 @@ A virtual Windows on ym-dell can't be used, because it can't run Podman.
 
 **Question:** Do we publish the answers to the 30 tasks, or keep them private?
 
+*Options check against the plan (`docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md`, section 3): the plan lists two options (A publish, B keep private); both are listed below.*
+
 **A. Publish them**
 - Changes: anyone can reproduce and check the results.
 - Costs: the benchmark is "spent". Anyone, including future AI models, can see the answers.
@@ -114,6 +126,8 @@ A virtual Windows on ym-dell can't be used, because it can't run Podman.
 ## Q13 (Phase 15): Which version number for the release?
 
 **Question:** Release as 1.3.0 or 2.0.0? The current version is 1.2.1.
+
+*Options check against the plan (`docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md`, section 3): the plan lists two options (A 1.3.0, B 2.0.0); both are listed below.*
 
 **A. 1.3.0**
 - Changes: tells users it is an update that keeps working with 1.2.x setups.
@@ -148,22 +162,38 @@ Either way: no further rebuilds are allowed, and if the spread check fails again
 
 ---
 
-## Call before measuring 2: prove on Claude or Qwen4?
+## Call before measuring 2: prove on Claude, or prove on local Qwen?
 
-**Question:** The plan names this call once, in one line, with no detail. Which model do the measuring runs use?
+**Question:** Which model do the measuring runs use: Claude (`claude-sonnet-5-5`, through your subscription), or a Qwen
+model running on your own machine? The plan names this call in one line ("prove on Claude or Qwen4") and nothing more.
+I read "Qwen4" as the Qwen model you would run yourself. The only Qwen on ym-dell is an entry named `qwen3.5:4b` in
+Ollama's folder (about 4 billion parameters). If you mean another size, the machine facts below change.
 
-I could not find "Qwen4" described anywhere in the repo: no setting, no cost, no way to run it. The options below say
-what is known and what is not.
+What is true today: the benchmark runner starts the `claude` program and signs in with your subscription; the model name
+`claude-sonnet-5-5` has been fixed since 2026-12-06. The runner has no way to talk to a local model. ym-dell has an Intel
+Core i7-9750H, 31.8 GB of memory, and no separate graphics card (Intel UHD 630 only). Ollama 0.40.16 is installed. The
+whole Ollama models folder is 1.3 GB, which is too small to hold a 4-billion-size model next to the small Llama model that
+is also there, so I believe the Qwen weights are not downloaded; I did not open the files to be sure.
 
-**A. Claude (`claude-sonnet-5-5`)**
-- Changes: nothing. It has been the pinned model since 2026-12-06. The runner starts the `claude` program with your
-  subscription sign-in.
-- Costs: about $28 for a full set of 90 runs, per the 16 December handover. Your spend cap and a fresh sign-in file
-  are still needed.
-- Blocks: nothing. The 35 finished shell-baseline runs stay usable.
+**A. Prove on Claude**
+- Changes: nothing in the setup. The runner, the model and the 35 finished runs stay as they are.
+- Costs: money. About $28 for a full set of 90 runs and about $3 for the 5 re-runs, per the 16 December handover; $10.08
+  is already spent on the paused second baseline. You set a total spend cap and put a fresh sign-in file in the private
+  store (the last one expired on 2026-12-15).
+- Blocks: nothing is blocked. Everything that needs an agent run (`bench/OWED.md`, 18 rows) can start once you give the cap
+  and the sign-in. The result says how rea-mcp helps Claude, and says nothing about other models.
 
-**B. Qwen4**
-- Changes: the measuring runs would use a different model. The repo has no way to run it today.
-- Costs: unknown. It needs a way to run that model in the benchmark, and its price is not known.
-- Blocks: the 35 finished runs could not be compared with it. The shell baseline, the GhidraMCP-alone baseline and the
-  final run would all be done again on it, because all three must use the same model.
+**B. Prove on local Qwen**
+- Changes: the measuring runs use a different, much smaller model, on your machine. Someone has to write and test the
+  part of the runner that talks to it; the frozen files (tasks, prompt text, checker) cannot change, so that work goes in
+  the runner code around them. That is new work, with its own review and your approval. The tasks were tuned and the
+  "not too easy, not too hard" check was passed using Claude, so that check would be done again, and if it fails the work
+  goes back to you (no further rebuilds are allowed).
+- Costs: no money per run, but time and effort. With no graphics card, a model of this size answers slowly; I have not
+  measured how slowly, so I cannot say whether 90 runs take hours or days. A small model may also solve very few of the 30
+  tasks, in which case the three agents could all score near zero and the comparison would show little. That is a risk,
+  not a result.
+- Blocks: the 35 finished Claude runs cannot be compared with Qwen runs, so the shell baseline, the GhidraMCP-alone
+  baseline and the final run would all be done again on Qwen. Every row in `bench/OWED.md` that needs an agent run waits
+  until the Qwen runner exists. The numbers would describe Qwen, not Claude, and the README and release notes would have to
+  say so.
