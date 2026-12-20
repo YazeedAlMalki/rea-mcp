@@ -1,0 +1,21 @@
+Disassembler backends
+Backend         Endpoint         Configured as  Status                                               Profile  Capabilities
+--------------  ---------------  -------------  ---------------------------------------------------  -------  ------------
+IDA (Pro/Free)  127.0.0.1:13337  ida-pro        not reachable                                        -        -
+Ghidra          127.0.0.1:18080  ghidra         something is listening, but http failure: ReadError  -        -
+
+Ghidra at http://127.0.0.1:18080: something is listening, but http failure: ReadError
+
+Smoke test (read-only)
+  [ok] configuration: valid; 0 warning(s)
+  [ok] rea_capabilities: 63/70 enabled; 0 privileged enabled
+  [ok] evidence engine (ledger_summary): ok
+  [ok] registry (prompts + resources): 6 prompts, playbook readable
+  [ok] corpus index: 4058 documents in 15 categories, 0 skipped; search answers
+  [ok] headless ghidra: image: localhost/rea-sandbox:1 was built from the 16 pinned inputs (Ghidra, JDK, triage tools, managed-target tools)
+  [ok] managed targets: extract folder: C:\Users\yazz9\workspace\rea-data\targets\extracted (inside REA_ALLOWED_ROOTS; each job is a new folder there)
+
+UNHEALTHY
+  - no configured backend is live and usable (open IDA or Ghidra with its MCP bridge, or unset the URLs)
+exit 1
+(commit bd0280bf78b6c290b4c14a61797e2bfc3fa50661; 2026-12-17T15:46:43+03:00; config: C:/Users/yazz9/workspace/rea-data/mcp.host.json)

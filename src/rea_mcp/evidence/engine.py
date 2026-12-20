@@ -78,14 +78,16 @@ from rea_mcp.evidence.ledger import (
     VerifiedProof,
 )
 from rea_mcp.evidence.leantoken_index import (
-    SOURCE_SUFFIXES,
+    MAX_FILE_BYTES,
+    MAX_LINE_READ_BYTES,
+    READABLE_SUFFIXES,
     IndexedSource,
     SourceSkipped,
     Symbol,
     index_source,
     index_text,
-    language_for,
     read_capped,
+    reader_language,
 )
 from rea_mcp.evidence.scanner import (
     MAX_SARIF_BYTES,
@@ -106,6 +108,8 @@ HOTSPOTS_PER_ITEM: Final = 25
 MAX_EPISODES_PER_SESSION: Final = 16
 MAX_LEDGERS: Final = 256
 INDEX_CACHE: Final = 32
+INDEX_CACHE_BYTES: Final = 128 * 1024 * 1024  # the cache also evicts by the bytes it holds: one big file is 32 MiB
+SLICE_MAX_BYTES: Final = 90_000  # about 30,000 tokens: what the largest token budget (32,000) can carry of one slice
 SCAN_CACHE: Final = 8
 _KIND_CODE: Final = {
     "function": "f", "method": "m", "struct": "S", "union": "U", "enum": "E", "class": "C",
@@ -117,6 +121,15 @@ _SEV: Final = {"high": "high", "medium": "med", "low": "low", "info": "info"}
 
 def _short(digest: str) -> str:
     return digest[:16]
+
+
+def _fit_budget(text: str) -> str:
+    """Cut a slice that no token budget could carry (a minified file is one line): keep the start and say what was cut."""
+    encoded = text.encode("utf-8")
+    if len(encoded) <= SLICE_MAX_BYTES:
+        return text
+    kept = encoded[:SLICE_MAX_BYTES].decode("utf-8", errors="ignore")
+    return f"{kept}\n[cut: {len(encoded) - len(kept.encode('utf-8'))} of {len(encoded)} bytes not shown; read fewer or shorter lines]"
 
 
 def _item(label: str, text: str) -> BackendItem:
@@ -198,7 +211,10 @@ class EvidenceEngine:
                 return path.relative_to(root).as_posix() or path.name
         return path.name
 
-    async def _load(self, target: FileTarget | DecompileTarget, call: BackendCall) -> IndexedSource:
+    async def _load(
+        self, target: FileTarget | DecompileTarget, call: BackendCall, *, whole: bool = False
+    ) -> IndexedSource:
+        """``whole`` is a line-range read: files up to 32 MiB, with no symbols once they pass 2 MiB."""
         if isinstance(target, DecompileTarget):
             if call.payload is None:
                 raise RefusedError(ErrorCategory.BACKEND_UNAVAILABLE, "no decompiler output was supplied")
@@ -209,24 +225,37 @@ class EvidenceEngine:
             self._observe(src.label, src.content_hash)
             return src
         path = self._file(target.path)
-        language = language_for(path.suffix.lower())
+        info = path.stat()
+        language = reader_language(path.suffix.lower(), info.st_size)
         if language is None:
             raise RefusedError(
                 ErrorCategory.INVALID_REQUEST,
-                f"unsupported file type {path.suffix or '(none)'}; supported: {', '.join(sorted(SOURCE_SUFFIXES))}",
+                f"unsupported file type {path.suffix or '(none)'}; supported: {', '.join(sorted(READABLE_SUFFIXES))}",
             )
-        info = path.stat()
+        label = self._display(path)
+        if info.st_size > MAX_LINE_READ_BYTES:
+            raise RefusedError(
+                ErrorCategory.INVALID_REQUEST,
+                f"{label} is {info.st_size} bytes, over the {MAX_LINE_READ_BYTES >> 20} MiB limit for reading a file by line range",
+            )
+        if info.st_size > MAX_FILE_BYTES and not whole:
+            raise RefusedError(
+                ErrorCategory.INVALID_REQUEST,
+                f"{label} is {info.st_size} bytes: outlines and symbol reads cover files up to {MAX_FILE_BYTES >> 20} MiB; "
+                "read it with source_read and a line range (start_line, end_line)",
+            )
         key = (path, info.st_size, info.st_mtime_ns)
         cached = self._index_cache.get(key)
         if cached is None:
-            label = self._display(path)
             try:
-                data = await asyncio.to_thread(read_capped, path)
-                cached = await asyncio.to_thread(index_source, label, data, language)
+                data = await asyncio.to_thread(read_capped, path, MAX_LINE_READ_BYTES)
+                cached = await asyncio.to_thread(index_source, label, data, language, max_bytes=MAX_LINE_READ_BYTES)
             except SourceSkipped as skip:
                 raise RefusedError(ErrorCategory.INVALID_REQUEST, f"cannot index {label}: {skip.reason}: {skip.detail}") from skip
             self._index_cache[key] = cached
-            while len(self._index_cache) > INDEX_CACHE:
+            while len(self._index_cache) > INDEX_CACHE or (
+                len(self._index_cache) > 1 and sum(len(i.data) + 8 * i.line_count for i in self._index_cache.values()) > INDEX_CACHE_BYTES
+            ):
                 self._index_cache.popitem(last=False)
         self._index_cache.move_to_end(key)
         self._observe(str(path), cached.content_hash)
@@ -257,7 +286,7 @@ class EvidenceEngine:
     # ---- source_read --------------------------------------------------------
 
     async def _read(self, call: BackendCall, args: SourceReadArgs) -> BackendResult:
-        src = await self._load(args.target, call)
+        src = await self._load(args.target, call, whole=args.symbol is None)
         name = src.label.rsplit("/", 1)[-1]
         if args.symbol is not None:
             matches = [s for s in src.symbols if s.name == args.symbol]
@@ -287,7 +316,7 @@ class EvidenceEngine:
             )
         text = src.slice_lines(first, last)
         label = f"{name[:120]}:L{first}-{last}@{src.content_hash[:12]}"
-        return BackendResult(items=(_item(label, text),), generation=self._source_gen.value)
+        return BackendResult(items=(_item(label, _fit_budget(text)),), generation=self._source_gen.value)
 
     # ---- scan_hotspots ------------------------------------------------------
 

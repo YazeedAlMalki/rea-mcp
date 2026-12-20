@@ -27,8 +27,8 @@ this file is about where things stand and how to continue, not a restatement of 
   `registry/` (`rea://` resources, txt-to-md converter), `evidence/` (ledger), `bootstrap.py`, `doctor.py`,
   `register.py`, `hostconfig.py`, `sandbox_check.py`.
 - `tests/` — `test_phase1.py` .. `test_phase5.py` plus `test_arg_coercion.py`, `test_ghidra_v2.py`,
-  `test_register.py`, `test_windows_portability.py`, and `test_bench_*.py` for the benchmark. About 830
-  tests; see "State" below for the latest counts.
+  `test_register.py`, `test_windows_portability.py`, and `test_bench_*.py` for the benchmark. Test counts: see "State"
+  and each phase's `docs/proof/phase-N/PROOF.md`.
 - `bench/` — the Phase 8 benchmark (`rea_bench` harness, 30 task cards and binaries); see `bench/README.md`.
 - `skills/rea-mcp/SKILL.md` — teaches a host model how to use the plugin.
 - `mcp.json`, `plugin.json` — Agent Plugins 1.0.0 manifest (so this repo can be dropped in as a plugin directly).
@@ -119,6 +119,25 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   pinned inputs in `rea-data\sandbox-inputs` (DIE is the 3.21 portable `diec` plus the 4.0.0 AppImage's
   libraries). `yara_scan` needs `REA_YARA_RULES`; none shipped. Owed: OWED rows 8 and 17. In Git Bash, give podman
   `/paths` with `MSYS_NO_PATHCONV=1`.
+- **Phase 11 (managed targets, branch `phase-11` from `phase-10-provisional`; built 2026-12-17, approved by Yazeed 2026-12-17, tag `phase-11-provisional`; unmeasured under Plan D; PR #3 against `phase-10` stays open and unmerged):**
+  plan `docs/plans/rea-mcp-phase-11-plan-2026-12-17.md` (Yazeed's answers and the "as built" changes are in it). Built in
+  the worktree `C:\Users\yazz9\workspace\rea-mcp-phase-11` (no `.venv`: use `..\rea-mcp-phase-10\.venv` with
+  `PYTHONPATH=<worktree>\src;tests`). Seven capabilities in the same image: read-only `dotnet_types`, `apk_info`;
+  mutate-safe `app_extract`, `dotnet_decompile`, `jvm_decompile`, `apk_resources`, `wasm_text` (need `REA_EXTRACT_DIR`
+  inside `REA_ALLOWED_ROOTS`; limits are fixed). Image now has 16 pinned inputs (Phase 10 had eight). Code:
+  `adapters/managed.py`, `core/extract.py` (job folder and stream reader), `managed_worker/` (runs in the container).
+  `source_read` also opens `.xml .smali .wat .json .html .yml .csproj .htm .css .map .txt .md` and files up to 32 MiB by line range.
+  `wasm_text` has no decompile mode (WABT 1.0.42 has no `wasm-decompile`). Prettier cannot format SelfCAD's `.min.js`
+  files (each is a comma-terminated fragment); they are kept as they were. `rea-data\mcp.host.json` was pointed at this build for the live SelfCAD run and put back to its old values on 2026-12-17
+  (at Yazeed's word); to use Phase 11 tools there, set `PYTHONPATH` to the worktree's `src` and `REA_EXTRACT_DIR` (the real-config doctor is
+  UNHEALTHY only while the Ghidra GUI bridge on 18080 does not answer). Owed: OWED rows 9 and 18. Live ledger `selfcad` holds six declared gaps;
+  voxel-model is closed with a ConfirmedFact (Layer C is Yazeed's). Measured on ym-dell on `21448d4` (after review): `pytest` 1175 passed, 0 failed,
+  43 skipped (31 real-Ghidra contract tests, run apart, **31 passed**; 12 others: platform skips, and one bench test that needs `REA_BENCH_PRIVATE`); `mypy --strict` clean (125 files).
+  Proof packet: `docs/proof/phase-11/PROOF.md`.
+  After the PR (2026-12-17): headless Ghidra `disasm` on a data address no longer lists the code that follows it, it says the
+  address is not code (live test uses the PE header at the image base; it failed on the old code). Two Codex review comments were
+  fixed: source-map sources `source_read` cannot open (`App.vue`, `App.jsx`, no suffix) are written with `.txt` added, and a
+  multibyte name over 255 bytes (`ENAMETOOLONG`) is refused for that file instead of ending the job.
 - Side project spun out of this one: using rea-mcp to reverse-engineer SelfCAD led to a decision to recreate
   its AI Image-to-3D feature as an independent, model-agnostic app — that became **modelsmith**
   (`C:\Users\yazz9\workspace\modelsmith`, separate repo, its own CLAUDE.md/README). Don't conflate the two:

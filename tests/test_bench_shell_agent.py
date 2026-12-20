@@ -488,3 +488,11 @@ def test_the_ghidramcp_agent_refuses_a_ghidra_that_is_not_on_this_machine(tmp_pa
 def test_the_shell_agent_still_has_no_server(tmp_path: Path) -> None:
     agent = _agent(tmp_path, "normal")
     assert (agent.name, agent.mcp_server) == ("shell", None)
+
+def test_the_rea_mcp_agent_names_the_settings_its_server_runs_with(tmp_path: Path) -> None:
+    server = rea_mcp_server(tmp_path / "rea-mcp.exe")
+    agent = ClaudeShellAgent(write_fake_claude(tmp_path / "fake", "normal"), MODEL, 1.5, "api-key", server=server)
+    assert agent.server_settings == tuple(sorted(server.env(_folders(tmp_path))))  # names only, kept in step with the env
+    assert "REA_EXTRACT_DIR" in agent.server_settings  # the Phase 11 extractors are on
+    plain = ClaudeShellAgent(write_fake_claude(tmp_path / "fake2", "normal"), MODEL, 1.5, "api-key")
+    assert plain.server_settings == ()

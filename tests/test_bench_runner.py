@@ -16,7 +16,9 @@ from rea_bench.agents.base import AgentRun, AuthError
 from rea_bench.models import AnswerKey, AuthMode, FieldRule, RunRecord, TaskCard, Usage
 from rea_bench.private import PrivateStore
 from rea_bench.private import StoreError
-from rea_bench.runner import BenchmarkResult, SummaryError, build_prompt, load_summary, run_benchmark
+from rea_bench.runner import (
+    BenchmarkResult, SummaryError, build_prompt, load_summary, load_summary_server_settings, run_benchmark,
+)
 import rea_bench.runner as runner_module
 from rea_bench.workdir import RunFolders, RunRootError
 
@@ -42,6 +44,7 @@ class FakeAgent:
 
     def __init__(self, behaviour: Behaviour, auth: AuthMode = "api-key", mcp_server: str | None = None) -> None:
         self.mcp_server = mcp_server
+        self.server_settings: tuple[str, ...] = ()
         self.behaviour = behaviour
         self.auth: AuthMode = auth
         self.model = "fake-model"
@@ -385,6 +388,7 @@ def test_run_without_usage_counts_the_unknown_cost(setup: Setup) -> None:
         auth: AuthMode = "api-key"
         model = "fake-model"
         mcp_server: str | None = None
+        server_settings: tuple[str, ...] = ()
         calls = 0
 
         def run(self, folders: RunFolders, prompt: str, timeout_s: int) -> AgentRun:
@@ -855,3 +859,11 @@ def test_older_summaries_without_an_agent_were_shell_runs(setup: Setup) -> None:
     del body["agent"]
     setup.summary_path().write_text(json.dumps(body), encoding="utf-8")
     assert len(setup.go(shell, runs=2)) == 2
+
+def test_the_summary_records_the_server_settings_and_a_resume_must_match(setup: Setup) -> None:
+    agent = FakeAgent(_honest)
+    agent.server_settings = ("REA_EXTRACT_DIR", "REA_GHIDRA_HEADLESS")
+    setup.go(agent, runs=1)
+    assert load_summary_server_settings(setup.summary_path()) == ["REA_EXTRACT_DIR", "REA_GHIDRA_HEADLESS"]
+    with pytest.raises(SummaryError, match="settings"):
+        setup.go(FakeAgent(_honest), runs=2)  # the same run id, with the server's settings changed

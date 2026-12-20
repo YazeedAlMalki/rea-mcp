@@ -294,7 +294,16 @@ class JavaProgram:
     def disasm(self, address: int) -> str:
         listing = self._p.getListing()
         found = self._p.getFunctionManager().getFunctionContaining(self._addr(address))
-        source: object = found.getBody() if found is not None else self._addr(address)
+        source: object
+        if found is not None:
+            source = found.getBody()
+        else:
+            # Outside every function: list from the instruction at this address. Asking for "instructions from here"
+            # on a data address would walk on to whatever code follows it and show that as if it were here.
+            containing = listing.getInstructionContaining(self._addr(address))
+            if containing is None:
+                raise NotFoundError(f"{hex_address(address)} is not code (data or undefined): no instructions there")
+            source = containing.getAddress()
         lines: list[str] = []
         for instruction in listing.getInstructions(source, True):
             raw = bytes(b & 0xFF for b in instruction.getBytes()).hex()

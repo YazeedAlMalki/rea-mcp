@@ -111,8 +111,10 @@ class Decompiler:
 
 
 class Rig:
-    def __init__(self, root: Path, *, grant: bool = True, ledger_dir: Path | None = None) -> None:
-        env = {ROOTS_ENV: str(root)}
+    def __init__(
+        self, root: Path, *, grant: bool = True, ledger_dir: Path | None = None, extra_env: Mapping[str, str] | None = None
+    ) -> None:
+        env = {ROOTS_ENV: str(root), **(extra_env or {})}
         if grant:
             env[AUTO_GRANT_ENV] = "1"
         if ledger_dir is not None:
@@ -337,7 +339,7 @@ def test_paths_must_resolve_under_allowed_roots_including_through_symlinks(tmp_p
         assert err(scan) is ErrorCategory.DENIED_PATH
         relative = await rig.q({"capability": "source_outline", "target": {"kind": "file", "path": "a.c"}})
         assert err(relative) is ErrorCategory.DENIED_PATH
-        wrong_type = write(inside, "notes.txt", "hello")
+        wrong_type = write(inside, "notes.bin", "hello")
         assert err(await rig.q({"capability": "source_outline", "target": target_file(wrong_type)})) is ErrorCategory.INVALID_REQUEST
 
     asyncio.run(scenario())

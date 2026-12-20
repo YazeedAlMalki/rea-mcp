@@ -1,0 +1,9 @@
+{
+  "fragment_hash": "473add1fd0b8a1baa911a8e1c0df8d25ddd968c41bb33ddd0c73616f33a29276",
+  "fragment_label": "aiService.min.js:L1-1@473add1fd0b8",
+  "fragment_tokens": 23511,
+  "source_file": "aiService.min.js (from the SelfCAD target)",
+  "source_sha256": "53f31a9da16d4564468967e58a75739657d72db0bcf01bcfa72426e309ff1c4d",
+  "note": "the source is not committed; this is its fragment hash, re-readable with source_read",
+  "prettier": "failed on every .min.js (each is a fragment ending in a comma); kept unformatted, one line"
+}

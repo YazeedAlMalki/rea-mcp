@@ -1,0 +1,35 @@
+...............................                                          [100%]
+=================================== PASSES ====================================
+=========================== short test summary info ===========================
+PASSED tests/test_phase10_contract.py::test_file_identify_names_upx_on_the_packed_sample
+PASSED tests/test_phase10_contract.py::test_pe_elf_info_reads_the_fixture
+PASSED tests/test_phase10_contract.py::test_entropy_map_sees_the_compressed_body_of_the_packed_sample
+PASSED tests/test_phase10_contract.py::test_capa_scan_finds_capabilities_in_the_fixture
+PASSED tests/test_phase10_contract.py::test_floss_strings_finds_the_fixture_banner
+PASSED tests/test_phase10_contract.py::test_yara_scan_matches_the_operators_rule
+PASSED tests/test_phase10_contract.py::test_signature_match_names_the_runtimes_library_functions
+PASSED tests/test_phase10_contract.py::test_inside_the_triage_container_only_the_scratch_folder_can_run_programs
+PASSED tests/test_phase11_contract.py::test_app_extract_formats_main_js_and_never_runs_the_planted_script
+PASSED tests/test_phase11_contract.py::test_app_extract_takes_an_app_folder_with_its_asar_inside
+PASSED tests/test_phase11_contract.py::test_source_read_opens_what_app_extract_wrote
+PASSED tests/test_phase11_contract.py::test_a_hostile_asar_stays_inside_the_job_folder
+PASSED tests/test_phase11_contract.py::test_dotnet_types_lists_the_fixture_class
+PASSED tests/test_phase11_contract.py::test_dotnet_decompile_returns_the_source_with_the_hidden_method
+PASSED tests/test_phase11_contract.py::test_apk_info_names_the_package
+PASSED tests/test_phase11_contract.py::test_jvm_decompile_returns_java
+PASSED tests/test_phase11_contract.py::test_apk_resources_returns_smali_and_the_manifest
+PASSED tests/test_phase11_contract.py::test_a_zip_with_path_entries_writes_nothing_outside_the_job[jvm_decompile-jvm/fixture.jar-slip.jar]
+PASSED tests/test_phase11_contract.py::test_a_zip_with_path_entries_writes_nothing_outside_the_job[apk_resources-android/fixture.apk-slip.apk]
+PASSED tests/test_phase11_contract.py::test_wasm_text_returns_wat
+PASSED tests/test_phase11_contract.py::test_cancel_leaves_no_container
+PASSED tests/test_phase9_contract.py::test_open_reports_the_program
+PASSED tests/test_phase9_contract.py::test_listings_find_the_known_names
+PASSED tests/test_phase9_contract.py::test_bytes_decompile_and_disassembly
+PASSED tests/test_phase9_contract.py::test_disassembling_a_data_address_says_it_is_not_code
+PASSED tests/test_phase9_contract.py::test_edits_show_up_in_later_reads
+PASSED tests/test_phase9_contract.py::test_patch_and_save_write_only_a_new_copy
+PASSED tests/test_phase9_contract.py::test_a_folder_opens_an_exe_and_its_three_dlls_in_one_call
+PASSED tests/test_phase9_contract.py::test_inside_the_container_there_is_no_network_and_every_mount_is_read_only
+PASSED tests/test_phase9_contract.py::test_the_server_process_never_opens_the_target_it_analyses
+PASSED tests/test_phase9_contract.py::test_close_the_fixture_database_last
+31 passed, 1195 deselected in 253.86s (0:04:13)

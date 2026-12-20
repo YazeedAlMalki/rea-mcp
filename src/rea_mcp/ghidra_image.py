@@ -1,7 +1,7 @@
-"""The sandbox image (Phase 9, triage tools added in Phase 10): pinned inputs, the build command, and the check the
+"""The sandbox image (Phase 9, triage tools added in Phase 10, managed-target tools in Phase 11): pinned inputs, the build command, and the check the
 server and doctor run.
 
-One image, ``localhost/rea-sandbox``, holds headless Ghidra and the triage tools. It is built on the operator's
+One image, ``localhost/rea-sandbox``, holds headless Ghidra, the triage tools and the managed-target tools. It is built on the operator's
 machine from these inputs, each pinned here (name, size, SHA-256) and nowhere else except the Containerfile's recheck:
 
 * the base image, by digest (``BASE_IMAGE``); it must already be in podman's local store;
@@ -9,7 +9,11 @@ machine from these inputs, each pinned here (name, size, SHA-256) and nowhere el
 * Detect It Easy: ``diec`` 3.21 from the portable Linux build, run on the Qt and ICU libraries inside the 4.0.0
   AppImage (Debian 13 has no ICU 66; the AppImage itself is the GUI only);
 * the capa and FLOSS standalone Linux builds (Mandiant);
-* the LIEF and yara-python wheels for CPython 3.12 on manylinux x86_64 (PyPI).
+* the LIEF and yara-python wheels for CPython 3.12 on manylinux x86_64 (PyPI);
+* Phase 11, managed targets: Node.js, Prettier, the .NET 10 runtime, ``ilspycmd`` (the framework-dependent
+  ``ilspycmd.any`` package; the plain ``ilspycmd`` package is only a pointer), jadx, Apktool and WABT, plus
+  Debian's ``libatomic1`` (the one system library Node needs that the slim base image lacks; same gcc 14.2.0-19
+  as the base image's own libraries).
 
 ``build`` checks every file against its pin before podman starts, and the Containerfile checks them again inside the
 build, so a file that changed after the check is refused too. The build runs with ``--pull=never --network=none``:
@@ -95,8 +99,41 @@ YARA_WHEEL: Final = PinnedInput(
     2_332_343,
     "io.rea-mcp.yara.sha256",
 )
+NODE_TARBALL: Final = PinnedInput(
+    "node-v26.15.0-linux-x64.tar.xz", "8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6", 34_798_980,
+    "io.rea-mcp.node.sha256",
+)
+PRETTIER_TGZ: Final = PinnedInput(
+    "prettier-3.10.3.tgz", "ffa3b7561988ecf005bf73684c2a04364470f11c8c12834224bc8915d797467c", 3_320_483,
+    "io.rea-mcp.prettier.sha256",
+)
+DOTNET_RUNTIME: Final = PinnedInput(
+    "dotnet-runtime-10.0.16-linux-x64.tar.gz", "44eba45968ab7c657bb4eed34de8833c0e682703ab86d0748bb837f0e349f123",
+    36_689_690, "io.rea-mcp.dotnet-runtime.sha256",
+)
+ILSPY_NUPKG: Final = PinnedInput(
+    "ilspycmd.any.11.3.0.10298.nupkg", "5c4ca58e1ce27bcf7fc1b3b73afdf97e40a7132647e59f5d8577c4d0605663c4", 3_538_058,
+    "io.rea-mcp.ilspycmd.sha256",
+)
+JADX_ZIP: Final = PinnedInput(
+    "jadx-1.5.7.zip", "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3", 74_766_896,
+    "io.rea-mcp.jadx.sha256",
+)
+APKTOOL_JAR: Final = PinnedInput(
+    "apktool_3.0.3.jar", "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423", 15_478_013,
+    "io.rea-mcp.apktool.sha256",
+)
+WABT_TGZ: Final = PinnedInput(
+    "wabt-1.0.42-linux-x64.tar.gz", "84895407a6bbb80e918f33b16b2fb2206021c150b6bc9ff6f761263a745ab131", 4_761_911,
+    "io.rea-mcp.wabt.sha256",
+)
+LIBATOMIC_DEB: Final = PinnedInput(
+    "libatomic1_14.2.0-19_amd64.deb", "212b399aae2f7299203d261a57e49372e09565a9a5ea971905f94a3960366c05", 9_308,
+    "io.rea-mcp.libatomic.sha256",
+)
 PINNED_INPUTS: Final = (
     GHIDRA_ZIP, JDK_TARBALL, DIE_PORTABLE, DIE_APPIMAGE, CAPA_ZIP, FLOSS_ZIP, LIEF_WHEEL, YARA_WHEEL,
+    NODE_TARBALL, PRETTIER_TGZ, DOTNET_RUNTIME, ILSPY_NUPKG, JADX_ZIP, APKTOOL_JAR, WABT_TGZ, LIBATOMIC_DEB,
 )
 BASE_IMAGE: Final = (
     "docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
