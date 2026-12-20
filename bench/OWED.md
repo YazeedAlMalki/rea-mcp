@@ -39,7 +39,7 @@ When an item is measured: record the run id and the result in its row, then move
 | 15 | 15 | Reproduction: a fresh session runs the published command and gets results within the G7 tolerance | A second full run | owed |
 | 16 | 15 | Final benchmark table published in the README, PyPI release | Blocked by Plan D until rows 1-15 and 17 are settled | owed |
 | 17 | 10 | Triage tier: solve rate improves over Phase 9 | Measured run. The frozen benchmark has no tier named triage (its tiers are crackme, crypto, packed and real_app), so which tasks count is Yazeed's call at measuring time; row 8 (packed) is the closest | owed |
-| 18 | 11 | The `rea-mcp` bench agent now sets `REA_EXTRACT_DIR` (inside its work folder), so the Phase 11 tools are in play whenever the `rea-mcp` baseline (rows 6-7) is measured; compare it with the Phase 10 build only through the final-build run | The measured `rea-mcp` baseline run; a task that used `app_extract` shows it in its transcript | owed |
+| 18 | 11 | The `rea-mcp` bench agent now sets `REA_EXTRACT_DIR` (inside its work folder), so the Phase 11 tools are in play whenever the `rea-mcp` baseline (rows 6-7) is measured; compare it with the Phase 10 build only through the final-build run. The summary now records the names of the server's settings (`server_settings`, `REA_EXTRACT_DIR` among them), and a run id cannot be resumed or filled with other settings | The measured `rea-mcp` baseline run; a task that used `app_extract` shows it in its transcript | owed |
 
 ## Settled
 

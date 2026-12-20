@@ -25,10 +25,12 @@ class FakeTools:
     now: float = 0.0
     scripts: dict[str, Callable[[FakeTools, Sequence[str]], str]] = field(default_factory=dict)
     runs: list[tuple[str, tuple[str, ...]]] = field(default_factory=list)
+    timeouts: list[float] = field(default_factory=list)
 
     def run(self, program: str, args: Sequence[str], timeout_s: float) -> str:
         """A program of the image, played by ``scripts[program]`` (which may add files under the output folder)."""
         self.runs.append((program, tuple(args)))
+        self.timeouts.append(timeout_s)
         script = self.scripts.get(program)
         if script is None:
             raise WorkerError(f"{program} is not scripted in this test")

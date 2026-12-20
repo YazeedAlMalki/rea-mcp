@@ -17,7 +17,8 @@ from rea_bench.models import AuthMode, RunRecord, TaskCard
 from rea_bench.private import PrivateStore, StoreError, default_run_root
 from rea_bench.report import IncompleteError, Summary, fill_contaminated, holds, spread_ok, summarise
 from rea_bench.runner import (
-    SummaryError, load_summary, load_summary_agent, load_summary_auth, load_summary_model, load_summary_tools,
+    SummaryError, load_summary, load_summary_agent, load_summary_auth, load_summary_model, load_summary_server_settings,
+    load_summary_tools,
     run_benchmark,
 )
 from rea_bench.selftest import run_selftest
@@ -254,11 +255,16 @@ def _load_report(folder: Path, runs: int, fill: Path | None = None) -> Summary:
             raise SummaryError("runs of different models are reported, not mixed")
         if load_summary_agent(folder / "summary.json") != load_summary_agent(fill / "summary.json"):
             raise SummaryError("runs of different agents are reported, not mixed")
+        if load_summary_server_settings(folder / "summary.json") != load_summary_server_settings(fill / "summary.json"):
+            raise SummaryError("runs whose server had different settings are reported, not mixed")
         records = fill_contaminated(records, load_summary(fill / "summary.json"))
         print(
             f"Filled from {fill.name}; tools given to the base runs: {load_summary_tools(folder / 'summary.json') or 'none recorded'}; "
             f"to the re-runs: {load_summary_tools(fill / 'summary.json') or 'none recorded'}"
         )
+    settings = load_summary_server_settings(folder / "summary.json")
+    if settings:
+        print(f"Server settings of these runs (names only): {', '.join(settings)}")
     return summarise(records, len(load_cards(_DEFAULT_ROOT)), runs=runs)
 
 

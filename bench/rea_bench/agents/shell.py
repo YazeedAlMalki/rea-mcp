@@ -221,6 +221,7 @@ class ClaudeShellAgent:
         self.server = server
         self.name = "shell" if server is None else server.agent
         self.mcp_server = None if server is None else server.name
+        self.server_settings: tuple[str, ...] = () if server is None else server.settings
         self.no_installs = no_installs  # pip, npm and uv work offline in the child's environment
         self.deny = deny
         self.tools_dir = tools_dir  # each subfolder goes on the front of the run's PATH

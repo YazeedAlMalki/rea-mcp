@@ -49,6 +49,7 @@ class _Summary(BaseModel):
     auth: AuthMode
     model: str | None = None  # the model asked for; None in summaries written before it was recorded
     tools: list[str] = []  # the tools the runs were given (name and fingerprint); empty when none were
+    server_settings: list[str] = []  # names of the settings the agent's MCP server ran with; empty in older summaries
     no_installs: bool = False  # installs and downloads were denied to the runs
     cards: dict[str, str] = {}  # task id -> fingerprint of the card the runs saw (question, files, hashes); empty in older summaries
     records: list[RunRecord]
@@ -92,6 +93,11 @@ def load_summary_model(path: Path) -> str | None:
 def load_summary_agent(path: Path) -> str:
     """The agent a summary.json's runs used; "shell" in summaries written before it was recorded."""
     return _read_summary(path).agent
+
+
+def load_summary_server_settings(path: Path) -> list[str]:
+    """The names of the settings the agent's MCP server ran with (for rea-mcp, which extra tools were on); empty when none."""
+    return _read_summary(path).server_settings
 
 
 def load_summary_tools(path: Path) -> list[str]:
@@ -259,6 +265,11 @@ def run_benchmark(
             raise SummaryError(f"run id {run_id} holds {existing.auth} runs; this agent uses {agent.auth}")
         if existing.model is not None and existing.model != agent.model:
             raise SummaryError(f"run id {run_id} holds runs of model {existing.model}; this agent uses {agent.model}")
+        if existing.server_settings != list(agent.server_settings):
+            raise SummaryError(
+                f"run id {run_id} holds runs whose server had settings {existing.server_settings or 'none recorded'}; "
+                f"this agent's are {list(agent.server_settings)}: runs with other server settings are not mixed"
+            )
         if existing.tools != tools:
             raise SummaryError(
                 f"run id {run_id} holds runs made with tools {existing.tools or 'none'}; these runs use {tools or 'none'}"
@@ -332,7 +343,7 @@ def run_benchmark(
                 clear_run_root(run_root)
             records.append(record)
             _write_summary(
-                summary_path, _Summary(run_id=run_id, agent=agent.name, auth=agent.auth, model=agent.model, tools=tools, no_installs=no_installs, cards=prints, records=records)
+                summary_path, _Summary(run_id=run_id, agent=agent.name, auth=agent.auth, model=agent.model, tools=tools, server_settings=list(agent.server_settings), no_installs=no_installs, cards=prints, records=records)
             )
             if on_record is not None:
                 on_record(in_plan(), _spend(in_plan(), unknown_cost_usd))

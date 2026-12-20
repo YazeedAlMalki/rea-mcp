@@ -8,6 +8,7 @@ import itertools
 import json
 import struct
 import subprocess
+from collections.abc import Buffer
 from pathlib import Path
 
 import pytest
@@ -292,3 +293,17 @@ def test_a_name_too_long_for_a_header_is_refused_not_renamed() -> None:
     assert set(out.files) == {"ok.js"}  # nothing is sent under a cut name
     assert any("too long to send" in why for why in out.refused.values())
     assert out.end["ok"] is True
+
+
+class _ClosedAtEnd(io.BytesIO):
+    """A pipe the server has already closed by the time the worker writes its end frame."""
+
+    def write(self, buffer: Buffer, /) -> int:
+        if b'"t":"end"' in bytes(buffer):
+            raise BrokenPipeError
+        return super().write(buffer)
+
+
+def test_a_pipe_closed_before_the_end_frame_ends_the_worker_quietly() -> None:
+    request = json.dumps({"id": 1, "op": "app_extract", "args": {"name": "a.js"}}).encode() + b"\n"
+    serve_one(Handler(target({"a.js": b"1"})), io.BytesIO(request), _ClosedAtEnd())  # must not raise

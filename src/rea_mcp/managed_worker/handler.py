@@ -144,8 +144,12 @@ class Handler:
     def dotnet_types(self, args: Mapping[str, object]) -> list[Record]:
         path = self._input_file(_name(args))
         records: list[Record] = []
+        started, limits = self.clock(), Limits()
         for flag, type_kind in TYPE_FLAGS:
-            for line in self.tools.run("ilspycmd", ["-l", flag, path], Limits().max_seconds).splitlines():
+            # the five listings share the call's time: each gets what is left, not the whole limit again
+            if self.clock() - started >= limits.max_seconds - TOOL_MARGIN_S:
+                raise WorkerError(f"ilspycmd ran out of time ({limits.max_seconds:.0f} s) before it had listed every kind of type")
+            for line in self.tools.run("ilspycmd", ["-l", flag, path], self._timeout(limits, started)).splitlines():
                 full = line.split(" ", 1)[1].strip() if " " in line else ""
                 if not full or full.startswith("<"):
                     continue  # blank, or the compiler-made <Module>
@@ -474,4 +478,7 @@ def _stream(
         return  # the server stopped reading: it has what it wanted
     except Exception as exc:  # a tool or library failed: report the class and message
         error = f"{type(exc).__name__}: {exc}"
-    write_end(writer, ok=error is None, input_sha256=sha, error=error)
+    try:
+        write_end(writer, ok=error is None, input_sha256=sha, error=error)
+    except BrokenPipeError:
+        return  # the server stopped reading before the end frame: nothing is left to tell it

@@ -134,3 +134,16 @@ def test_the_committed_fixture_is_a_dotnet_assembly() -> None:
 def test_a_script_that_names_an_unscripted_program_fails_loudly() -> None:
     with pytest.raises(WorkerError):
         target({}).run("jadx", [], 1.0)
+
+
+def test_dotnet_types_listings_share_one_time_limit() -> None:
+    tools = _dll()
+
+    def slow(t: FakeTools, args: Sequence[str]) -> str:
+        t.now += 250.0  # each of the five listings takes 250 s of the 600 s the call has
+        return _ilspy(t, args)
+
+    tools.scripts["ilspycmd"] = slow
+    reply = ask(tools, "dotnet_types", "Fixture.dll")
+    assert reply["ok"] is False and "time" in str(reply["error"])
+    assert tools.timeouts == [595.0, 345.0, 95.0]  # what is left of the budget, not 600 s each; the fourth never starts

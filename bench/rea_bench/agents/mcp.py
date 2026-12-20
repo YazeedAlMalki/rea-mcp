@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Final
 from urllib.parse import urlsplit
 
 from rea_bench.workdir import RunFolders
@@ -29,9 +30,15 @@ class McpServer:
     command: Path
     args: tuple[str, ...] = ()
     env: Callable[[RunFolders], dict[str, str]] = field(default=_no_env)  # settings that depend on the run's folders
+    settings: tuple[str, ...] = ()  # the names in ``env``, sorted: recorded in the summary so runs with other settings are not mixed
 
     def entry(self, folders: RunFolders) -> dict[str, object]:
         return {"command": str(self.command), "args": list(self.args), "env": self.env(folders)}
+
+
+REA_SETTINGS: Final = (
+    "REA_ALLOWED_ROOTS", "REA_AUTO_GRANT_MUTATE", "REA_EXTRACT_DIR", "REA_GHIDRA_HEADLESS", "REA_LEDGER_DIR",
+)  # what ``_rea_env`` sets (a test keeps the two equal)
 
 
 def _rea_env(folders: RunFolders) -> dict[str, str]:
@@ -52,7 +59,7 @@ def _rea_env(folders: RunFolders) -> dict[str, str]:
 
 def rea_mcp_server(executable: Path) -> McpServer:
     """rea-mcp's stdio server (the rea-mcp executable of an installed rea-mcp)."""
-    return McpServer(agent="rea-mcp", name="rea", command=executable, env=_rea_env)
+    return McpServer(agent="rea-mcp", name="rea", command=executable, env=_rea_env, settings=REA_SETTINGS)
 
 
 def ghidramcp_server(python: Path, bridge: Path, url: str) -> McpServer:
