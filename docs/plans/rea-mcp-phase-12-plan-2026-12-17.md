@@ -26,7 +26,7 @@
 
 Plan approved by Yazeed on 2026-12-17 with A1–A3 added.
 
-**Changes after the review of PR #4 (2026-12-20; need Yazeed's yes, because they change the approved text):**
+**Changes after the review of PR #4 (2026-12-20; Yazeed said "yes" to R1–R6 on 2026-12-20):**
 R1. The VM settings are checked again after the snapshot restore (12.2, 12.5). R2. The helper is copied to the private scratch folder, hashed there and run from there (12.3). R3. The helper refuses links, junctions and other reparse points, and the target is re-checked against `REA_ALLOWED_ROOTS` by its final path (12.3). R4. The helper gets a folder mode so the tools disc (installers, `wheels\`, `requirements.txt`) can be built by the same route (12.1, 12.3, and the spike measures it). R5. Frida wheel hashes are cross-checked against PyPI's own published digests (12.1). R6. A disk budget is set before the install (12.0). The helper hash check and the server-never-opens test stay as written.
 
 ## Global Constraints
