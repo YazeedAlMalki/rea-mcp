@@ -57,6 +57,18 @@ f3ca767de9769da7c39c7791db0c0f544f2931f1	refs/heads/master
 ecc915f1129a2cbead4ed2a70a383ccede60c3cd	refs/heads/phase-8
 ```
 
+The claim that Phases 10, 11 and 12 are not on `master` is shown by this check, run on 2026-12-20 (the branch tips moved
+after this note was first written: `phase-11` has the PR #3 review fixes, `phase-12` has this PR's later commits):
+
+```text
+$ for b in phase-10 phase-11 phase-12 phase-10-provisional phase-11-provisional; do git merge-base --is-ancestor origin/$b origin/master && echo "$b in origin/master: yes" || echo "$b in origin/master: no"; done
+phase-10 in origin/master: no
+phase-11 in origin/master: no
+phase-12 in origin/master: no
+phase-10-provisional in origin/master: no
+phase-11-provisional in origin/master: no
+```
+
 ## 3. Author vs committer: whose account, web page, bot or local merge?
 
 The author is the owner's GitHub account (a `users.noreply.github.com` address) and the committer is `GitHub`

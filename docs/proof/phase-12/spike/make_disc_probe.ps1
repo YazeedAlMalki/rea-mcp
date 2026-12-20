@@ -20,16 +20,22 @@ public static class DiscIo {
         long remaining = st.cbSize;
         byte[] buf = new byte[1 << 20];
         IntPtr got = Marshal.AllocHGlobal(4);
+        bool complete = false;
         try {
             using (FileStream fs = new FileStream(path, FileMode.CreateNew, FileAccess.Write)) {
                 while (remaining > 0) {
                     s.Read(buf, (int)Math.Min(buf.Length, remaining), got);
                     int n = Marshal.ReadInt32(got);
-                    if (n <= 0) break;
+                    if (n <= 0) throw new IOException("the image stream ended " + remaining + " bytes early");
                     fs.Write(buf, 0, n); remaining -= n;
                 }
             }
-        } finally { Marshal.FreeHGlobal(got); }
+            complete = true;
+        } finally {
+            Marshal.FreeHGlobal(got);
+            // never leave a short or half-written image behind
+            if (!complete && File.Exists(path)) File.Delete(path);
+        }
     }
 }
 '@

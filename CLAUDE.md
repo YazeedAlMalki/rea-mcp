@@ -145,6 +145,11 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   `-ExecutionPolicy Bypass`): `docs/proof/phase-12/SPIKE.md`. Review PR #4 is a draft against `phase-11`, never to merge.
 - **OWED.md (`bench/OWED.md`, 2026-12-18): 18 owed, 0 settled.** Rows 1-16 are the original set, 17 (Phase 10 triage tier) and
   18 (Phase 11 `rea-mcp` agent sets `REA_EXTRACT_DIR`) were added by their phases.
+- **What `master` contains (checked 2026-12-18, `docs/notes/master-phase9-merge-2026-12-18.md`):** PR #2 (Phase 9) was merged
+  on GitHub by Yazeed's account on 2026-12-17 (`f3ca767`), and it carried Phase 8 with it (PR #1 shows merged too). So
+  `master` has the unapproved, unmeasured Phase 8 benchmark and the unmeasured Phase 9, which is against the Plan D rule
+  "Phase branches stay unmerged to master until measured". Phases 10, 11 and 12 are not on `master`. Whether the rule is
+  waived or the merge was a mistake is **Yazeed's call, still open**; do not merge anything else until he says.
 - Side project spun out of this one: using rea-mcp to reverse-engineer SelfCAD led to a decision to recreate
   its AI Image-to-3D feature as an independent, model-agnostic app — that became **modelsmith**
   (`C:\Users\yazz9\workspace\modelsmith`, separate repo, its own CLAUDE.md/README). Don't conflate the two:

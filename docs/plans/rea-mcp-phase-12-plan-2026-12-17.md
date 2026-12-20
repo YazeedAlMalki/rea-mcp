@@ -24,7 +24,10 @@
 | A2 | Guest Python and Frida | **Pin a full offline Python installer and hash-pinned Frida wheels** | Embeddable Python has no pip, and Frida needs its wheel. Installed with `pip install --no-index --require-hashes`. |
 | A3 | Serial port check | **`doctor --vm` verifies the one serial port is in server mode on `\\.\pipe\rea-vm`** | Beyond "no adapter": a port that is off, in client mode or on another pipe is a problem. |
 
-Plan approved by Yazeed on 2026-12-17 with A1–A3 added. The helper hash check and the server-never-opens test stay as written.
+Plan approved by Yazeed on 2026-12-17 with A1–A3 added.
+
+**Changes after the review of PR #4 (2026-12-20; need Yazeed's yes, because they change the approved text):**
+R1. The VM settings are checked again after the snapshot restore (12.2, 12.5). R2. The helper is copied to the private scratch folder, hashed there and run from there (12.3). R3. The helper refuses links, junctions and other reparse points, and the target is re-checked against `REA_ALLOWED_ROOTS` by its final path (12.3). R4. The helper gets a folder mode so the tools disc (installers, `wheels\`, `requirements.txt`) can be built by the same route (12.1, 12.3, and the spike measures it). R5. Frida wheel hashes are cross-checked against PyPI's own published digests (12.1). R6. A disk budget is set before the install (12.0). The helper hash check and the server-never-opens test stay as written.
 
 ## Global Constraints
 
@@ -43,8 +46,9 @@ Plan approved by Yazeed on 2026-12-17 with A1–A3 added. The helper hash check 
 1. **A session crashes or the VM is left running.** The next session still restores the snapshot first, and a hung guest is powered off hard. Test in 12.2.
 2. **A hostile or broken guest agent.** Oversized line, invalid JSON, wrong request id, binary junk, a reply that never ends: rejected, capped and timed out, and the server stays alive. Test in 12.4.
 3. **A network adapter, shared folder, clipboard, drag-and-drop, USB, second serial port or a disc left in the drive, added after the doctor last passed.** `problems()` runs before every session, not once at startup. Test in 12.2.
-4. **A target name or path with tricks** (`..\x`, `C:\x`, `CON`, `a:stream`, very long, non-UTF-8): refused before the helper runs and before anything is attached. Test in 12.3.
-5. **The server opening the target, or a swapped helper.** The server only passes the path to the helper process; an audit-hook test proves the server process never opens the target or the disc; the helper script is checked against a pinned SHA-256 before every run. Test in 12.3.
+4. **A target name or path with tricks** (`..\x`, `C:\x`, `CON`, `a:stream`, very long, non-UTF-8; and a path that goes through a junction, a symlink or another reparse point to somewhere outside `REA_ALLOWED_ROOTS`): refused before the helper runs and before anything is attached. Test in 12.3.
+5. **The server opening the target, or a swapped helper.** The server only passes the path to the helper process; an audit-hook test proves the server process never opens the target or the disc. The helper script is copied to the private scratch folder, its SHA-256 is checked on that copy, and that same copy is what runs, so nothing can be swapped between the check and the run. Test in 12.3.
+6. **A VM whose snapshot differs from the VM that was checked.** `snapshot restore` replaces the VM's settings with the snapshot's, so `problems()` runs again after the restore and before `startvm`. Test in 12.2.
 
 ## File Structure
 
@@ -77,8 +81,8 @@ Plan approved by Yazeed on 2026-12-17 with A1–A3 added. The helper hash check 
   1. Boot time and snapshot-restore time.
   2. Serial link: round-trip time and reliability for small JSON lines, one 1 MB reply, and a 10-minute idle. (It no longer carries the target.)
   3. Whether VirtualBox runs beside the Windows hypervisor that Podman needs, and whether Podman and LDPlayer still work afterwards.
-  4. Disk used by the VM and one snapshot (107 GB free on C:).
-  5. The disc route: with the built-in IMAPI2 object in a PowerShell process, build a read-only ISO from a 50 MB file and time it; attach it as the VM's DVD with `VBoxManage storageattach` while the VM is off and while it is running, and detach it. The same route puts the offline tools into the guest. If this fails, stop and say so; do not add an adapter or a shared folder.
+  4. Disk used by the VM and one snapshot (97.7 GB free on C: on 2026-12-18). Budget before the install: about 6 GB for the ISO, 50 to 60 GB for the VM, room for one snapshot and a 1 GB tools disc. If less than 80 GB is free, stop and ask before installing anything.
+  5. The disc route: with the built-in IMAPI2 object in a PowerShell process, build a read-only ISO from a 50 MB file and time it; attach it as the VM's DVD with `VBoxManage storageattach` while the VM is off and while it is running, and detach it. The same route puts the offline tools into the guest, which needs a disc built from a folder with sub-folders (about 1 GB: installers, `wheels\`, `requirements.txt`): build one in folder mode, time it, and check every file's hash inside the image. If this fails, stop and say so; do not add an adapter or a shared folder.
   6. Whether a packaged `.ps1` runs on ym-dell with a process-scoped `-ExecutionPolicy Bypass` and no change to the machine's policy.
   7. Offline install of the guest tools with no network: Python from its full offline installer (embeddable Python is not used: it has no pip), then Frida with `pip install --no-index --find-links <tools disc>\wheels --require-hashes -r requirements.txt`. Confirm `import frida` works and `cdb` runs from the guest agent.
   8. Whether the guest's evaluation period and rearm are workable (the rebuild-on-expiry cost).
@@ -99,8 +103,8 @@ Plan approved by Yazeed on 2026-12-17 with A1–A3 added. The helper hash check 
 
 - [ ] **Step 1: Write the failing tests** in `tests/test_phase12_inputs.py`: `test_verify_accepts_the_pinned_file`, `test_verify_refuses_a_wrong_hash`, `test_verify_refuses_a_wrong_size`, `test_every_pinned_input_has_a_64_hex_sha256`, `test_the_pins_include_the_full_python_installer_and_no_embeddable_zip`, `test_the_pins_include_the_frida_wheel_and_every_wheel_it_depends_on`, and `test_the_requirements_text_lists_every_wheel_with_its_hash`.
 - [ ] **Step 2: Run them; expected FAIL** (module missing).
-- [ ] **Step 3: Implement `vm_inputs.py`.** Hash with `hashlib.sha256` in 1 MiB chunks; the pins are the Windows evaluation ISO, the full Python offline installer (A2; no embeddable zip), the Frida wheel with every wheel it needs, and Debugging Tools for Windows, with versions and sizes taken from the vendors on the day, and shown to you before they are written. The wheel set is found on the host with `pip download frida==<version> --only-binary=:all: --platform win_amd64 --python-version <guest Python> --dest <new empty folder>` (an untrusted download, kept in its own folder), and every wheel it returns is pinned by SHA-256.
-- [ ] **Step 4: Write `docs/vm-setup.md`:** create the VM, the settings that must hold (these match `VmController.problems()`), build the tools disc with the 12.3 helper (installers, a `wheels\` folder and `requirements.txt`), install Python with `/quiet InstallAllUsers=1 Include_pip=1`, install Frida with `pip install --no-index --find-links <disc>\wheels --require-hashes -r requirements.txt`, take the snapshot named `rea-clean` with the VM powered off and the drive empty, and a "rebuild when the evaluation expires" section.
+- [ ] **Step 3: Implement `vm_inputs.py`.** Hash with `hashlib.sha256` in 1 MiB chunks; the pins are the Windows evaluation ISO, the full Python offline installer (A2; no embeddable zip), the Frida wheel with every wheel it needs, and Debugging Tools for Windows, with versions and sizes taken from the vendors on the day, and shown to you before they are written. The wheel set is found on the host with `pip download frida==<version> --only-binary=:all: --platform win_amd64 --python-version <guest Python> --dest <new empty folder>` (an untrusted download, kept in its own folder), and every wheel it returns is pinned by SHA-256. Each hash is then compared with the digest PyPI publishes for that file name (`https://pypi.org/pypi/<name>/<version>/json`, read in a second, separate fetch); a wheel whose two hashes differ, or that PyPI does not list, is not pinned. Both sources are recorded in `docs/vm-setup.md`. Test: `test_every_pinned_wheel_records_its_pypi_digest_source`.
+- [ ] **Step 4: Write `docs/vm-setup.md`:** create the VM, the settings that must hold (these match `VmController.problems()`), build the tools disc with the 12.3 helper in folder mode (`-SourceDir`: installers, a `wheels\` folder and `requirements.txt`; volume label `REA_TOOLS`), install Python with `/quiet InstallAllUsers=1 Include_pip=1`, install Frida with `pip install --no-index --find-links <disc>\wheels --require-hashes -r requirements.txt`, take the snapshot named `rea-clean` with the VM powered off and the drive empty, and a "rebuild when the evaluation expires" section.
 - [ ] **Step 5: Run the tests (expected PASS) and commit** `Phase 12: pinned guest inputs and the VM build guide`.
 
 ---
@@ -126,10 +130,11 @@ Plan approved by Yazeed on 2026-12-17 with A1–A3 added. The helper hash check 
   - `test_revert_and_start_restores_the_snapshot_before_starting` (the fake records the call order: `controlvm poweroff` if running, `snapshot restore`, then `startvm`)
   - `test_a_session_after_a_crash_still_reverts_first` (Review Focus 1)
   - `test_problems_run_before_every_session` (Review Focus 3: an adapter added between two sessions blocks the second)
+  - `test_problems_run_again_after_the_restore_and_before_startvm` (Review Focus 6: the fake shows a clean VM before the restore and a snapshot with `nic1`, a second serial port or a disc in the drive after it; `startvm` is never called and the VM is left powered off)
   - `test_attach_disc_uses_storageattach_with_the_iso_and_detach_empties_the_drive`
   - `test_doctor_vm_fails_with_an_adapter_and_names_it`
 - [ ] **Step 2: Run; expected FAIL.**
-- [ ] **Step 3: Implement `VmController`** over `VBoxRunner` (a `Protocol` with `async run(*args: str) -> VBoxResult`; the default runs `VBoxManage` through `ProcessLauncher`). `revert_and_start` always powers off, restores, then starts headless; a start that has not reached the agent's hello within the boot timeout powers off and raises `VmError`. `attach_disc` and `detach_disc` use `storageattach` on the DVD drive only.
+- [ ] **Step 3: Implement `VmController`** over `VBoxRunner` (a `Protocol` with `async run(*args: str) -> VBoxResult`; the default runs `VBoxManage` through `ProcessLauncher`). `revert_and_start` always powers off, restores, runs `problems()` again on the restored settings (raising `VmError` and leaving the VM off if any), then starts headless; a start that has not reached the agent's hello within the boot timeout powers off and raises `VmError`. `attach_disc` and `detach_disc` use `storageattach` on the DVD drive only.
 - [ ] **Step 4: Wire `doctor --vm`** (`live_vm(env) -> Sequence[Check]`), listing each problem. `problems()` reads `uart1` to `uart4` and `uartmode1` to `uartmode4` from `showvminfo --machinereadable`: exactly `uart1` is on (I/O base `0x03f8`, IRQ 4), its mode is `server` with the path `PIPE_NAME`, and the other three are off. The field formats are copied from the real output recorded in 12.0 item 9.
 - [ ] **Step 5: Run tests (PASS), mypy clean, commit** `Phase 12: VM controller and doctor --vm`.
 
@@ -142,20 +147,24 @@ Plan approved by Yazeed on 2026-12-17 with A1–A3 added. The helper hash check 
 - Modify: `pyproject.toml` (the `.ps1` is package data)
 
 **Interfaces:**
-- Produces: `safe_target_name(name: str) -> str` raising `UnsafeTargetName`; `@dataclass(frozen=True) class Disc: iso: Path; sha256: str; size: int`; `class DiscBuilder(Protocol)` with `async build(self, target: Path, scratch: Path) -> Disc`; `class PowerShellDiscBuilder` (runs `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File <helper> -Source <target> -Out <iso>` through `ProcessLauncher`); `HELPER_SHA256: Final[str]`.
-- The disc holds exactly one file, `target.bin`, with the volume label `REA_TARGET`. The helper prints one JSON line `{"sha256": "<64 hex>", "size": <int>}` for the source file.
+- Produces: `safe_target_name(name: str) -> str` raising `UnsafeTargetName`; `@dataclass(frozen=True) class Disc: iso: Path; sha256: str; size: int`; `class DiscBuilder(Protocol)` with `async build(self, target: Path, scratch: Path) -> Disc`; `class PowerShellDiscBuilder` (copies the helper into the private scratch folder, checks the copy's SHA-256, then runs `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File <that copy> -Source <target> -Out <iso>` through `ProcessLauncher`; for the tools disc it passes `-SourceDir <folder>` instead of `-Source`); `HELPER_SHA256: Final[str]`.
+- A target disc holds exactly one file, `target.bin`, with the volume label `REA_TARGET`. The helper prints one JSON line `{"sha256": "<64 hex>", "size": <int>}` for the source file.
+- Folder mode (`-SourceDir`, for the tools disc only, volume label `REA_TOOLS`) adds every file under the folder with its relative path and prints `{"files": [{"path": "...", "sha256": "<64 hex>", "size": <int>}, ...]}`. The caller checks that list against the pins. Both modes refuse any link, junction or other reparse point (file or folder), and refuse to write a short or partial image (the partial file is deleted).
 
 - [ ] **Step 1: Write the failing tests** (fake launcher, no real PowerShell):
   - `test_target_names_with_tricks_are_refused_before_the_helper_runs` (parametrised: `..\x`, `C:\x`, `CON`, `a:stream`, over-length, non-UTF-8)
   - `test_the_helper_gets_the_target_only_as_an_argument` (the fake launcher records argv and nothing else touches the file)
   - `test_the_server_process_never_opens_the_target_or_the_disc` (a `sys.addaudithook` test across build, attach and session: no `open` of the target or the ISO in this process; the helper's work happens in the spawned process)
   - `test_the_helper_script_matches_its_pinned_hash` and `test_a_changed_helper_is_refused_before_running`
+  - `test_the_helper_that_runs_is_the_copy_that_was_hashed` (the fake launcher records argv: the `-File` path is the private scratch copy and not the installed file; the installed file is changed after the copy is made and the run still uses the hashed bytes)
+  - `test_a_target_through_a_link_or_junction_is_refused` (Review Focus 4; parametrised: a symlink to a file, a junction to a folder, and a folder junction in the middle of the path, each pointing outside the allowed roots; uses `tests/platform_support.py`; the final path, resolved without reading the file's contents, must lie inside `REA_ALLOWED_ROOTS`, and any reparse point on the way is refused)
+  - `test_the_folder_mode_lists_every_file_with_its_hash_and_refuses_links` (tools disc)
   - `test_helper_output_must_be_one_json_line_with_a_64_hex_hash` (extra lines, wrong keys, short hash: all rejected)
   - `test_a_target_over_the_size_cap_is_refused_from_its_size_alone` (uses `stat()` only)
   - `test_the_scratch_folder_is_private_and_removed_after_the_session` (`fsafe.make_private`)
   - `test_the_original_is_unchanged` (the test's own SHA-256 before and after)
 - [ ] **Step 2: Run; expected FAIL.**
-- [ ] **Step 3: Implement `vm_disc.py`** (checks the helper's hash, checks the name and size, runs the helper with a timeout, validates the one reply line, returns the `Disc`). Write `make_disc.ps1` with the built-in `IMAPI2FS.MsftFileSystemImage` object: opens the source for read with shared-read access, writes the ISO to `-Out` (refuses to overwrite), prints the JSON line.
+- [ ] **Step 3: Implement `vm_disc.py`** (checks the helper's hash, checks the name and size, runs the helper with a timeout, validates the one reply line, returns the `Disc`). Write `make_disc.ps1` with the built-in `IMAPI2FS.MsftFileSystemImage` object: opens the source for read with shared-read access, writes the ISO to `-Out` (refuses to overwrite; throws and deletes the partial file if the image stream ends early; the spike probe already has both), checks every path it reads for a reparse point, prints the JSON line.
 - [ ] **Step 4: Run tests (PASS), mypy clean, commit** `Phase 12: target disc builder (server never opens the target)`.
 
 ---
@@ -193,11 +202,11 @@ Plan approved by Yazeed on 2026-12-17 with A1–A3 added. The helper hash check 
 **Interfaces:**
 - Consumes: `VmController`, `VmChannel`, `PowerShellDiscBuilder`.
 - Produces: `debugger_control` actions `start`, `continue`, `run_to`, `step_into`, `step_over`, `exit`, and breakpoint add, delete and toggle; `write_memory` with `space="process"`.
-- The `start` order is fixed: `problems()` → build the disc (helper) → `revert_and_start` → attach the disc → `fetch_target` in the guest → compare its SHA-256 with the helper's → detach the disc and delete the scratch folder → launch the target in the guest.
+- The `start` order is fixed: `problems()` → build the disc (helper) → `revert_and_start` (which powers off, restores, runs `problems()` on the restored settings, then starts) → attach the disc → `fetch_target` in the guest → compare its SHA-256 with the helper's → detach the disc and delete the scratch folder → launch the target in the guest.
 
 - [ ] **Step 1: Write the failing tests:**
   - `test_without_the_allow_list_start_continue_and_write_are_refused_and_audited` (one audit entry per refusal)
-  - `test_start_follows_the_fixed_order` (fakes record: problems, disc built, snapshot restored, disc attached, fetch, hash compared, disc detached, launch)
+  - `test_start_follows_the_fixed_order` (fakes record: problems, disc built, snapshot restored, problems again, vm started, disc attached, fetch, hash compared, disc detached, launch)
   - `test_a_hash_mismatch_between_the_helper_and_the_guest_aborts_and_powers_off`
   - `test_the_disc_is_detached_and_deleted_after_the_copy`
   - `test_start_without_a_target_is_invalid` and `test_start_with_a_target_outside_allowed_roots_is_refused`

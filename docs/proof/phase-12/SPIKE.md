@@ -42,7 +42,17 @@ SHA-256 and size. No tool was installed.
 | Helper's printed SHA-256 | `31d57f9d8aceb54362ea5521cfbaf207f47406bf03941e3777278cec5f5694b7`, equal to `Get-FileHash` of the source |
 | File inside the ISO | found once, at offset 51,200 (a multiple of 2,048); the slice's SHA-256 equals the source's (`verify_iso.py`) |
 | Volume label and name | `REA_TARGET` and `TARGET.BIN` found in the image |
-| Refuses to overwrite | yes (checked in the script; not exercised yet) |
+| Refuses to overwrite | yes (exercised in the re-run below) |
+
+Change after this run (review of PR #4): `make_disc_probe.ps1` now throws if the image stream ends early and deletes a
+partly written image. The numbers above were measured with the earlier version. Re-run on 2026-12-20 with the new
+version on a fresh 50 MiB random file: 1.59 s, ISO 52,480,000 bytes, the printed SHA-256 equals `Get-FileHash` of the
+source, and a second run onto the same output path was refused ("refusing to overwrite"), so that row is now exercised.
+
+Not measured yet, added after review: the plan's tools disc needs **many files** (installers, a `wheels\` folder,
+`requirements.txt`), and this probe builds a disc from one file. The plan now gives the real helper a folder mode; the
+spike has to build a disc from a folder of about 1 GB with sub-folders, time it, and check every file's hash inside
+the image.
 
 Left to check after the install: attaching the ISO as the DVD with `VBoxManage storageattach` while the VM is off and
 while it is running, and detaching it.
@@ -58,7 +68,9 @@ On ym-dell every execution-policy scope is "Undefined" (the Windows client defau
 | Machine and user policy afterwards | still "Undefined" / "Undefined": nothing was changed |
 
 So the helper has to be started with `-ExecutionPolicy Bypass` on its own process. That is why the plan checks the
-helper's SHA-256 before every run (Review Focus 5): the policy no longer protects against a swapped script.
+helper's SHA-256 before every run (Review Focus 5): the policy no longer protects against a swapped script. The check
+and the run must use the same bytes, so the plan copies the helper to a private scratch folder, hashes that copy and runs
+that copy (a check on the installed file followed by a run of the same file leaves a gap between the two).
 
 ## Host state (before any install)
 
@@ -67,7 +79,7 @@ helper's SHA-256 before every run (Review Focus 5): the policy no longer protect
 | Windows | 11 Home, build 26300 (so VirtualBox, not Hyper-V) |
 | Hypervisor present | True (Podman's WSL2 needs it); VirtualBox 7 will run on top of it, which is slower |
 | RAM / logical cores | 31.8 GB / 12 |
-| Free disk on C: | 97.7 GB (earlier note said 107 GB) |
+| Free disk on C: | 97.7 GB (the plan said 107 GB; corrected there). Budget in the plan, task 12.0 point 4: about 6 GB ISO + 50 to 60 GB VM + snapshot + tools disc, so stop and ask if less than 80 GB is free before the install. |
 | VirtualBox, `VBoxManage` | not installed |
 | Windows optional features | cannot be listed without admin |
 | Podman | installed |
@@ -78,6 +90,7 @@ helper's SHA-256 before every run (Review Focus 5): the policy no longer protect
    - Installer: `https://download.virtualbox.org/virtualbox/7.2.24/VirtualBox-7.2.24-175303-Win.exe`
    - SHA-256 to check before you run it: `689ce8e01977ebbc083ff2b7ba330f827d96e4a2d571738ef7882edf2a454bb5`
    - I read that line from `https://download.virtualbox.org/virtualbox/7.2.24/SHA256SUMS` myself (a second read agrees), and `LATEST-STABLE.TXT` says 7.2.24. Check the hash of the file you actually download; in PowerShell: `(Get-FileHash <the .exe>).Hash`.
+   - That checksum file comes from the same server as the installer, so it catches a damaged download but not a replaced one. Also check the signature, in PowerShell: `Get-AuthenticodeSignature <the .exe> | Format-List Status, SignerCertificate`. Status must be `Valid` and the signer must be Oracle (Oracle Corporation). If either differs, do not run it.
    - The Downloads page's "last modified" date looks old (2024) next to a 7.2 release. I could not explain that, so treat the version as "current per the checksum server" and not more.
 2. **Download the Windows 11 Enterprise evaluation ISO** from Microsoft's Evaluation Center (the form there asks for your details; that part is yours). Then tell me where you saved it; I compute its SHA-256 and record it. It is about 5 to 6 GB; you have room.
 
