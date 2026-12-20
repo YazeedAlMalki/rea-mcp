@@ -40,12 +40,22 @@ def _plain(value: object) -> object:
     return value.encode("utf-8", "replace").decode("utf-8") if isinstance(value, str) else value
 
 
+def _line(fields: dict[str, object]) -> bytes:
+    return json.dumps({k: _plain(v) for k, v in fields.items()}, ensure_ascii=True, separators=(",", ":")).encode("ascii") + b"\n"
+
+
+def fits_header(path: str) -> bool:
+    """Whether a file frame for ``path`` fits the header limit (the largest size the server accepts is 13 digits)."""
+    return len(_line({"t": "file", "path": path, "size": 1 << 40})) <= MAX_HEADER_BYTES
+
+
 def _header(fields: dict[str, object]) -> bytes:
-    fields = {k: _plain(v) for k, v in fields.items()}
-    line = json.dumps(fields, ensure_ascii=True, separators=(",", ":")).encode("ascii") + b"\n"
-    if len(line) > MAX_HEADER_BYTES:  # a very long name: shorten it rather than break the stream
-        fields = {k: (v[:_TEXT] if isinstance(v, str) else v) for k, v in fields.items()}
-        line = json.dumps(fields, ensure_ascii=True, separators=(",", ":")).encode("ascii") + b"\n"
+    line = _line(fields)
+    if len(line) > MAX_HEADER_BYTES:
+        if fields.get("t") == "file":  # a file's name is never cut: the caller refuses the file first (``fits_header``)
+            raise ValueError("a file name too long for a header was not refused before sending")
+        # a refusal or a note about a very long name: shorten the text rather than break the stream
+        line = _line({k: (v[:_TEXT] if isinstance(v, str) else v) for k, v in fields.items()})
     return line
 
 

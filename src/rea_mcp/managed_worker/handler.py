@@ -18,7 +18,7 @@ from typing import BinaryIO, Final, Literal, Protocol
 from . import cap_record
 from .asar import AsarError, read_entries
 from .manifest import ManifestError, parse_manifest
-from .frames import FileOut, Frame, NoteOut, RefusedOut, write_end, write_frame
+from .frames import FileOut, Frame, NoteOut, RefusedOut, fits_header, write_end, write_frame
 from .namebook import NameBook
 from .names import UnsafePathError, check_relative
 from .sourcemap import Recovered, SourceRefused, recover
@@ -334,6 +334,12 @@ class Handler:
     def _unpacked(self, unpacked_dir: str | None, relative: str, limits: Limits) -> bytes | None:
         if unpacked_dir is None:
             return None
+        # Every folder on the way must be a real folder: a link in the middle of the path would be followed by open().
+        parts = relative.split("/")
+        for depth in range(len(parts)):
+            prefix = "/".join([unpacked_dir, *parts[:depth]])
+            if self.tools.kind(prefix) != "dir":
+                return None
         path = f"{unpacked_dir}/{relative}"
         if self.tools.kind(path) != "file":
             return None
@@ -363,6 +369,9 @@ class Handler:
             check_relative(path)
         except UnsafePathError as exc:
             yield RefusedOut(path, str(exc))
+            return
+        if not fits_header(path):
+            yield RefusedOut(path, "the name is too long to send (its header would pass the stream's header limit)")
             return
         clash = self.book.claim(path)
         if clash is not None:

@@ -257,3 +257,38 @@ def test_the_workers_stream_is_what_the_servers_reader_accepts(tmp_path: Path) -
     by_path = {e["path"]: e for e in manifest["files"]}
     assert "not formatted" in by_path["main.js"]["note"]
     assert not (tmp_path / "evil.js").exists() and not (job.root / "evil.js").exists()
+
+
+# --------------------------------------------------------------------------- #
+# Review fixes: links in the middle of an .asar.unpacked path; names too long for a header
+# --------------------------------------------------------------------------- #
+
+
+def test_an_unpacked_path_through_a_linked_folder_is_refused() -> None:
+    inner = asar({"x/prettier/package.json": {"size": 2, "unpacked": True}})
+    tools = target(
+        {"app/resources/app.asar": inner, "app/resources/app.asar.unpacked/x/prettier/package.json": b"{}"},
+        links={"/target/app/resources/app.asar.unpacked/x"},
+    )
+    out = run(tools, "app")
+    assert not any(p.endswith("package.json") for p in out.files)
+    assert "link" in out.refused["resources/app.asar/x/prettier/package.json"]
+
+
+def test_a_linked_unpacked_folder_is_refused() -> None:
+    inner = asar({"native.js": {"size": 3, "unpacked": True}})
+    tools = target(
+        {"app/resources/app.asar": inner, "app/resources/app.asar.unpacked/native.js": b"two"},
+        links={"/target/app/resources/app.asar.unpacked"},
+    )
+    out = run(tools, "app")
+    assert not any(p.endswith("native.js") for p in out.files)
+
+
+def test_a_name_too_long_for_a_header_is_refused_not_renamed() -> None:
+    # Each CJK character takes 6 bytes in an ASCII-escaped header: 4 x 200 characters is over the 4,096-byte cap.
+    path = "/".join(["\u6587" * 200] * 3 + ["\u6587" * 190 + ".js"])
+    out = run(target({f"app/{path}": b"1", "app/ok.js": b"2"}), "app")
+    assert set(out.files) == {"ok.js"}  # nothing is sent under a cut name
+    assert any("too long to send" in why for why in out.refused.values())
+    assert out.end["ok"] is True
