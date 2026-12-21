@@ -1,0 +1,495 @@
+"""The rea-mcp agent. It runs INSIDE the debugger VM (Windows guest, Python 3.12, standard library only) and is never
+imported by the server.
+
+It answers the server's JSON-line requests on the guest's one serial port (COM1, the host end is the pipe
+``\\\\.\\pipe\\rea-vm``). One request is one line of at most 2 KiB; one reply is one line of at most 60 KB.
+
+What it does (Phase 12, task 12.4)::
+
+    hello         who is answering
+    selftest      what is installed here (Python, cdb, Frida)
+    fetch_target  copy target.bin from the read-only disc to a local read-only file and answer its SHA-256
+    registers     the registers of the stopped thread        (cdb: r)
+    memory        bytes of the target's memory               (cdb: db)
+    stack         the call stack, paged                      (cdb: k)
+    modules       the loaded modules, paged and filtered     (cdb: lm)
+    trace         calls of one function, paged               (Frida: one fixed logging hook)
+
+Opening a debug session (starting the target under cdb) is task 12.5 and is not here: the reads need a ``Debugger`` and,
+for ``trace``, a target process id, which the session sets.
+
+The host is trusted by the guest only as far as it must be: every number is checked and turned into text by this
+program, so nothing in a request becomes part of a debugger command except integers it formatted itself. A reply is
+data for the host to distrust; nothing here runs on the host.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib
+import json
+import os
+import queue
+import re
+import stat
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable, Iterable, Sequence
+from pathlib import Path
+from typing import Final, Protocol
+
+AGENT_NAME: Final = "rea-guest-agent"
+AGENT_VERSION: Final = 1
+MAX_REQUEST_BYTES: Final = 2_048
+MAX_REPLY_BYTES: Final = 60_000
+WRITE_CHUNK: Final = 1_024
+MAX_ITEMS: Final = 256
+MAX_STACK_DEPTH: Final = 1_000
+MAX_MEMORY_BYTES: Final = 4_096
+MAX_TRACE_EVENTS: Final = 5_000
+CDB_PATH: Final = r"C:\cdb\cdb.exe"
+TARGET_DIR: Final = r"C:\rea-target"
+TARGET_NAME: Final = "target.bin"
+TARGET_LABEL: Final = "REA_TARGET"
+COMMAND_TIMEOUT_S: Final = 20.0
+_CHUNK: Final = 1 << 20
+
+REGISTER_NAMES: Final = (
+    "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15",
+    "rip", "cs", "ss", "ds", "es", "fs", "gs", "efl",
+)
+_REGISTER_PAIR: Final = re.compile(r"\b([a-z][a-z0-9]*)=([0-9a-f`]+)\b")
+_FRAME: Final = re.compile(r"^\s*([0-9a-f]{2,4})\s+([0-9a-f]{8}`[0-9a-f]{8})\s+([0-9a-f]{8}`[0-9a-f]{8})\s+(.+?)\s*$")
+_MODULE: Final = re.compile(r"^\s*([0-9a-f]{8}`[0-9a-f]{8})\s+([0-9a-f]{8}`[0-9a-f]{8})\s+(\S+)")
+_DUMP_ROW: Final = re.compile(r"^\s*[0-9a-f]{8}`[0-9a-f]{8}\s+((?:[0-9a-f]{2}[ -]){0,15}[0-9a-f]{2})(?:\s|$)")
+
+JsonObject = dict[str, object]
+
+
+class AgentError(Exception):
+    """An expected failure: its message goes back to the host as ``error``."""
+
+
+# --------------------------------------------------------------------------- #
+# Reading what cdb printed
+# --------------------------------------------------------------------------- #
+
+
+def hex_value(text: str) -> str:
+    """``00007ff6`1a2b0000`` -> ``0x7ff61a2b0000``."""
+    return "0x" + (text.replace("`", "").lower().lstrip("0") or "0")
+
+
+def parse_registers(lines: Iterable[str]) -> list[JsonObject]:
+    seen: dict[str, str] = {}
+    for line in lines:
+        for name, value in _REGISTER_PAIR.findall(line):
+            if name in REGISTER_NAMES and name not in seen:
+                seen[name] = hex_value(value)
+    return [{"name": name, "value": seen[name]} for name in REGISTER_NAMES if name in seen]
+
+
+def parse_stack(lines: Iterable[str]) -> list[JsonObject]:
+    frames: list[JsonObject] = []
+    for line in lines:
+        match = _FRAME.match(line)
+        if match is not None:
+            frames.append({
+                "index": int(match.group(1), 16), "sp": hex_value(match.group(2)), "ret": hex_value(match.group(3)),
+                "site": match.group(4),
+            })
+    return frames
+
+
+def parse_modules(lines: Iterable[str]) -> list[JsonObject]:
+    modules: list[JsonObject] = []
+    for line in lines:
+        match = _MODULE.match(line)
+        if match is not None:
+            start, end = int(match.group(1).replace("`", ""), 16), int(match.group(2).replace("`", ""), 16)
+            modules.append({"name": match.group(3), "base": hex_value(match.group(1)), "size": max(end - start, 0)})
+    return modules
+
+
+def parse_memory(lines: Iterable[str], size: int) -> str:
+    """The bytes of a ``db`` dump as one hex string; an unreadable range (``??``) or a short dump is an error."""
+    digits: list[str] = []
+    for line in lines:
+        match = _DUMP_ROW.match(line)
+        if match is not None:
+            digits += re.findall(r"[0-9a-f]{2}", match.group(1))
+    if len(digits) != size:
+        raise AgentError(f"the memory at that address could not be read (got {len(digits)} of {size} bytes)")
+    return "".join(digits)
+
+
+# --------------------------------------------------------------------------- #
+# The debugger and the tracer
+# --------------------------------------------------------------------------- #
+
+
+class Debugger(Protocol):
+    def run(self, command: str) -> list[str]: ...
+
+    def close(self) -> None: ...
+
+
+class CdbProcess:
+    """One cdb process driven through its standard input and output.
+
+    Each command is followed by ``.echo <token>``; the reply is what cdb printed up to that token. A command that
+    does not finish in ``timeout_s`` stops the process: a debugger that no longer answers is not left running.
+    """
+
+    def __init__(self, argv: Sequence[str], timeout_s: float = COMMAND_TIMEOUT_S) -> None:
+        self._timeout_s = timeout_s
+        self._process = subprocess.Popen(
+            list(argv), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace", bufsize=1,
+        )
+        self._lines: queue.Queue[str | None] = queue.Queue()
+        self._counter = 0
+        threading.Thread(target=self._pump, daemon=True, name="cdb-output").start()
+
+    def _pump(self) -> None:
+        stream = self._process.stdout
+        if stream is None:
+            self._lines.put(None)
+            return
+        for line in stream:
+            self._lines.put(line.rstrip("\r\n"))
+        self._lines.put(None)
+
+    def run(self, command: str) -> list[str]:
+        stdin = self._process.stdin
+        if stdin is None or self._process.poll() is not None:
+            raise AgentError("the debugger has ended")
+        self._counter += 1
+        token = f"REA-END-{os.getpid()}-{self._counter}"
+        try:
+            stdin.write(f"{command}\n.echo {token}\n")
+            stdin.flush()
+        except OSError as exc:
+            raise AgentError("the debugger has ended") from exc
+        out: list[str] = []
+        deadline = time.monotonic() + self._timeout_s
+        while True:
+            try:
+                line = self._lines.get(timeout=max(deadline - time.monotonic(), 0.0))
+            except queue.Empty:
+                self.close()
+                raise AgentError(f"the debugger did not answer within {self._timeout_s:g} s and was stopped") from None
+            if line is None:
+                raise AgentError("the debugger has ended")
+            if token in line and not line.lstrip().startswith(".echo"):
+                return out
+            out.append(line)
+
+    def close(self) -> None:
+        if self._process.poll() is None:
+            self._process.kill()
+
+
+class Tracer(Protocol):
+    def events(self, pid: int, address: int) -> list[JsonObject]:
+        """Every call of the function at ``address`` recorded so far; the first call for an address installs the hook."""
+        ...
+
+
+_TRACE_SCRIPT: Final = """
+Interceptor.attach(ptr("0x%x"), {
+  onEnter: function (args) {
+    this.rea = [args[0], args[1], args[2], args[3]].map(function (p) { return p.toString(); });
+  },
+  onLeave: function (retval) {
+    send({thread: this.threadId, args: this.rea, retval: retval.toString()});
+  }
+});
+"""
+
+
+class FridaTracer:
+    """Logs the arguments and the return value of calls to one function. The hook is this fixed script with one
+    integer filled in; the target's behaviour is not changed and no script text ever comes from the host."""
+
+    def __init__(self) -> None:
+        self._recorded: dict[tuple[int, int], list[JsonObject]] = {}
+        self._sessions: dict[int, object] = {}
+        self._lock = threading.Lock()
+
+    def events(self, pid: int, address: int) -> list[JsonObject]:
+        key = (pid, address)
+        with self._lock:
+            if key not in self._recorded:
+                self._install(pid, address, key)
+            return list(self._recorded[key])
+
+    def _install(self, pid: int, address: int, key: tuple[int, int]) -> None:
+        frida = importlib.import_module("frida")  # only in the guest, installed offline from the tools disc
+
+        log: list[JsonObject] = []
+        self._recorded[key] = log
+
+        def on_message(message: dict[str, object], data: object) -> None:
+            payload = message.get("payload")
+            if message.get("type") != "send" or not isinstance(payload, dict) or len(log) >= MAX_TRACE_EVENTS:
+                return
+            thread = payload.get("thread")
+            arguments = payload.get("args")
+            result = payload.get("retval")
+            log.append({
+                "seq": len(log) + 1,
+                "thread": thread if isinstance(thread, int) and not isinstance(thread, bool) and thread >= 0 else 0,
+                "args": [a for a in arguments if isinstance(a, str)][:16] if isinstance(arguments, list) else [],
+                "retval": result if isinstance(result, str) else None,
+            })
+
+        session = frida.attach(pid)
+        script = session.create_script(_TRACE_SCRIPT % address)
+        script.on("message", on_message)
+        script.load()
+        self._sessions[pid] = session
+
+
+# --------------------------------------------------------------------------- #
+# The disc
+# --------------------------------------------------------------------------- #
+
+
+def windows_volume_label(root: str) -> str | None:
+    """The volume label of a drive (``D:\\``), or None when there is no disc or no such drive."""
+    import ctypes
+
+    kernel32 = getattr(ctypes, "windll").kernel32  # only Windows has windll
+    label = ctypes.create_unicode_buffer(261)
+    ok = bool(kernel32.GetVolumeInformationW(root, label, 261, None, None, None, None, 0))
+    return str(label.value) if ok else None
+
+
+def candidate_roots() -> list[str]:
+    return [f"{letter}:\\" for letter in "DEFGHIJKLMNOPQRSTUVWXYZ"]
+
+
+def fetch_target(
+    roots: Sequence[str],
+    label_of: Callable[[str], str | None],
+    dest_dir: str,
+) -> JsonObject:
+    """Copy ``target.bin`` from the disc labelled REA_TARGET to ``dest_dir`` and make the copy read-only; answer its hash.
+
+    The disc is the only place the target comes from. A drive with another label (the tools disc) is never read.
+    """
+    for root in roots:
+        if label_of(root) != TARGET_LABEL:
+            continue
+        source = Path(root) / TARGET_NAME
+        if not source.is_file():
+            raise AgentError(f"the disc labelled {TARGET_LABEL} has no {TARGET_NAME}")
+        folder = Path(dest_dir)
+        folder.mkdir(parents=True, exist_ok=True)
+        destination = folder / TARGET_NAME
+        if destination.exists():
+            destination.chmod(stat.S_IWRITE | stat.S_IREAD)
+            destination.unlink()
+        digest = hashlib.sha256()
+        size = 0
+        with source.open("rb") as reader, destination.open("xb") as writer:
+            while chunk := reader.read(_CHUNK):
+                digest.update(chunk)
+                writer.write(chunk)
+                size += len(chunk)
+        destination.chmod(stat.S_IREAD)
+        return {"sha256": digest.hexdigest(), "size": size}
+    raise AgentError(f"no disc labelled {TARGET_LABEL} is in the drive")
+
+
+# --------------------------------------------------------------------------- #
+# The agent
+# --------------------------------------------------------------------------- #
+
+
+def _integer(args: JsonObject, name: str, low: int, high: int) -> int:
+    value = args.get(name)
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise AgentError(f"{name} must be a whole number from {low} to {high}")
+    return value
+
+
+def _address(args: JsonObject, name: str = "address") -> int:
+    value = args.get(name)
+    if not isinstance(value, str) or re.fullmatch(r"0x[0-9a-fA-F]{1,16}", value) is None:
+        raise AgentError(f"{name} must look like 0x1a2b (1 to 16 hex digits)")
+    return int(value, 16)
+
+
+class Agent:
+    def __init__(
+        self,
+        *,
+        debugger: Debugger | None = None,
+        tracer: Tracer | None = None,
+        target_pid: int | None = None,
+        label_of: Callable[[str], str | None] = windows_volume_label,
+        roots: Sequence[str] | None = None,
+        target_dir: str = TARGET_DIR,
+        cdb_path: str = CDB_PATH,
+    ) -> None:
+        self.debugger = debugger
+        self.tracer = tracer
+        self.target_pid = target_pid
+        self._label_of = label_of
+        self._roots = candidate_roots() if roots is None else list(roots)
+        self._target_dir = target_dir
+        self._cdb_path = cdb_path
+
+    def handle(self, request: JsonObject) -> JsonObject:
+        """One request in, one reply out. Never raises: a failure is ``ok: false`` with a short message."""
+        request_id = request.get("id")
+        reply_id = request_id if isinstance(request_id, int) and not isinstance(request_id, bool) else 0
+        try:
+            op = request.get("op")
+            args = request.get("args")
+            if not isinstance(op, str) or not isinstance(args, dict):
+                raise AgentError("a request needs an op (text) and args (an object)")
+            reply = self._dispatch(op, {str(k): v for k, v in args.items()})
+        except AgentError as exc:
+            return {"id": reply_id, "ok": False, "error": str(exc)[:300]}
+        except Exception as exc:  # a bug here must not end the agent: the host sees the type and the session goes on
+            return {"id": reply_id, "ok": False, "error": f"agent failure: {type(exc).__name__}"}
+        return {"id": reply_id, "ok": True, **reply}
+
+    def _dispatch(self, op: str, args: JsonObject) -> JsonObject:
+        if op == "hello":
+            return {"value": {"agent": AGENT_NAME, "version": AGENT_VERSION}}
+        if op == "selftest":
+            return {"value": self._selftest()}
+        if op == "fetch_target":
+            return {"value": fetch_target(self._roots, self._label_of, self._target_dir)}
+        if op == "registers":
+            return {"items": parse_registers(self._debugger().run("r"))}
+        if op == "memory":
+            address = _address(args)
+            size = _integer(args, "size", 1, MAX_MEMORY_BYTES)
+            lines = self._debugger().run(f"db 0x{address:x} L0x{size:x}")
+            return {"value": {"hex": parse_memory(lines, size)}}
+        if op == "stack":
+            offset, limit = _integer(args, "offset", 0, MAX_STACK_DEPTH), _integer(args, "limit", 1, MAX_ITEMS)
+            if offset + limit > MAX_STACK_DEPTH:
+                raise AgentError(f"the stack is read to a depth of {MAX_STACK_DEPTH} frames at most")
+            frames = parse_stack(self._debugger().run(f"k 0n{offset + limit}"))
+            return {"items": frames[offset: offset + limit]}
+        if op == "modules":
+            offset, limit = _integer(args, "offset", 0, 1_000_000), _integer(args, "limit", 1, MAX_ITEMS)
+            wanted = args.get("filter")
+            if wanted is not None and not isinstance(wanted, str):
+                raise AgentError("filter must be text")
+            modules = parse_modules(self._debugger().run("lm"))
+            if wanted:
+                modules = [m for m in modules if wanted.lower() in str(m["name"]).lower()]
+            return {"items": modules[offset: offset + limit]}
+        if op == "trace":
+            address = _address(args)
+            offset, limit = _integer(args, "offset", 0, MAX_TRACE_EVENTS), _integer(args, "limit", 1, MAX_ITEMS)
+            if self.tracer is None or self.target_pid is None:
+                raise AgentError("no debug session")
+            return {"items": self.tracer.events(self.target_pid, address)[offset: offset + limit]}
+        raise AgentError("unknown operation")
+
+    def _debugger(self) -> Debugger:
+        if self.debugger is None:
+            raise AgentError("no debug session")
+        return self.debugger
+
+    def _selftest(self) -> JsonObject:
+        frida_version: str | None = None
+        try:
+            frida_version = str(importlib.import_module("frida").__version__)
+        except ImportError:
+            frida_version = None
+        return {
+            "python": ".".join(str(part) for part in sys.version_info[:3]),
+            "cdb": Path(self._cdb_path).is_file(),
+            "frida": frida_version,
+        }
+
+
+# --------------------------------------------------------------------------- #
+# The serial line
+# --------------------------------------------------------------------------- #
+
+
+class Line(Protocol):
+    def read_line(self, limit: int) -> bytes | None:
+        """The next line without its newline; None at the end. A line over ``limit`` bytes comes back as ``b"\\x00"``."""
+        ...
+
+    def write(self, data: bytes) -> None: ...
+
+
+class SerialLine:
+    """COM1 opened as a file. A read that returns nothing is "no data yet", not the end: the driver's timeouts decide."""
+
+    def __init__(self, path: str = r"\\.\COM1") -> None:
+        self._fd = os.open(path, os.O_RDWR | getattr(os, "O_BINARY", 0))
+        self._buffer = bytearray()
+
+    def read_line(self, limit: int) -> bytes | None:
+        skipping = False
+        while True:
+            newline = self._buffer.find(b"\n")
+            if newline >= 0:
+                line = bytes(self._buffer[:newline]).rstrip(b"\r")
+                del self._buffer[: newline + 1]
+                return b"\x00" if skipping or len(line) > limit else line
+            if len(self._buffer) > limit:
+                self._buffer.clear()
+                skipping = True
+            try:
+                chunk = os.read(self._fd, 512)
+            except OSError:
+                return None
+            if chunk:
+                self._buffer += chunk
+            else:
+                time.sleep(0.01)
+
+    def write(self, data: bytes) -> None:
+        for start in range(0, len(data), WRITE_CHUNK):
+            os.write(self._fd, data[start: start + WRITE_CHUNK])
+
+
+def encode_reply(reply: JsonObject) -> bytes:
+    line = json.dumps(reply, separators=(",", ":")).encode("utf-8") + b"\n"
+    if len(line) > MAX_REPLY_BYTES:
+        line = json.dumps({"id": reply.get("id", 0), "ok": False, "error": "the reply was too large"}).encode("utf-8") + b"\n"
+    return line
+
+
+def serve(agent: Agent, line: Line) -> None:
+    """Answer requests until the line ends. Each request gets exactly one reply."""
+    while True:
+        raw = line.read_line(MAX_REQUEST_BYTES)
+        if raw is None:
+            return
+        if raw == b"\x00":
+            line.write(encode_reply({"id": 0, "ok": False, "error": "the request was too long"}))
+            continue
+        try:
+            parsed: object = json.loads(raw)
+        except ValueError:
+            line.write(encode_reply({"id": 0, "ok": False, "error": "the request is not JSON"}))
+            continue
+        if not isinstance(parsed, dict):
+            line.write(encode_reply({"id": 0, "ok": False, "error": "the request is not an object"}))
+            continue
+        line.write(encode_reply(agent.handle({str(k): v for k, v in parsed.items()})))
+
+
+def main() -> None:
+    serve(Agent(tracer=FridaTracer()), SerialLine())
+
+
+if __name__ == "__main__":
+    main()

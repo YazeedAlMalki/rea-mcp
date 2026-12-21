@@ -530,6 +530,9 @@ def test_doctor_vm_without_a_configured_vm_fails_and_says_what_to_set(tmp_path: 
     assert code == 1 and "REA_VM_NAME" in out
 
 
-def test_doctor_vm_with_an_unusable_setting_fails_with_the_reason(tmp_path: Path) -> None:
+def test_doctor_vm_with_an_unusable_setting_fails_with_the_reason(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # the server's configuration check refuses it first, like every other bad setting (exit 2, the reason on stderr)
     code, out = run_doctor(tmp_path, "--vm", env={"REA_VM_NAME": "-bad"})
-    assert code == 1 and "REA_VM_NAME" in out
+    assert code == 2 and out == "" and "REA_VM_NAME" in capsys.readouterr().err

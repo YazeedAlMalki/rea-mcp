@@ -1,0 +1,317 @@
+"""Phase 12, task 4: the guest agent's own logic (parsing cdb, validating requests, the serial line).
+
+The agent file is standard-library only and runs inside the VM; these tests run it here against a fake debugger.
+The real cdb, Frida and COM1 are checked live in task 12.6.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import stat
+from pathlib import Path
+
+import pytest
+from agent import (
+    MAX_REPLY_BYTES,
+    TARGET_LABEL,
+    Agent,
+    AgentError,
+    CdbProcess,
+    JsonObject,
+    encode_reply,
+    fetch_target,
+    hex_value,
+    parse_memory,
+    parse_modules,
+    parse_registers,
+    parse_stack,
+    serve,
+)
+
+REGISTERS = """\
+rax=0000000000000001 rbx=0000000000000000 rcx=00007ff6e0001000
+rdx=0000000000000002 rsi=0000000000000000 rdi=0000000000000000
+rip=00007ff6e0001230 rsp=000000a1b2c3d4e8 rbp=0000000000000000
+ r8=0000000000000000  r9=0000000000000000 r10=0000000000000000
+iopl=0         nv up ei pl zr na po nc
+cs=0033  ss=002b  ds=002b  es=002b  fs=0053  gs=002b             efl=00000246
+"""
+
+STACK = """\
+ # Child-SP          RetAddr               Call Site
+00 000000a1`b2c3d4e8 00007ff6`e0001260     app!main+0x10
+01 000000a1`b2c3d4f8 00007ffa`11112222     app!__scrt_common_main+0x20
+"""
+
+MODULES = """\
+start             end                 module name
+00007ff6`e0000000 00007ff6`e0020000   app        (deferred)
+00007ffa`11110000 00007ffa`112f0000   ntdll      (pdb symbols)
+"""
+
+
+class FakeDebugger:
+    def __init__(self, **outputs: str) -> None:
+        self.outputs = outputs
+        self.commands: list[str] = []
+
+    def run(self, command: str) -> list[str]:
+        self.commands.append(command)
+        for prefix, text in self.outputs.items():
+            if command.split()[0] == prefix:
+                return text.splitlines()
+        raise AgentError("no such command")
+
+    def close(self) -> None:
+        pass
+
+
+def agent_with(**outputs: str) -> tuple[Agent, FakeDebugger]:
+    debugger = FakeDebugger(**outputs)
+    return Agent(debugger=debugger), debugger
+
+
+def items_of(reply: JsonObject) -> list[JsonObject]:
+    items = reply["items"]
+    assert isinstance(items, list)
+    assert all(isinstance(i, dict) for i in items)
+    return [i for i in items if isinstance(i, dict)]
+
+
+def ask(agent: Agent, op: str, **args: object) -> JsonObject:
+    return agent.handle({"id": 7, "op": op, "args": dict(args)})
+
+
+def test_hex_value_drops_the_cdb_backtick_and_leading_zeros() -> None:
+    assert hex_value("00007ff6`e0001230") == "0x7ff6e0001230"
+    assert hex_value("00000000`00000000") == "0x0"
+
+
+def test_registers_are_parsed_in_a_fixed_order_and_only_known_names() -> None:
+    parsed = parse_registers(REGISTERS.splitlines())
+    names = [str(r["name"]) for r in parsed]
+    assert names[:3] == ["rax", "rbx", "rcx"] and "rip" in names and "efl" in names
+    assert "iopl" not in names
+    assert {"name": "rip", "value": "0x7ff6e0001230"} in parsed
+
+
+def test_stack_frames_are_parsed() -> None:
+    assert parse_stack(STACK.splitlines()) == [
+        {"index": 0, "sp": "0xa1b2c3d4e8", "ret": "0x7ff6e0001260", "site": "app!main+0x10"},
+        {"index": 1, "sp": "0xa1b2c3d4f8", "ret": "0x7ffa11112222", "site": "app!__scrt_common_main+0x20"},
+    ]
+
+
+def test_modules_are_parsed_with_their_size() -> None:
+    parsed = parse_modules(MODULES.splitlines())
+    assert parsed[0] == {"name": "app", "base": "0x7ff6e0000000", "size": 0x20000}
+    assert parsed[1]["name"] == "ntdll"
+
+
+def test_a_memory_dump_becomes_one_hex_string() -> None:
+    dump = ["00007ff6`e0001000  4d 5a 90 00 03 00 00 00-04 00 00 00 ff ff 00 00  MZ.............."]
+    assert parse_memory(dump, 16) == "4d5a90000300000004000000ffff0000"
+
+
+def test_memory_that_could_not_be_read_is_an_error() -> None:
+    with pytest.raises(AgentError, match="could not be read"):
+        parse_memory(["00007ff6`e0001000  ?? ?? ?? ?? ?? ?? ?? ??-?? ?? ?? ?? ?? ?? ?? ??  ????????????????"], 16)
+
+
+def test_the_registers_op_runs_the_fixed_command_and_replies_with_items() -> None:
+    agent, debugger = agent_with(r=REGISTERS)
+    reply = ask(agent, "registers")
+    assert reply["ok"] is True and reply["id"] == 7 and isinstance(reply["items"], list)
+    assert debugger.commands == ["r"]
+
+
+def test_memory_formats_the_command_from_integers_it_parsed_itself() -> None:
+    agent, debugger = agent_with(db="00007ff6`e0001000  41 42 43 44  ABCD")
+    reply = ask(agent, "memory", address="0x7ff6e0001000", size=4)
+    assert reply == {"id": 7, "ok": True, "value": {"hex": "41424344"}}
+    assert debugger.commands == ["db 0x7ff6e0001000 L0x4"]
+
+
+@pytest.mark.parametrize("address", ["7ff6", "0x", "0xzz", "0x1; .shell calc", "0x" + "f" * 17, 4096, None])
+def test_an_address_that_is_not_plain_hex_never_reaches_the_debugger(address: object) -> None:
+    agent, debugger = agent_with(db="")
+    reply = ask(agent, "memory", address=address, size=4)
+    assert reply["ok"] is False and debugger.commands == []
+
+
+@pytest.mark.parametrize("size", [0, -1, 4097, "4", True, None])
+def test_a_size_that_is_not_a_small_whole_number_is_refused(size: object) -> None:
+    agent, debugger = agent_with(db="")
+    assert ask(agent, "memory", address="0x1000", size=size)["ok"] is False and debugger.commands == []
+
+
+def test_the_stack_is_paged_from_the_frames_cdb_printed() -> None:
+    agent, debugger = agent_with(k=STACK)
+    reply = ask(agent, "stack", offset=1, limit=5)
+    assert len(items_of(reply)) == 1
+    assert debugger.commands == ["k 0n6"]
+
+
+def test_a_stack_deeper_than_the_cap_is_refused() -> None:
+    agent, _ = agent_with(k=STACK)
+    assert ask(agent, "stack", offset=990, limit=100)["ok"] is False
+
+
+def test_modules_are_filtered_case_insensitively_and_paged() -> None:
+    agent, _ = agent_with(lm=MODULES)
+    reply = ask(agent, "modules", offset=0, limit=10, filter="NTDLL")
+    assert [m["name"] for m in items_of(reply)] == ["ntdll"]
+
+
+def test_reads_without_a_session_say_so() -> None:
+    agent = Agent()
+    for op, args in (("registers", {}), ("memory", {"address": "0x1", "size": 1}), ("stack", {"offset": 0, "limit": 1}),
+                     ("modules", {"offset": 0, "limit": 1}), ("trace", {"address": "0x1", "offset": 0, "limit": 1})):
+        reply = ask(agent, op, **args)
+        assert reply["ok"] is False and "no debug session" in str(reply["error"])
+
+
+class FakeTracer:
+    def __init__(self) -> None:
+        self.asked: list[tuple[int, int]] = []
+
+    def events(self, pid: int, address: int) -> list[JsonObject]:
+        self.asked.append((pid, address))
+        return [{"seq": n, "thread": 1, "args": [], "retval": None} for n in range(1, 6)]
+
+
+def test_trace_asks_the_tracer_for_one_address_and_pages_the_events() -> None:
+    tracer = FakeTracer()
+    agent = Agent(tracer=tracer, target_pid=1234)
+    reply = ask(agent, "trace", address="0x401000", offset=2, limit=2)
+    assert tracer.asked == [(1234, 0x401000)]
+    assert [e["seq"] for e in items_of(reply)] == [3, 4]
+
+
+def test_an_unknown_operation_or_a_malformed_request_is_an_error_not_a_crash() -> None:
+    agent = Agent()
+    assert ask(agent, "exec", command="calc")["ok"] is False
+    assert agent.handle({"id": 3, "op": 5, "args": {}})["ok"] is False
+    assert agent.handle({"id": "x", "op": "hello", "args": {}})["id"] == 0
+
+
+def test_hello_names_the_agent() -> None:
+    value = ask(Agent(), "hello")["value"]
+    assert isinstance(value, dict) and value["agent"] == "rea-guest-agent"
+
+
+def test_a_bug_inside_the_agent_is_reported_by_type_only() -> None:
+    class Broken:
+        def run(self, command: str) -> list[str]:
+            raise RuntimeError("secret detail C:\\users\\x")
+
+        def close(self) -> None:
+            pass
+
+    reply = Agent(debugger=Broken()).handle({"id": 1, "op": "registers", "args": {}})
+    assert reply["ok"] is False and "RuntimeError" in str(reply["error"]) and "secret" not in str(reply["error"])
+
+
+# ---- fetch_target -----------------------------------------------------------
+
+
+def disc(tmp_path: Path, label: str, content: bytes | None) -> str:
+    root = tmp_path / label
+    root.mkdir()
+    if content is not None:
+        (root / "target.bin").write_bytes(content)
+    return str(root)
+
+
+def test_fetch_target_copies_from_the_labelled_disc_and_makes_the_copy_read_only(tmp_path: Path) -> None:
+    tools = disc(tmp_path, "tools", b"not the target")
+    target = disc(tmp_path, "target", b"MZ" + b"\x00" * 100)
+    labels = {tools: "REA_TOOLS", target: TARGET_LABEL}
+    result = fetch_target([tools, target], labels.get, str(tmp_path / "local"))
+    copy = tmp_path / "local" / "target.bin"
+    assert result == {"sha256": hashlib.sha256(copy.read_bytes()).hexdigest(), "size": 102}
+    assert copy.read_bytes().startswith(b"MZ")
+    assert not copy.stat().st_mode & stat.S_IWRITE
+
+
+def test_fetch_target_replaces_an_earlier_read_only_copy(tmp_path: Path) -> None:
+    target = disc(tmp_path, "target", b"new")
+    (tmp_path / "local").mkdir()
+    old = tmp_path / "local" / "target.bin"
+    old.write_bytes(b"old")
+    old.chmod(stat.S_IREAD)
+    assert fetch_target([target], {target: TARGET_LABEL}.get, str(tmp_path / "local"))["size"] == 3
+
+
+def test_fetch_target_never_reads_a_disc_with_another_label(tmp_path: Path) -> None:
+    other = disc(tmp_path, "other", b"x")
+    with pytest.raises(AgentError, match="no disc labelled"):
+        fetch_target([other], {other: "SOMETHING"}.get, str(tmp_path / "local"))
+    assert not (tmp_path / "local").exists()
+
+
+def test_fetch_target_on_a_disc_without_the_file_says_so(tmp_path: Path) -> None:
+    empty = disc(tmp_path, "target", None)
+    with pytest.raises(AgentError, match="has no target.bin"):
+        fetch_target([empty], {empty: TARGET_LABEL}.get, str(tmp_path / "local"))
+
+
+# ---- the serial line --------------------------------------------------------
+
+
+class ScriptedLine:
+    def __init__(self, lines: list[bytes]) -> None:
+        self.lines = list(lines)
+        self.written: list[bytes] = []
+
+    def read_line(self, limit: int) -> bytes | None:
+        return self.lines.pop(0) if self.lines else None
+
+    def write(self, data: bytes) -> None:
+        self.written.append(data)
+
+
+def test_serve_answers_every_line_exactly_once_and_survives_bad_ones() -> None:
+    line = ScriptedLine([
+        json.dumps({"id": 1, "op": "hello", "args": {}}).encode(),
+        b"\x00",  # a line that was over the cap
+        b"not json",
+        b"[1,2]",
+        json.dumps({"id": 2, "op": "hello", "args": {}}).encode(),
+    ])
+    serve(Agent(), line)
+    replies = [json.loads(w) for w in line.written]
+    assert [r["ok"] for r in replies] == [True, False, False, False, True]
+    assert [r["id"] for r in replies] == [1, 0, 0, 0, 2]
+    assert all(w.endswith(b"\n") and w.count(b"\n") == 1 for w in line.written)
+
+
+def test_a_reply_over_the_cap_is_replaced_by_a_short_error() -> None:
+    big = encode_reply({"id": 4, "ok": True, "items": ["x" * 1000] * 100})
+    assert len(big) < MAX_REPLY_BYTES and json.loads(big) == {"id": 4, "ok": False, "error": "the reply was too large"}
+
+
+def test_cdb_is_driven_through_its_pipes_and_a_silent_debugger_is_stopped() -> None:
+    import sys
+
+    echo = [sys.executable, "-I", "-u", "-c", (
+        "import sys\n"
+        "for line in sys.stdin:\n"
+        "    line = line.strip()\n"
+        "    if line.startswith('.echo'):\n"
+        "        print(line.split(' ', 1)[1], flush=True)\n"
+        "    elif line == 'hello':\n"
+        "        print('world', flush=True)\n"
+    )]
+    process = CdbProcess(echo, timeout_s=10.0)
+    try:
+        assert process.run("hello") == ["world"]
+        assert process.run("hello") == ["world"]
+    finally:
+        process.close()
+    silent = CdbProcess([sys.executable, "-I", "-c", "import time; time.sleep(60)"], timeout_s=0.3)
+    with pytest.raises(AgentError, match="did not answer"):
+        silent.run("r")
+    with pytest.raises(AgentError, match="has ended"):
+        silent.run("r")

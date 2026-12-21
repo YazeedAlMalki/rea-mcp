@@ -38,6 +38,7 @@ from mcp.server.session import ServerSession
 from mcp.server.stdio import stdio_server
 from mcp.shared.exceptions import MCPError
 
+from rea_mcp.adapters.debugger import DebuggerBackend
 from rea_mcp.adapters.ghidra import GhidraBackend
 from rea_mcp.adapters.ghidra_headless import SETTINGS_ENV as HEADLESS_ENV
 from rea_mcp.adapters.ghidra_headless import GhidraHeadlessBackend, HeadlessSettings, SettingsError
@@ -46,6 +47,7 @@ from rea_mcp.adapters.managed import ManagedBackend, ManagedSettings
 from rea_mcp.adapters.triage import SETTINGS_ENV as TRIAGE_ENV
 from rea_mcp.adapters.triage import TriageBackend, TriageSettings
 from rea_mcp.adapters.vm import SETTINGS_ENV as VM_ENV
+from rea_mcp.adapters.vm import VmSettings
 from rea_mcp.adapters.ida_free import IdaFreeBackend
 from rea_mcp.adapters.ida_pro import IdaProBackend
 from rea_mcp.adapters.podman_runner import PodmanScriptRunner
@@ -195,6 +197,7 @@ class ServerConfig:
     headless: HeadlessSettings | None  # None: headless Ghidra is off (the default)
     triage: TriageSettings | None  # None: the sandbox is off, so triage is too
     managed: ManagedSettings | None  # None: the sandbox is off, so managed targets are too
+    vm: VmSettings | None  # None: REA_VM_NAME is not set, so dynamic analysis is off
     knowledge_dir: Path | None
     audit_log: Path | None
     session_id: str | None  # stable id => the durable ledger resumes across restarts
@@ -250,6 +253,7 @@ def load_config(env: Mapping[str, str]) -> ServerConfig:
         headless_settings = HeadlessSettings.from_environ(env)
         triage_settings = TriageSettings.from_environ(env)
         managed_settings = ManagedSettings.from_environ(env, policy.allowed_roots)
+        vm_settings = VmSettings.from_environ(env)
     except SettingsError as exc:
         raise ConfigError(str(exc)) from exc
     sandbox_on = HeadlessSettings.enabled(env)  # one image, one switch: headless Ghidra and triage
@@ -268,6 +272,7 @@ def load_config(env: Mapping[str, str]) -> ServerConfig:
         headless=headless,
         triage=triage_settings if sandbox_on else None,
         managed=managed_settings if sandbox_on else None,
+        vm=vm_settings,
         knowledge_dir=knowledge,
         audit_log=audit,
         session_id=session_id,
@@ -414,6 +419,8 @@ class ReaApp:
             backends.append(TriageBackend(config.triage, environ=env))
         if config.managed is not None:
             backends.append(ManagedBackend(config.managed, environ=env))
+        if config.vm is not None:
+            backends.append(DebuggerBackend(config.vm, environ=env))
         backends.extend(extra_backends)
         self._backends: tuple[DisassemblerBackend, ...] = tuple(backends)  # embedding/test seam: already-constructed, caller-vetted backends
         runner: IsolatedScriptRunner | None = None

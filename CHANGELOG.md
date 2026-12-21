@@ -12,6 +12,13 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   snapshot, checks again and only then starts it headless. New settings `REA_VM_NAME`, `REA_VM_SNAPSHOT` and
   `REA_VBOXMANAGE`.
 - `rea-mcp-doctor --vm`: read-only check of that VM, plus (on Windows) whether the Windows hypervisor is on.
+- Dynamic analysis, read tier (on when `REA_VM_NAME` is set and the VM checks out as sealed): `debug_registers`,
+  `debug_memory`, `debug_stack`, `debug_modules` and `debug_trace` in `rea_query`. They talk to an agent inside the VM
+  over one JSON line per request on the virtual serial port (`rea_mcp.adapters.vm_protocol`: requests 1 KiB at most,
+  replies 64 KiB and 256 items at most, a deadline on every request, no unknown fields). Each record is parsed into a
+  closed model and kept as evidence. A lost link powers the VM off. Before a session exists every read answers "no
+  debug session; start one with debugger_control" (`debugger_control` itself arrives in a later task). The agent
+  (`guest_agent/agent.py`, standard library only) runs cdb and Frida inside the guest.
 
 ## Unreleased (Phase 11)
 

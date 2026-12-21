@@ -152,6 +152,7 @@ class BackendKind(StrEnum):
     GHIDRA_HEADLESS = "ghidra_headless"
     TRIAGE = "triage"
     MANAGED = "managed"
+    DEBUGGER = "debugger"
 
 
 class SecurityTier(StrEnum):
@@ -197,6 +198,12 @@ class Capability(StrEnum):
     # READ_ONLY, managed targets (Phase 11): one tool on one file in the sandbox; only text comes back
     DOTNET_TYPES = "dotnet_types"
     APK_INFO = "apk_info"
+    # READ_ONLY, dynamic analysis (Phase 12): look at a target that runs in the sealed VM; they change nothing in it
+    DEBUG_REGISTERS = "debug_registers"
+    DEBUG_MEMORY = "debug_memory"
+    DEBUG_STACK = "debug_stack"
+    DEBUG_MODULES = "debug_modules"
+    DEBUG_TRACE = "debug_trace"
     # READ_ONLY, evidence engine (local files / decompiled text / the per-session ledger)
     LEDGER_LIST = "ledger_list"
     LEDGER_GET = "ledger_get"
@@ -525,13 +532,60 @@ MANAGED_READ_ARGS: Final = (DotnetTypesArgs, ApkInfoArgs)
 MANAGED_WRITE_ARGS: Final = (AppExtractArgs, DotnetDecompileArgs, JvmDecompileArgs, ApkResourcesArgs, WasmTextArgs)
 MANAGED_ARGS: Final = (*MANAGED_READ_ARGS, *MANAGED_WRITE_ARGS)
 
+class DebugRegistersArgs(StrictModel):
+    """The registers of the stopped thread, from the debug session in the VM."""
+
+    capability: Literal["debug_registers"]
+
+
+class DebugMemoryArgs(StrictModel):
+    """Read ``size`` bytes of the running target's memory at ``address`` (hex dump rows)."""
+
+    capability: Literal["debug_memory"]
+    address: Address
+    size: ByteCount
+
+
+class DebugStackArgs(StrictModel):
+    """The call stack of the stopped thread, innermost frame first."""
+
+    capability: Literal["debug_stack"]
+    cursor: CursorToken | None = None
+    limit: PageLimit = DEFAULT_PAGE_LIMIT
+
+
+class DebugModulesArgs(StrictModel):
+    """The modules loaded in the target, with base address and size."""
+
+    capability: Literal["debug_modules"]
+    filter: ShortText | None = None
+    cursor: CursorToken | None = None
+    limit: PageLimit = DEFAULT_PAGE_LIMIT
+
+
+class DebugTraceArgs(StrictModel):
+    """Calls of the function at ``address``, recorded with their arguments and return value.
+
+    Observation only: the guest installs one fixed logging hook; no script text ever comes from the caller, and
+    nothing the target computes is changed. The first call installs the hook; later calls page what it recorded.
+    """
+
+    capability: Literal["debug_trace"]
+    address: Address
+    cursor: CursorToken | None = None
+    limit: PageLimit = DEFAULT_PAGE_LIMIT
+
+
+DEBUG_READ_ARGS: Final = (DebugRegistersArgs, DebugMemoryArgs, DebugStackArgs, DebugModulesArgs, DebugTraceArgs)
+
 ReadArgs = Annotated[
     ListDatabasesArgs | AddressArgs | DecompileArgs | PagedListArgs | SearchArgs | FindBytesArgs
     | GetBytesArgs | CallgraphArgs | ReadStructArgs
     | SourceOutlineArgs | SourceReadArgs | ScanHotspotsArgs
     | LedgerListArgs | LedgerGetArgs | LedgerSummaryArgs
     | SignatureMatchArgs | FileIdentifyArgs | PeElfInfoArgs | EntropyMapArgs | CapaScanArgs | FlossStringsArgs
-    | YaraScanArgs | DotnetTypesArgs | ApkInfoArgs,
+    | YaraScanArgs | DotnetTypesArgs | ApkInfoArgs
+    | DebugRegistersArgs | DebugMemoryArgs | DebugStackArgs | DebugModulesArgs | DebugTraceArgs,
     Field(discriminator="capability"),
 ]
 
@@ -852,6 +906,7 @@ AnyArgs = (
     | LedgerListArgs | LedgerGetArgs | LedgerSummaryArgs
     | SignatureMatchArgs | FileIdentifyArgs | PeElfInfoArgs | EntropyMapArgs | CapaScanArgs | FlossStringsArgs
     | YaraScanArgs | DotnetTypesArgs | ApkInfoArgs
+    | DebugRegistersArgs | DebugMemoryArgs | DebugStackArgs | DebugModulesArgs | DebugTraceArgs
     | AppExtractArgs | DotnetDecompileArgs | JvmDecompileArgs | ApkResourcesArgs | WasmTextArgs
     | RecordFactArgs | RecordHypothesisArgs | PromoteArgs | RefuteArgs
     | DeclareGapArgs | CloseGapArgs | ImportSarifArgs
@@ -865,7 +920,7 @@ AnyArgs = (
 
 PAGED_ARGS: Final = (
     PagedListArgs, SearchArgs, FindBytesArgs, SourceOutlineArgs, ScanHotspotsArgs, LedgerListArgs,
-    SignatureMatchArgs, *TRIAGE_FILE_ARGS, *MANAGED_READ_ARGS,
+    SignatureMatchArgs, *TRIAGE_FILE_ARGS, *MANAGED_READ_ARGS, DebugStackArgs, DebugModulesArgs, DebugTraceArgs,
 )
 EVIDENCE_CAPABILITIES: Final[frozenset[Capability]] = frozenset({
     Capability.LEDGER_LIST, Capability.LEDGER_GET, Capability.LEDGER_SUMMARY,

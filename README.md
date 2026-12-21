@@ -173,7 +173,7 @@ Bad settings stop startup with a message on stderr; unrecognized `REA_*` names p
 | Tool | Tier | Capabilities | Approval |
 |---|---|---|---|
 | `rea_capabilities` | n/a | Lists every capability, its tier and whether it is enabled now. Takes no arguments; call it first. | none |
-| `rea_query` | read-only (37) | `decompile`, `disasm`, `xrefs_to`, `xrefs_from`, `callees`, `basic_blocks`, `stack_frame`, `function_info`, `callgraph`, `read_struct`, `signature_match`, `list_*`, `search_functions`, `find_regex`, `find_bytes`, `get_bytes`, triage (`file_identify`, `pe_elf_info`, `entropy_map`, `capa_scan`, `floss_strings`, `yara_scan`), managed targets (`dotnet_types`, `apk_info`), `scan_hotspots`, `source_outline`, `source_read`, `ledger_list`, `ledger_get`, `ledger_summary` | none |
+| `rea_query` | read-only (42) | `decompile`, `disasm`, `xrefs_to`, `xrefs_from`, `callees`, `basic_blocks`, `stack_frame`, `function_info`, `callgraph`, `read_struct`, `signature_match`, `list_*`, `search_functions`, `find_regex`, `find_bytes`, `get_bytes`, triage (`file_identify`, `pe_elf_info`, `entropy_map`, `capa_scan`, `floss_strings`, `yara_scan`), managed targets (`dotnet_types`, `apk_info`), dynamic analysis (`debug_registers`, `debug_memory`, `debug_stack`, `debug_modules`, `debug_trace`; need `REA_VM_NAME` and a running debug session), `scan_hotspots`, `source_outline`, `source_read`, `ledger_list`, `ledger_get`, `ledger_summary` | none |
 | `rea_mutate` | mutate-safe (27) | Evidence ledger: `ledger_record_fact`, `ledger_record_hypothesis`, `ledger_promote`, `ledger_refute`, `ledger_declare_gap`, `ledger_close_gap`, `import_sarif`. Database edits: `rename_symbol`, `rename_variable`, `set_comment`, `set_type`, `set_function_prototype`, `set_variable_type`, `declare_type`, `add_bookmark`, `define_function`, `define_code`, `undefine`, `declare_stack_var`, `delete_stack_var`, `open_database`, `close_database`. Managed targets (write a new job folder on disk, not a database; need `REA_EXTRACT_DIR`): `app_extract`, `dotnet_decompile`, `jvm_decompile`, `apk_resources`, `wasm_text` | ledger: none; database edits: user, once per session |
 | `rea_privileged` | privileged (6) | `script_eval` (rootless Podman sandbox); `patch_bytes`, `patch_asm`, `save_database` (headless Ghidra: the sandbox's copy, saved as a new file); `write_memory`, `debugger_control` are planned (no backend) | hard-disabled until the operator enables each one |
 
@@ -183,7 +183,7 @@ The tiers above list every capability the protocol knows. This table is what `re
 supported setup: the sandbox (`REA_GHIDRA_HEADLESS=on`: headless Ghidra and triage, see "Headless Ghidra" and
 "Triage") and GhidraMCP 2.0, plus the built-in evidence engine. The sandbox alone, with the Ghidra GUI closed,
 enables the same set. A test (`tests/test_capability_table.py`) keeps it in step with the code.
-Totals: **58 enabled, 3 disabled until allow-listed, 2 planned, 1 off by default, 1 off until rules are set, 5 off until an extract folder is set.**
+Totals: **58 enabled, 3 disabled until allow-listed, 2 planned, 1 off by default, 1 off until rules are set, 5 off until an extract folder is set, 5 off until a VM is set.**
 The IDA Pro / IDA Free adapters are frozen (kept in the code, not tested or documented as working); nothing in
 this table needs them.
 
@@ -236,6 +236,11 @@ this table needs them.
 | `yara_scan` | read-only | off until rules are set |
 | `dotnet_types` | read-only | enabled |
 | `apk_info` | read-only | enabled |
+| `debug_registers` | read-only | off until a VM is set |
+| `debug_memory` | read-only | off until a VM is set |
+| `debug_stack` | read-only | off until a VM is set |
+| `debug_modules` | read-only | off until a VM is set |
+| `debug_trace` | read-only | off until a VM is set |
 | `rename_symbol` | mutate-safe | enabled |
 | `rename_variable` | mutate-safe | enabled |
 | `set_comment` | mutate-safe | enabled |
