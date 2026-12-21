@@ -27,11 +27,12 @@ from rea_mcp.server import ReaApp, load_config
 ROOT = Path(__file__).resolve().parent.parent
 ROW = re.compile(r"^\| `(?P<name>[a-z_]+)` \| (?P<tier>[a-z-]+) \| (?P<status>[A-Za-z ()-]+) \|$", re.MULTILINE)
 TIERS = {"read-only": "read_only", "mutate-safe": "mutate_safe", "privileged": "privileged_dangerous"}
-PLANNED = {"write_memory", "debugger_control"}  # no adapter (IDA's included) implements these
 ALLOW_LISTED = {"patch_bytes", "patch_asm", "save_database"}  # headless Ghidra; off until the operator allows each
 NEEDS_RULES = {"yara_scan"}  # triage; off until the operator names a folder of their own rules (none are shipped)
 NEEDS_EXTRACT_DIR = {"app_extract", "dotnet_decompile", "jvm_decompile", "apk_resources", "wasm_text"}  # managed targets
-NEEDS_VM = {"debug_registers", "debug_memory", "debug_stack", "debug_modules", "debug_trace"}  # Phase 12; off until REA_VM_NAME is set
+NEEDS_VM_READS = {"debug_registers", "debug_memory", "debug_stack", "debug_modules", "debug_trace"}  # Phase 12; off until REA_VM_NAME is set
+NEEDS_VM_PRIVILEGED = {"write_memory", "debugger_control"}  # ... and, being privileged, the operator's allow-list
+NEEDS_VM = NEEDS_VM_READS | NEEDS_VM_PRIVILEGED
 
 
 def unlocked(tmp_path: Path) -> dict[str, str]:
@@ -108,14 +109,6 @@ def test_headless_ghidra_alone_with_the_gui_closed_enables_the_same_set() -> Non
     assert with_gui == {name for name, entry in ghidra_only({}, gui=False).items() if entry.enabled}
 
 
-def test_planned_capabilities_have_no_backend_and_stay_off_even_when_unlocked(tmp_path: Path) -> None:
-    rows = readme_rows()
-    assert {n for n, (_, s) in rows.items() if s == "planned"} == PLANNED
-    assert not PLANNED & ida_capabilities()
-    entries = ghidra_only(unlocked(tmp_path))
-    assert not any(entries[name].enabled for name in PLANNED)
-
-
 def test_nothing_is_ida_only_any_more() -> None:
     entries = ghidra_only({})
     assert [n for n in sorted(ida_capabilities()) if not entries[n].enabled] == []
@@ -143,11 +136,13 @@ def test_the_managed_writers_stay_off_until_the_operator_names_an_extract_folder
     assert all(ghidra_only({})[name].enabled for name in ("dotnet_types", "apk_info"))
 
 
-def test_the_debug_reads_stay_off_until_the_operator_names_a_vm() -> None:
+def test_dynamic_analysis_stays_off_until_the_operator_names_a_vm(tmp_path: Path) -> None:
     rows = readme_rows()
     assert {n for n, (_, s) in rows.items() if s == "off until a VM is set"} == NEEDS_VM
     assert not any(ghidra_only({})[name].enabled for name in NEEDS_VM)
-    assert all(rows[name][0] == "read-only" for name in NEEDS_VM)
+    assert not any(ghidra_only(unlocked(tmp_path))[name].enabled for name in NEEDS_VM)  # no VM: the allow-list is not enough
+    assert all(rows[name][0] == "read-only" for name in NEEDS_VM_READS)
+    assert all(rows[name][0] == "privileged" for name in NEEDS_VM_PRIVILEGED)
 
 
 def test_script_eval_is_off_by_default_and_only_the_operator_turns_it_on(tmp_path: Path) -> None:
@@ -158,11 +153,11 @@ def test_script_eval_is_off_by_default_and_only_the_operator_turns_it_on(tmp_pat
 
 def test_the_readme_totals_match_the_table() -> None:
     statuses = [status for _, status in readme_rows().values()]
-    counts = (statuses.count("enabled"), statuses.count("disabled until allow-listed"), statuses.count("planned"),
+    counts = (statuses.count("enabled"), statuses.count("disabled until allow-listed"),
               statuses.count("off by default"), statuses.count("off until rules are set"),
               statuses.count("off until an extract folder is set"), statuses.count("off until a VM is set"))
     assert len(statuses) == sum(counts)
-    totals = (f"**{counts[0]} enabled, {counts[1]} disabled until allow-listed, {counts[2]} planned, "
-              f"{counts[3]} off by default, {counts[4]} off until rules are set, "
-              f"{counts[5]} off until an extract folder is set, {counts[6]} off until a VM is set.**")
+    totals = (f"**{counts[0]} enabled, {counts[1]} disabled until allow-listed, "
+              f"{counts[2]} off by default, {counts[3]} off until rules are set, "
+              f"{counts[4]} off until an extract folder is set, {counts[5]} off until a VM is set.**")
     assert totals in (ROOT / "README.md").read_text(encoding="utf-8")

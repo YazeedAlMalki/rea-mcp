@@ -175,7 +175,7 @@ Bad settings stop startup with a message on stderr; unrecognized `REA_*` names p
 | `rea_capabilities` | n/a | Lists every capability, its tier and whether it is enabled now. Takes no arguments; call it first. | none |
 | `rea_query` | read-only (42) | `decompile`, `disasm`, `xrefs_to`, `xrefs_from`, `callees`, `basic_blocks`, `stack_frame`, `function_info`, `callgraph`, `read_struct`, `signature_match`, `list_*`, `search_functions`, `find_regex`, `find_bytes`, `get_bytes`, triage (`file_identify`, `pe_elf_info`, `entropy_map`, `capa_scan`, `floss_strings`, `yara_scan`), managed targets (`dotnet_types`, `apk_info`), dynamic analysis (`debug_registers`, `debug_memory`, `debug_stack`, `debug_modules`, `debug_trace`; need `REA_VM_NAME` and a running debug session), `scan_hotspots`, `source_outline`, `source_read`, `ledger_list`, `ledger_get`, `ledger_summary` | none |
 | `rea_mutate` | mutate-safe (27) | Evidence ledger: `ledger_record_fact`, `ledger_record_hypothesis`, `ledger_promote`, `ledger_refute`, `ledger_declare_gap`, `ledger_close_gap`, `import_sarif`. Database edits: `rename_symbol`, `rename_variable`, `set_comment`, `set_type`, `set_function_prototype`, `set_variable_type`, `declare_type`, `add_bookmark`, `define_function`, `define_code`, `undefine`, `declare_stack_var`, `delete_stack_var`, `open_database`, `close_database`. Managed targets (write a new job folder on disk, not a database; need `REA_EXTRACT_DIR`): `app_extract`, `dotnet_decompile`, `jvm_decompile`, `apk_resources`, `wasm_text` | ledger: none; database edits: user, once per session |
-| `rea_privileged` | privileged (6) | `script_eval` (rootless Podman sandbox); `patch_bytes`, `patch_asm`, `save_database` (headless Ghidra: the sandbox's copy, saved as a new file); `write_memory`, `debugger_control` are planned (no backend) | hard-disabled until the operator enables each one |
+| `rea_privileged` | privileged (6) | `script_eval` (rootless Podman sandbox); `patch_bytes`, `patch_asm`, `save_database` (headless Ghidra: the sandbox's copy, saved as a new file); `debugger_control` and `write_memory` (the debugger VM, Phase 12: they run the target only inside the sealed VM; need `REA_VM_NAME`) | hard-disabled until the operator enables each one |
 
 ### What actually works today (Ghidra only)
 
@@ -183,19 +183,21 @@ The tiers above list every capability the protocol knows. This table is what `re
 supported setup: the sandbox (`REA_GHIDRA_HEADLESS=on`: headless Ghidra and triage, see "Headless Ghidra" and
 "Triage") and GhidraMCP 2.0, plus the built-in evidence engine. The sandbox alone, with the Ghidra GUI closed,
 enables the same set. A test (`tests/test_capability_table.py`) keeps it in step with the code.
-Totals: **58 enabled, 3 disabled until allow-listed, 2 planned, 1 off by default, 1 off until rules are set, 5 off until an extract folder is set, 5 off until a VM is set.**
+Totals: **58 enabled, 3 disabled until allow-listed, 1 off by default, 1 off until rules are set, 5 off until an extract folder is set, 7 off until a VM is set.**
 The IDA Pro / IDA Free adapters are frozen (kept in the code, not tested or documented as working); nothing in
 this table needs them.
 
 - **enabled**: `rea_capabilities` lists it as enabled. Database edits still ask you once per session.
 - **disabled until allow-listed**: implemented by headless Ghidra, hard-disabled until the operator sets
   `REA_PRIVILEGED_OVERRIDE` and names it in `REA_PRIVILEGED_ALLOW`; every attempt is audited.
-- **planned**: no adapter implements it yet. Listed so the protocol is stable; never enabled.
 - **off by default**: implemented, but hard-disabled until the operator turns it on (see `script_eval` below).
 - **off until rules are set**: `yara_scan` needs a folder of the operator's own YARA rules in `REA_YARA_RULES`;
   none are shipped.
 - **off until an extract folder is set**: the five managed-target writers need `REA_EXTRACT_DIR`, a folder
   inside `REA_ALLOWED_ROOTS` that the operator names.
+- **off until a VM is set**: dynamic analysis needs `REA_VM_NAME`, the sealed VirtualBox VM described in
+  `docs/vm-setup.md`, and a VM that `rea-mcp-doctor --vm` passes. The two privileged ones (`write_memory`,
+  `debugger_control`) also need the operator's allow-list, like every privileged capability.
 
 | Capability | Tier | Status |
 |---|---|---|
@@ -270,9 +272,9 @@ this table needs them.
 | `delete_stack_var` | mutate-safe | enabled |
 | `patch_bytes` | privileged | disabled until allow-listed |
 | `patch_asm` | privileged | disabled until allow-listed |
-| `write_memory` | privileged | planned |
+| `write_memory` | privileged | off until a VM is set |
 | `save_database` | privileged | disabled until allow-listed |
-| `debugger_control` | privileged | planned |
+| `debugger_control` | privileged | off until a VM is set |
 | `script_eval` | privileged | off by default |
 
 `script_eval` runs only in the rootless Podman sandbox (no network, read-only input), and only after the operator

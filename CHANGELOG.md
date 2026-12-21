@@ -19,6 +19,14 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   closed model and kept as evidence. A lost link powers the VM off. Before a session exists every read answers "no
   debug session; start one with debugger_control" (`debugger_control` itself arrives in a later task). The agent
   (`guest_agent/agent.py`, standard library only) runs cdb and Frida inside the guest.
+- Dynamic analysis, privileged tier: `debugger_control` (`start`, `continue`, `run_to`, `step_into`, `step_over`, `exit`,
+  and breakpoint add, delete and toggle; `engine` `cdb` or `frida`) and `write_memory` (`space=process`). `start` runs in
+  one fixed order: check the VM, build the read-only disc (the helper reads the target, never the server), restore the
+  clean snapshot and check again, boot, attach the disc, copy the file inside the guest and compare its SHA-256 and size
+  with the helper's (a difference powers the VM off), detach the disc and delete the scratch folder, launch. Every other
+  action checks the VM first and refuses on any problem; `exit` always powers the VM off. `write_memory` and
+  `debugger_control` are no longer "planned" in the capability table: they are off until a VM is set (and, being
+  privileged, until the operator allow-lists them).
 
 ## Unreleased (Phase 11)
 

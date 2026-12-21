@@ -420,7 +420,7 @@ class ReaApp:
         if config.managed is not None:
             backends.append(ManagedBackend(config.managed, environ=env))
         if config.vm is not None:
-            backends.append(DebuggerBackend(config.vm, environ=env))
+            backends.append(DebuggerBackend(config.vm, environ=env, allowed_roots=config.policy.allowed_roots))
         backends.extend(extra_backends)
         self._backends: tuple[DisassemblerBackend, ...] = tuple(backends)  # embedding/test seam: already-constructed, caller-vetted backends
         runner: IsolatedScriptRunner | None = None

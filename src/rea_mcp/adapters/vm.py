@@ -276,6 +276,10 @@ class VmController:
         self._runner = runner
         self._boot_timeout_s = boot_timeout_s
 
+    @property
+    def boot_timeout_s(self) -> float:
+        return self._boot_timeout_s
+
     async def _show(self) -> dict[str, str]:
         result = await self._runner.run("showvminfo", self._settings.name, "--machinereadable")
         if result.exit_code != 0 or not result.stdout.strip():

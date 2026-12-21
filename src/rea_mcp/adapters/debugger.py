@@ -2,8 +2,15 @@
 agent in the guest what the debugger sees.
 
 Task 12.4 is the read tier: ``debug_registers``, ``debug_memory``, ``debug_stack``, ``debug_modules`` and ``debug_trace``.
-They look; none of them runs or changes the target. They need a debug session, which the privileged tier opens
-(``debugger_control start``, task 12.5, through ``adopt_session``); before one exists every read says so.
+They look; none of them runs or changes the target. They need a debug session; before one exists every read says so.
+
+Task 12.5 is the privileged tier: ``debugger_control`` (start, continue, run_to, step_into, step_over, exit and the
+breakpoint actions) and ``write_memory`` (``space=process`` only). ``start`` is the only place a target is ever run, and
+only inside the guest, in this fixed order: ``problems()``; build the read-only disc (the helper, never this process,
+reads the target); ``revert_and_start`` (power off, restore the snapshot, ``problems()`` again on the restored settings,
+start headless, wait for the agent's ``hello``); attach the disc; ``fetch_target`` in the guest; compare its SHA-256
+and size with the helper's (a difference powers the VM off); detach the disc and delete the scratch folder; launch.
+Every other action runs ``problems()`` first and refuses on any problem; ``exit`` always powers the VM off.
 
 Two rules, both enforced here:
 
@@ -18,22 +25,34 @@ Two rules, both enforced here:
 
 from __future__ import annotations
 
+import asyncio
+import os
 import time
-from collections.abc import Callable, Mapping
-from typing import Annotated, Final, Protocol
+from collections.abc import Awaitable, Callable, Mapping
+from pathlib import Path
+from typing import Annotated, Final, Literal, Protocol
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, StringConstraints, ValidationError
 
 from rea_mcp.adapters.base import json_item
 from rea_mcp.adapters.podman_runner import SubprocessLauncher
 from rea_mcp.adapters.vm import (
+    PIPE_NAME,
     ProcessVBoxRunner,
     VmController,
     VmError,
     VmSettings,
     find_vboxmanage,
 )
-from rea_mcp.adapters.vm_protocol import REQUEST_TIMEOUT_S, ChannelError, Reply
+from rea_mcp.adapters.vm_disc import DiscBuilder, DiscError, PowerShellDiscBuilder, UnsafeTargetName, private_scratch
+from rea_mcp.adapters.vm_protocol import (
+    DEFAULT_OP_TIMEOUTS,
+    REQUEST_TIMEOUT_S,
+    ChannelError,
+    FdTransport,
+    Reply,
+    VmChannel,
+)
 from rea_mcp.core.models import (
     DEBUG_READ_ARGS,
     BackendItem,
@@ -42,24 +61,33 @@ from rea_mcp.core.models import (
     Capability,
     DebugMemoryArgs,
     DebugModulesArgs,
+    DebuggerControlArgs,
     DebugStackArgs,
     DebugTraceArgs,
     ErrorCategory,
+    WriteMemoryArgs,
 )
 from rea_mcp.core.paging import GenerationCounter, window
 from rea_mcp.core.router import BackendCall, BackendError, RefusedError, UnsupportedOperationError
 
-__all__ = ["DEBUG_READ_CAPABILITIES", "PAGE_CAP", "DebuggerBackend", "GuestLink"]
+__all__ = ["DEBUG_CONTROL_CAPABILITIES", "DEBUG_READ_CAPABILITIES", "PAGE_CAP", "DebuggerBackend", "GuestLink", "LinkFactory"]
 
 DEBUG_READ_CAPABILITIES: Final[frozenset[Capability]] = frozenset({
     Capability.DEBUG_REGISTERS, Capability.DEBUG_MEMORY, Capability.DEBUG_STACK, Capability.DEBUG_MODULES,
     Capability.DEBUG_TRACE,
 })
+DEBUG_CONTROL_CAPABILITIES: Final[frozenset[Capability]] = frozenset({Capability.DEBUGGER_CONTROL, Capability.WRITE_MEMORY})
 PAGE_CAP: Final = 200  # records per call, whatever limit was asked; the guest is asked for one more to prove there are more
 NO_SESSION: Final = "no debug session; start one with debugger_control"
 _RECHECK_S: Final = 60.0
 _CALL_MARGIN_S: Final = 15.0
 _ROW: Final = 16
+_FETCH_TIMEOUT_S: Final = 600.0  # the same bound as the channel's fetch_target
+_LAUNCH_TIMEOUT_S: Final = 60.0
+_CONTROL_TIMEOUT_S: Final = 45.0  # a run to the next stop; the agent breaks in on its own before this
+_WRITE_TIMEOUT_S: Final = 30.0
+_EXIT_ASK_S: Final = 10.0
+_AGENT_NAME: Final = "rea-guest-agent"
 
 
 class GuestLink(Protocol):
@@ -68,6 +96,25 @@ class GuestLink(Protocol):
     async def request(self, op: str, **fields: JsonValue) -> Reply: ...
 
     async def close(self) -> None: ...
+
+
+LinkFactory = Callable[[], Awaitable[GuestLink]]
+
+
+def pipe_link_factory(boot_timeout_s: float) -> LinkFactory:
+    """Opens the VM's serial pipe. Unverified against the real VM until the live checks (task 12.6): the spike saw this
+    pipe refuse a client after one failed open, so a failure here is reported, not retried."""
+
+    async def open_link() -> GuestLink:
+        flags = os.O_RDWR | getattr(os, "O_BINARY", 0)
+        fd = await asyncio.to_thread(os.open, PIPE_NAME, flags)
+        timeouts = {
+            **DEFAULT_OP_TIMEOUTS, "hello": boot_timeout_s, "launch": _LAUNCH_TIMEOUT_S, "control": _CONTROL_TIMEOUT_S,
+            "write_memory": _WRITE_TIMEOUT_S,
+        }
+        return VmChannel(FdTransport(fd, fd), op_timeouts=timeouts)
+
+    return open_link
 
 
 # --------------------------------------------------------------------------- #
@@ -115,6 +162,22 @@ class TraceRecord(_Record):
     retval: HexValue | None
 
 
+class ControlState(_Record):
+    """What ``launch`` and ``control`` answer: the target's state and where it stopped."""
+
+    state: Literal["stopped", "running", "exited"]
+    pc: HexValue | None = None
+
+
+class CopyReport(_Record):
+    sha256: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+    size: Count
+
+
+class WriteReport(_Record):
+    written: Count
+
+
 # --------------------------------------------------------------------------- #
 # The backend
 # --------------------------------------------------------------------------- #
@@ -129,6 +192,10 @@ class DebuggerBackend:
         controller: VmController | None = None,
         clock: Callable[[], float] = time.monotonic,
         recheck_s: float = _RECHECK_S,
+        disc_builder: DiscBuilder | None = None,
+        link_factory: LinkFactory | None = None,
+        scratch_base: Path | None = None,
+        allowed_roots: tuple[Path, ...] = (),
     ) -> None:
         self._settings = settings
         self._clock = clock
@@ -142,6 +209,14 @@ class DebuggerBackend:
             else:
                 controller = VmController(settings, ProcessVBoxRunner(str(vboxmanage), SubprocessLauncher(), env))
         self._controller = controller
+        env_copy = dict(environ or {})
+        self._disc_builder: DiscBuilder = disc_builder or PowerShellDiscBuilder(
+            SubprocessLauncher(), allowed_roots=allowed_roots, env=env_copy
+        )
+        boot = controller.boot_timeout_s if controller is not None else 120.0
+        self._boot_timeout_s = boot
+        self._link_factory: LinkFactory = link_factory or pipe_link_factory(boot)
+        self._scratch_base = scratch_base
         self._session: GuestLink | None = None
         self._generation = GenerationCounter()
         self._ready = False
@@ -160,9 +235,11 @@ class DebuggerBackend:
         return self._problems
 
     def supports(self, capability: Capability) -> bool:
-        return self._ready and capability in DEBUG_READ_CAPABILITIES
+        return self._ready and (capability in DEBUG_READ_CAPABILITIES or capability in DEBUG_CONTROL_CAPABILITIES)
 
     def timeout_for(self, capability: Capability) -> float:
+        if capability is Capability.DEBUGGER_CONTROL:  # boot, copy the target, launch; each step has its own bound inside
+            return self._boot_timeout_s + _FETCH_TIMEOUT_S + _LAUNCH_TIMEOUT_S + 6 * _CALL_MARGIN_S
         return REQUEST_TIMEOUT_S + _CALL_MARGIN_S  # the channel gives up first and powers the VM off
 
     async def start(self) -> None:
@@ -205,10 +282,11 @@ class DebuggerBackend:
         if link is not None:
             await link.close()
 
-    async def _lose(self, reason: str) -> None:
+    async def _lose(self, reason: str, *, strict: bool = False) -> None:
         """Fail closed: drop the session, close the link and power the VM off, whatever else goes wrong.
 
-        ``reason`` is for the caller's message; nothing here depends on it.
+        ``reason`` is for the caller's message; nothing here depends on it. A VM that could not be powered off is
+        reported only when ``strict`` (``exit``); elsewhere the original failure is the one the caller must see.
         """
         link, self._session = self._session, None
         self._generation.bump()
@@ -220,8 +298,9 @@ class DebuggerBackend:
         if self._controller is not None:
             try:
                 await self._controller.stop()
-            except VmError:
-                pass
+            except VmError as exc:
+                if strict:
+                    raise BackendError(f"the VM could not be powered off: {exc}") from exc
 
     # ---- reads --------------------------------------------------------------
 
@@ -230,6 +309,10 @@ class DebuggerBackend:
         if not self.supports(call.capability):
             raise UnsupportedOperationError(f"the debugger cannot {call.capability.value}")
         args = call.args
+        if isinstance(args, DebuggerControlArgs):
+            return await self._control(args, call.resolved_path)
+        if isinstance(args, WriteMemoryArgs):
+            return await self._write_memory(args)
         if not isinstance(args, DEBUG_READ_ARGS):
             raise UnsupportedOperationError(f"the debugger cannot {call.capability.value}")
         link = self._session
@@ -301,3 +384,127 @@ class DebuggerBackend:
             ascii_part = "".join(chr(b) if 0x20 <= b < 0x7F else "." for b in chunk).ljust(_ROW)
             items.append(BackendItem(label=address, text=f"{address}  {hex_part}  |{ascii_part}|", channel="artifact"))
         return BackendResult(items=tuple(items), next_offset=None, generation=self._generation.value)
+
+    # ---- the privileged tier ------------------------------------------------
+
+    def _state_result(self, action: str, report: ControlState | None, **extra: JsonValue) -> BackendResult:
+        record: dict[str, JsonValue] = {"action": action, **extra}
+        record["state"] = "powered_off" if report is None else report.state
+        record["pc"] = None if report is None else report.pc
+        return BackendResult(items=(json_item(record, 0, "artifact"),), next_offset=None, generation=self._generation.value)
+
+    async def _require_sealed(self) -> None:
+        """Every privileged action looks at the VM first. A session cannot outlive a VM that stopped being sealed."""
+        found = await self._check()
+        if not found:
+            return
+        self._problems, self._ready = tuple(found), False
+        if self._session is not None:
+            await self._lose("the VM is no longer sealed")
+        raise RefusedError(ErrorCategory.INVALID_STATE, "the VM is no longer sealed: " + "; ".join(found[:2]))
+
+    def _require_session(self) -> GuestLink:
+        if self._session is None:
+            raise RefusedError(ErrorCategory.INVALID_STATE, NO_SESSION)
+        return self._session
+
+    async def _control(self, args: DebuggerControlArgs, target: Path | None) -> BackendResult:
+        if args.action == "exit":
+            return await self._exit()
+        if args.action == "start":
+            return await self._start(args, target)
+        link = self._require_session()
+        await self._require_sealed()
+        fields: dict[str, JsonValue] = {"action": args.action}
+        if args.address is not None:
+            fields["address"] = f"0x{args.address:x}"
+        reply = await self._ask(link, "control", **fields)
+        return self._state_result(args.action, self._report(reply, ControlState, "control"))
+
+    @staticmethod
+    def _report[R: _Record](reply: Reply, model: type[R], what: str) -> R:
+        try:
+            return model.model_validate(dict(reply.value))
+        except ValidationError:  # never echo it: it came from the guest
+            raise BackendError(f"the guest sent a malformed {what} reply") from None
+
+    async def _exit(self) -> BackendResult:
+        link = self._session
+        if link is not None:
+            try:
+                async with asyncio.timeout(_EXIT_ASK_S):
+                    await link.request("control", action="exit")
+            except (ChannelError, TimeoutError, OSError):
+                pass  # a debugger that does not answer is why the VM is powered off
+        await self._lose("exit", strict=True)
+        return self._state_result("exit", None)
+
+    async def _write_memory(self, args: WriteMemoryArgs) -> BackendResult:
+        if args.space != "process":
+            raise RefusedError(ErrorCategory.INVALID_REQUEST, "the debugger writes only to the process (space=process)")
+        link = self._require_session()
+        if self._controller is not None:
+            try:
+                state = await self._controller.state()
+            except VmError as exc:
+                raise BackendError(str(exc)) from exc
+            if state != "running":
+                await self._lose("the VM is not running")
+                raise RefusedError(ErrorCategory.INVALID_STATE, "the VM is not running; the debug session ended")
+        await self._require_sealed()
+        data = args.data.lower()
+        reply = await self._ask(link, "write_memory", address=f"0x{args.address:x}", data=data)
+        report = self._report(reply, WriteReport, "write")
+        if report.written != len(data) // 2:
+            raise BackendError("the guest wrote fewer bytes than asked: the target's memory may be partly changed")
+        record: dict[str, JsonValue] = {"address": f"0x{args.address:x}", "written": report.written}
+        return BackendResult(items=(json_item(record, 0, "artifact"),), next_offset=None, generation=self._generation.value)
+
+    async def _start(self, args: DebuggerControlArgs, target: Path | None) -> BackendResult:
+        if self._session is not None:
+            raise RefusedError(ErrorCategory.INVALID_STATE, "a debug session is already open; end it with exit first")
+        if target is None or self._controller is None:
+            raise RefusedError(ErrorCategory.INVALID_REQUEST, "start needs the target file the server resolved")
+        controller = self._controller
+        await self._require_sealed()
+        links: list[GuestLink] = []
+
+        async def wait_ready() -> None:
+            link = await self._link_factory()
+            links.append(link)
+            hello = await link.request("hello")
+            if hello.value.get("agent") != _AGENT_NAME:
+                raise BackendError("the program in the VM did not identify itself as the rea agent")
+
+        try:
+            with private_scratch(self._scratch_base) as scratch:
+                disc = await self._disc_builder.build(target, scratch)  # nothing of the VM is touched until this works
+                try:
+                    await controller.revert_and_start(wait_ready)
+                    link = links[0]
+                    await controller.attach_disc(disc.iso)
+                    copy = self._report(await link.request( "fetch_target"), CopyReport, "copy")
+                    if copy.sha256 != disc.sha256 or copy.size != disc.size:
+                        raise BackendError("the copy inside the VM does not match the file that was sent")
+                    await controller.detach_disc()
+                    reply = await link.request( "launch", engine=args.engine)
+                    report = self._report(reply, ControlState, "launch")
+                except BaseException:
+                    await asyncio.shield(self._abort_start(links))  # power off before the disc file is deleted
+                    raise
+        except (DiscError, UnsafeTargetName, VmError, ChannelError) as exc:
+            raise BackendError(str(exc)) from exc
+        self.adopt_session(links[0])
+        return self._state_result("start", report, engine=args.engine)
+
+    async def _abort_start(self, links: list[GuestLink]) -> None:
+        for link in links:
+            try:
+                await link.close()
+            except (ChannelError, OSError):
+                pass
+        if self._controller is not None:
+            try:
+                await self._controller.stop()
+            except VmError:
+                pass

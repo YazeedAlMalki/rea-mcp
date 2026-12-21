@@ -14,9 +14,11 @@ What it does (Phase 12, task 12.4)::
     stack         the call stack, paged                      (cdb: k)
     modules       the loaded modules, paged and filtered     (cdb: lm)
     trace         calls of one function, paged               (Frida: one fixed logging hook)
+    launch        run the local copy of the target           (cdb: starts it under the debugger; frida: spawns it suspended)
+    control       continue, run_to, step_into, step_over, breakpoints, exit
+    write_memory  change bytes of the running target         (cdb: eb, then db to read them back)
 
-Opening a debug session (starting the target under cdb) is task 12.5 and is not here: the reads need a ``Debugger`` and,
-for ``trace``, a target process id, which the session sets.
+The target is run only by ``launch``, only from the copy ``fetch_target`` made, and only inside this VM.
 
 The host is trusted by the guest only as far as it must be: every number is checked and turned into text by this
 program, so nothing in a request becomes part of a debugger command except integers it formatted itself. A reply is
@@ -31,6 +33,7 @@ import json
 import os
 import queue
 import re
+import signal
 import stat
 import subprocess
 import sys
@@ -54,6 +57,10 @@ TARGET_DIR: Final = r"C:\rea-target"
 TARGET_NAME: Final = "target.bin"
 TARGET_LABEL: Final = "REA_TARGET"
 COMMAND_TIMEOUT_S: Final = 20.0
+RUN_FOR_S: Final = 25.0  # ``continue`` and ``run_to`` run this long at most, then break in (the host waits 45 s)
+BREAK_IN_WAIT_S: Final = 8.0
+MAX_WRITE_BYTES: Final = 256
+WRITE_CHUNK_BYTES: Final = 32
 _CHUNK: Final = 1 << 20
 
 REGISTER_NAMES: Final = (
@@ -63,6 +70,7 @@ REGISTER_NAMES: Final = (
 _REGISTER_PAIR: Final = re.compile(r"\b([a-z][a-z0-9]*)=([0-9a-f`]+)\b")
 _FRAME: Final = re.compile(r"^\s*([0-9a-f]{2,4})\s+([0-9a-f]{8}`[0-9a-f]{8})\s+([0-9a-f]{8}`[0-9a-f]{8})\s+(.+?)\s*$")
 _MODULE: Final = re.compile(r"^\s*([0-9a-f]{8}`[0-9a-f]{8})\s+([0-9a-f]{8}`[0-9a-f]{8})\s+(\S+)")
+_EXITED: Final = re.compile(r"\bexited with code\b", re.IGNORECASE)
 _DUMP_ROW: Final = re.compile(r"^\s*[0-9a-f]{8}`[0-9a-f]{8}\s+((?:[0-9a-f]{2}[ -]){0,15}[0-9a-f]{2})(?:\s|$)")
 
 JsonObject = dict[str, object]
@@ -131,7 +139,10 @@ def parse_memory(lines: Iterable[str], size: int) -> str:
 
 
 class Debugger(Protocol):
-    def run(self, command: str) -> list[str]: ...
+    def run(self, command: str, *, run_for_s: float | None = None) -> list[str]:
+        """The output of one command. ``run_for_s`` is for commands that run the target: when that long has passed
+        without a stop, the debugger is broken into and the output so far is returned."""
+        ...
 
     def close(self) -> None: ...
 
@@ -148,6 +159,7 @@ class CdbProcess:
         self._process = subprocess.Popen(
             list(argv), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding="utf-8", errors="replace", bufsize=1,
+            creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),  # so Ctrl+Break reaches cdb alone
         )
         self._lines: queue.Queue[str | None] = queue.Queue()
         self._counter = 0
@@ -162,7 +174,7 @@ class CdbProcess:
             self._lines.put(line.rstrip("\r\n"))
         self._lines.put(None)
 
-    def run(self, command: str) -> list[str]:
+    def run(self, command: str, *, run_for_s: float | None = None) -> list[str]:
         stdin = self._process.stdin
         if stdin is None or self._process.poll() is not None:
             raise AgentError("the debugger has ended")
@@ -174,11 +186,18 @@ class CdbProcess:
         except OSError as exc:
             raise AgentError("the debugger has ended") from exc
         out: list[str] = []
-        deadline = time.monotonic() + self._timeout_s
+        deadline = time.monotonic() + (self._timeout_s if run_for_s is None else run_for_s)
+        broke_in = False
         while True:
             try:
                 line = self._lines.get(timeout=max(deadline - time.monotonic(), 0.0))
             except queue.Empty:
+                if run_for_s is not None and not broke_in:
+                    # still running: stop the target where it is, as Ctrl+Break does at a console
+                    broke_in = True
+                    deadline = time.monotonic() + BREAK_IN_WAIT_S
+                    self._process.send_signal(getattr(signal, "CTRL_BREAK_EVENT", signal.SIGINT))
+                    continue
                 self.close()
                 raise AgentError(f"the debugger did not answer within {self._timeout_s:g} s and was stopped") from None
             if line is None:
@@ -210,6 +229,14 @@ Interceptor.attach(ptr("0x%x"), {
 """
 
 
+class Spawner(Protocol):
+    def spawn(self, path: str) -> int:
+        """Start the program suspended and answer its process id."""
+        ...
+
+    def resume(self, pid: int) -> None: ...
+
+
 class FridaTracer:
     """Logs the arguments and the return value of calls to one function. The hook is this fixed script with one
     integer filled in; the target's behaviour is not changed and no script text ever comes from the host."""
@@ -218,6 +245,13 @@ class FridaTracer:
         self._recorded: dict[tuple[int, int], list[JsonObject]] = {}
         self._sessions: dict[int, object] = {}
         self._lock = threading.Lock()
+
+    def spawn(self, path: str) -> int:
+        frida = importlib.import_module("frida")
+        return int(frida.spawn([path]))
+
+    def resume(self, pid: int) -> None:
+        importlib.import_module("frida").resume(pid)
 
     def events(self, pid: int, address: int) -> list[JsonObject]:
         key = (pid, address)
@@ -324,6 +358,11 @@ def _address(args: JsonObject, name: str = "address") -> int:
     return int(value, 16)
 
 
+_ACTIONS: Final = frozenset({
+    "continue", "run_to", "step_into", "step_over", "exit", "add_breakpoint", "delete_breakpoint", "toggle_breakpoint",
+})
+
+
 class Agent:
     def __init__(
         self,
@@ -331,6 +370,8 @@ class Agent:
         debugger: Debugger | None = None,
         tracer: Tracer | None = None,
         target_pid: int | None = None,
+        start_cdb: Callable[[str], Debugger] | None = None,
+        spawner: Spawner | None = None,
         label_of: Callable[[str], str | None] = windows_volume_label,
         roots: Sequence[str] | None = None,
         target_dir: str = TARGET_DIR,
@@ -343,6 +384,11 @@ class Agent:
         self._roots = candidate_roots() if roots is None else list(roots)
         self._target_dir = target_dir
         self._cdb_path = cdb_path
+        self._start_cdb = start_cdb or (lambda path: CdbProcess([cdb_path, path]))
+        self._spawner = spawner
+        self._engine: str | None = None
+        self._breakpoints: dict[int, tuple[int, bool]] = {}  # address -> (id this agent chose, enabled)
+        self._next_breakpoint = 0
 
     def handle(self, request: JsonObject) -> JsonObject:
         """One request in, one reply out. Never raises: a failure is ``ok: false`` with a short message."""
@@ -389,6 +435,12 @@ class Agent:
             if wanted:
                 modules = [m for m in modules if wanted.lower() in str(m["name"]).lower()]
             return {"items": modules[offset: offset + limit]}
+        if op == "launch":
+            return {"value": self._launch(args)}
+        if op == "control":
+            return {"value": self._control(args)}
+        if op == "write_memory":
+            return {"value": self._write_memory(args)}
         if op == "trace":
             address = _address(args)
             offset, limit = _integer(args, "offset", 0, MAX_TRACE_EVENTS), _integer(args, "limit", 1, MAX_ITEMS)
@@ -399,8 +451,110 @@ class Agent:
 
     def _debugger(self) -> Debugger:
         if self.debugger is None:
+            if self._engine == "frida":
+                raise AgentError("this session uses engine frida; the debugger reads and steps need engine cdb")
             raise AgentError("no debug session")
         return self.debugger
+
+    def _local_target(self) -> str:
+        return os.path.join(self._target_dir, TARGET_NAME)
+
+    def _launch(self, args: JsonObject) -> JsonObject:
+        engine = args.get("engine")
+        if engine not in ("cdb", "frida"):
+            raise AgentError("engine must be cdb or frida")
+        if self._engine is not None:
+            raise AgentError("a target is already running; exit it first")
+        path = self._local_target()
+        if engine == "cdb":
+            debugger = self._start_cdb(path)
+            self.debugger = debugger
+            self._engine = "cdb"
+            return self._where(debugger.run("r"))
+        if self._spawner is None:
+            raise AgentError("frida is not available in this guest")
+        self.target_pid = self._spawner.spawn(path)
+        self._engine = "frida"
+        return {"state": "stopped", "pc": None}
+
+    @staticmethod
+    def _where(registers: Iterable[str]) -> JsonObject:
+        pc = next((r["value"] for r in parse_registers(registers) if r["name"] == "rip"), None)
+        return {"state": "stopped", "pc": pc}
+
+    def _stopped_or_exited(self, output: list[str]) -> JsonObject:
+        if any(_EXITED.search(line) for line in output):
+            return {"state": "exited", "pc": None}
+        return self._where(self._debugger().run("r"))
+
+    def _control(self, args: JsonObject) -> JsonObject:
+        action = args.get("action")
+        if not isinstance(action, str) or action not in _ACTIONS:
+            raise AgentError("unknown action")
+        if self._engine is None:
+            raise AgentError("no debug session")
+        if action == "exit":
+            self._end()
+            return {"state": "exited", "pc": None}
+        if self._engine == "frida":
+            if action != "continue":
+                raise AgentError(f"{action} needs engine cdb; frida only traces")
+            if self._spawner is None or self.target_pid is None:
+                raise AgentError("no debug session")
+            self._spawner.resume(self.target_pid)
+            return {"state": "running", "pc": None}
+        debugger = self._debugger()
+        if action == "continue":
+            return self._stopped_or_exited(debugger.run("g", run_for_s=RUN_FOR_S))
+        if action == "run_to":
+            return self._stopped_or_exited(debugger.run(f"g 0x{_address(args):x}", run_for_s=RUN_FOR_S))
+        if action in ("step_into", "step_over"):
+            return self._stopped_or_exited(debugger.run("t" if action == "step_into" else "p"))
+        return self._breakpoint(debugger, action, _address(args))
+
+    def _breakpoint(self, debugger: Debugger, action: str, address: int) -> JsonObject:
+        known = self._breakpoints.get(address)
+        if action == "add_breakpoint":
+            if known is not None:
+                raise AgentError("a breakpoint is already set there")
+            number = self._next_breakpoint
+            self._next_breakpoint += 1
+            debugger.run(f"bp{number} 0x{address:x}")
+            self._breakpoints[address] = (number, True)
+        else:
+            if known is None:
+                raise AgentError("no breakpoint is set there")
+            number, enabled = known
+            if action == "delete_breakpoint":
+                debugger.run(f"bc{number}")
+                del self._breakpoints[address]
+            else:
+                debugger.run(f"bd{number}" if enabled else f"be{number}")
+                self._breakpoints[address] = (number, not enabled)
+        return self._where(debugger.run("r"))
+
+    def _end(self) -> None:
+        if self.debugger is not None:
+            self.debugger.close()
+        self.debugger = None
+        self.target_pid = None
+        self._engine = None
+        self._breakpoints = {}
+
+    def _write_memory(self, args: JsonObject) -> JsonObject:
+        debugger = self._debugger()  # the same refusals as the reads: no session, or not engine cdb
+        address = _address(args)
+        data = args.get("data")
+        if not isinstance(data, str) or re.fullmatch(r"(?:[0-9a-fA-F]{2}){1,%d}" % MAX_WRITE_BYTES, data) is None:
+            raise AgentError(f"data must be 1 to {MAX_WRITE_BYTES} bytes as plain hex")
+        raw = [data[i: i + 2].lower() for i in range(0, len(data), 2)]
+        for start in range(0, len(raw), WRITE_CHUNK_BYTES):
+            chunk = raw[start: start + WRITE_CHUNK_BYTES]
+            debugger.run(f"eb 0x{address + start:x} {' '.join(chunk)}")
+        shown = debugger.run(f"db 0x{address:x} L0x{len(raw):x}")
+        if parse_memory(shown, len(raw)) != "".join(raw):
+            raise AgentError("the bytes did not read back as written")
+        return {"written": len(raw)}
 
     def _selftest(self) -> JsonObject:
         frida_version: str | None = None
@@ -488,7 +642,8 @@ def serve(agent: Agent, line: Line) -> None:
 
 
 def main() -> None:
-    serve(Agent(tracer=FridaTracer()), SerialLine())
+    frida_tools = FridaTracer()
+    serve(Agent(tracer=frida_tools, spawner=frida_tools), SerialLine())
 
 
 if __name__ == "__main__":

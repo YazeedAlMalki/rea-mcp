@@ -34,6 +34,7 @@ from pydantic import ValidationError
 from rea_mcp.core.models import (
     AddressArgs,
     AnyArgs,
+    DebuggerControlArgs,
     DecompileArgs,
     DecompileTarget,
     EVIDENCE_CAPABILITIES,
@@ -559,6 +560,10 @@ class CapabilityRouter:
                 raise SecurityDenied(ErrorCategory.DENIED_PATH, "input path is not a regular file")
         elif isinstance(args, SaveDatabaseArgs) and args.path is not None:
             resolved = resolve_under_roots(args.path, roots)
+        elif isinstance(args, DebuggerControlArgs) and args.target is not None:
+            resolved = resolve_under_roots(args.target, roots)
+            if not resolved.is_file():  # the file itself is read by the disc helper, never by this process
+                raise SecurityDenied(ErrorCategory.DENIED_PATH, "target is not a regular file")
 
         offset, scope = 0, ""
         if isinstance(args, PAGED_ARGS):

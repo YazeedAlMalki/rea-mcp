@@ -55,16 +55,19 @@ class FakeDebugger:
     def __init__(self, **outputs: str) -> None:
         self.outputs = outputs
         self.commands: list[str] = []
+        self.closed = False
+        self.run_for: list[float | None] = []
 
-    def run(self, command: str) -> list[str]:
+    def run(self, command: str, *, run_for_s: float | None = None) -> list[str]:
         self.commands.append(command)
+        self.run_for.append(run_for_s)
         for prefix, text in self.outputs.items():
             if command.split()[0] == prefix:
                 return text.splitlines()
         raise AgentError("no such command")
 
     def close(self) -> None:
-        pass
+        self.closed = True
 
 
 def agent_with(**outputs: str) -> tuple[Agent, FakeDebugger]:
@@ -203,7 +206,7 @@ def test_hello_names_the_agent() -> None:
 
 def test_a_bug_inside_the_agent_is_reported_by_type_only() -> None:
     class Broken:
-        def run(self, command: str) -> list[str]:
+        def run(self, command: str, *, run_for_s: float | None = None) -> list[str]:
             raise RuntimeError("secret detail C:\\users\\x")
 
         def close(self) -> None:
@@ -315,3 +318,175 @@ def test_cdb_is_driven_through_its_pipes_and_a_silent_debugger_is_stopped() -> N
         silent.run("r")
     with pytest.raises(AgentError, match="has ended"):
         silent.run("r")
+
+
+# ---- launching and controlling the target ----------------------------------
+
+BREAK = """\
+Breakpoint 0 hit
+rax=0000000000000001 rbx=0000000000000000 rcx=0000000000000000 rdx=0000000000000000
+rip=00007ff6e0001240 rsp=000000a1b2c3d4e8 rbp=0000000000000000
+"""
+EXITED = "Process 1234 exited with code 0\nntdll!NtTerminateProcess+0x14:"
+
+
+class Launched:
+    """What the agent starts: a fake cdb per launch and a fake Frida."""
+
+    def __init__(self, **outputs: str) -> None:
+        self.outputs = {"r": REGISTERS, **outputs}
+        self.debuggers: list[FakeDebugger] = []
+        self.paths: list[str] = []
+        self.spawned: list[str] = []
+        self.resumed: list[int] = []
+
+    def start_cdb(self, path: str) -> FakeDebugger:
+        self.paths.append(path)
+        debugger = FakeDebugger(**self.outputs)
+        self.debuggers.append(debugger)
+        return debugger
+
+    def spawn(self, path: str) -> int:
+        self.spawned.append(path)
+        return 4321
+
+    def resume(self, pid: int) -> None:
+        self.resumed.append(pid)
+
+
+def launching(**outputs: str) -> tuple[Agent, Launched]:
+    made = Launched(**outputs)
+    return Agent(start_cdb=made.start_cdb, spawner=made, tracer=FakeTracer(), target_dir="C:\\rea-target"), made
+
+
+def test_launch_starts_cdb_on_the_local_copy_and_reports_where_it_stopped() -> None:
+    agent, made = launching()
+    reply = ask(agent, "launch", engine="cdb")
+    assert reply == {"id": 7, "ok": True, "value": {"state": "stopped", "pc": "0x7ff6e0001230"}}
+    assert made.paths == ["C:\\rea-target\\target.bin"]
+
+
+def test_a_second_launch_is_refused() -> None:
+    agent, made = launching()
+    ask(agent, "launch", engine="cdb")
+    assert ask(agent, "launch", engine="cdb")["ok"] is False and len(made.debuggers) == 1
+
+
+@pytest.mark.parametrize("engine", ["gdb", None, 5, "cdb; calc"])
+def test_an_unknown_engine_is_refused(engine: object) -> None:
+    agent, made = launching()
+    assert ask(agent, "launch", engine=engine)["ok"] is False and made.paths == [] and made.spawned == []
+
+
+def test_launch_with_frida_spawns_the_target_suspended_and_trace_then_has_a_process() -> None:
+    agent, made = launching()
+    reply = ask(agent, "launch", engine="frida")
+    assert reply["value"] == {"state": "stopped", "pc": None} and made.spawned == ["C:\\rea-target\\target.bin"]
+    assert ask(agent, "trace", address="0x401000", offset=0, limit=5)["ok"] is True
+    assert ask(agent, "control", action="continue")["value"] == {"state": "running", "pc": None}
+    assert made.resumed == [4321]
+
+
+def test_with_frida_only_continue_and_exit_exist() -> None:
+    agent, _ = launching()
+    ask(agent, "launch", engine="frida")
+    for action in ("step_into", "step_over"):
+        reply = ask(agent, "control", action=action)
+        assert reply["ok"] is False and "cdb" in str(reply["error"])
+    assert ask(agent, "registers")["ok"] is False  # the cdb reads need engine cdb
+
+
+def test_control_before_launch_says_so() -> None:
+    assert "no debug session" in str(ask(Agent(), "control", action="continue")["error"])
+
+
+@pytest.mark.parametrize("action,command", [("step_into", "t"), ("step_over", "p")])
+def test_stepping_runs_one_cdb_command_and_reads_the_pc(action: str, command: str) -> None:
+    agent, made = launching(t=BREAK, p=BREAK)
+    ask(agent, "launch", engine="cdb")
+    reply = ask(agent, "control", action=action)
+    assert reply["value"] == {"state": "stopped", "pc": "0x7ff6e0001230"}
+    assert made.debuggers[0].commands[-2:] == [command, "r"]
+
+
+def test_continue_runs_for_a_bounded_time_and_reports_an_exit() -> None:
+    agent, made = launching(g=EXITED)
+    ask(agent, "launch", engine="cdb")
+    reply = ask(agent, "control", action="continue")
+    assert reply["value"] == {"state": "exited", "pc": None}
+    debugger = made.debuggers[0]
+    assert debugger.commands[-1] == "g" and debugger.run_for[-1] is not None and 0 < debugger.run_for[-1] <= 30
+
+
+def test_run_to_formats_the_address_itself() -> None:
+    agent, made = launching(g=BREAK)
+    ask(agent, "launch", engine="cdb")
+    ask(agent, "control", action="run_to", address="0x7ff6e0001240")
+    assert made.debuggers[0].commands[-2] == "g 0x7ff6e0001240"
+
+
+def test_breakpoints_get_ids_the_agent_chose_and_can_be_toggled_and_deleted() -> None:
+    agent, made = launching(bp0="", bp1="", bd0="", be0="", bc1="")
+    ask(agent, "launch", engine="cdb")
+    assert ask(agent, "control", action="add_breakpoint", address="0x401000")["ok"] is True
+    assert ask(agent, "control", action="add_breakpoint", address="0x402000")["ok"] is True
+    assert ask(agent, "control", action="add_breakpoint", address="0x401000")["ok"] is False  # already set
+    ask(agent, "control", action="toggle_breakpoint", address="0x401000")
+    ask(agent, "control", action="toggle_breakpoint", address="0x401000")
+    ask(agent, "control", action="delete_breakpoint", address="0x402000")
+    assert ask(agent, "control", action="delete_breakpoint", address="0x402000")["ok"] is False  # gone
+    commands = [c for c in made.debuggers[0].commands if c[:2] in {"bp", "bd", "be", "bc"}]
+    assert commands == ["bp0 0x401000", "bp1 0x402000", "bd0", "be0", "bc1"]
+
+
+@pytest.mark.parametrize("action", ["g; .shell calc", "kill", "", None, 5])
+def test_an_unknown_action_never_reaches_the_debugger(action: object) -> None:
+    agent, made = launching()
+    ask(agent, "launch", engine="cdb")
+    before = list(made.debuggers[0].commands)
+    assert ask(agent, "control", action=action)["ok"] is False and made.debuggers[0].commands == before
+
+
+def test_exit_closes_the_debugger_and_ends_the_session() -> None:
+    agent, made = launching()
+    ask(agent, "launch", engine="cdb")
+    assert ask(agent, "control", action="exit")["ok"] is True
+    assert made.debuggers[0].closed
+    assert "no debug session" in str(ask(agent, "registers")["error"])
+    assert ask(agent, "launch", engine="cdb")["ok"] is True  # a new session is possible
+
+
+def test_write_memory_writes_then_reads_back_to_check() -> None:
+    agent, made = launching(eb="", db="00007ff6`e0001000  90 90 cc  ...")
+    ask(agent, "launch", engine="cdb")
+    reply = ask(agent, "write_memory", address="0x7ff6e0001000", data="9090cc")
+    assert reply == {"id": 7, "ok": True, "value": {"written": 3}}
+    assert made.debuggers[0].commands[-2:] == ["eb 0x7ff6e0001000 90 90 cc", "db 0x7ff6e0001000 L0x3"]
+
+
+def test_a_write_that_does_not_read_back_is_an_error() -> None:
+    agent, _ = launching(eb="", db="00007ff6`e0001000  00 00 00")
+    ask(agent, "launch", engine="cdb")
+    assert "did not read back" in str(ask(agent, "write_memory", address="0x1000", data="9090cc")["error"])
+
+
+@pytest.mark.parametrize("data", ["", "9", "zz", "90 90", "90;q", "90" * 257, 90, None])
+def test_write_data_must_be_plain_hex(data: object) -> None:
+    agent, made = launching(eb="", db="")
+    ask(agent, "launch", engine="cdb")
+    before = list(made.debuggers[0].commands)
+    assert ask(agent, "write_memory", address="0x1000", data=data)["ok"] is False and made.debuggers[0].commands == before
+
+
+def test_write_memory_needs_a_cdb_session() -> None:
+    assert "no debug session" in str(ask(Agent(), "write_memory", address="0x1000", data="90")["error"])
+    agent, _ = launching()
+    ask(agent, "launch", engine="frida")
+    assert ask(agent, "write_memory", address="0x1000", data="90")["ok"] is False
+
+
+def test_the_largest_write_is_split_into_short_cdb_commands() -> None:
+    agent, made = launching(eb="", db="00000000`00001000  " + " ".join(["ab"] * 16))
+    ask(agent, "launch", engine="cdb")
+    agent.handle({"id": 1, "op": "write_memory", "args": {"address": "0x1000", "data": "ab" * 16}})
+    assert all(len(c) < 300 for c in made.debuggers[0].commands)

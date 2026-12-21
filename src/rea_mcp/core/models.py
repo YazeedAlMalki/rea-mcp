@@ -883,14 +883,41 @@ class ScriptEvalArgs(StrictModel):
     justification: Justification
 
 
+_DEBUG_ACTIONS_WITH_ADDRESS: Final = frozenset({"run_to", "add_breakpoint", "delete_breakpoint", "toggle_breakpoint"})
+
+
 class DebuggerControlArgs(StrictModel):
+    """Run the target inside the sealed VM. ``start`` takes the file to run (``target``, under the allowed roots) and
+    the engine (cdb steps and reads; frida only traces); every other action works on the session that ``start`` opened."""
+
     capability: Literal["debugger_control"]
     action: Literal[
         "start", "continue", "run_to", "step_into", "step_over", "exit",
         "add_breakpoint", "delete_breakpoint", "toggle_breakpoint",
     ]
     address: Address | None = None
+    engine: Literal["cdb", "frida"] = "cdb"
+    target: PathText | None = None
     justification: Justification
+
+    @model_validator(mode="after")
+    def _fields_match_the_action(self) -> DebuggerControlArgs:
+        if self.action == "start":
+            if self.target is None:
+                raise ValueError("start needs a target: the file to run inside the VM")
+            if self.address is not None:
+                raise ValueError("start takes no address")
+        else:
+            if self.target is not None:
+                raise ValueError("only start takes a target")
+            if self.engine != "cdb":
+                raise ValueError("only start takes an engine")
+        if self.action in _DEBUG_ACTIONS_WITH_ADDRESS:
+            if self.address is None:
+                raise ValueError(f"{self.action} needs an address")
+        elif self.action != "start" and self.address is not None:
+            raise ValueError(f"{self.action} takes no address")
+        return self
 
 
 PrivilegedArgs = Annotated[

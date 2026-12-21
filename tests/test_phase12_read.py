@@ -398,7 +398,7 @@ def test_a_vm_that_is_not_registered_supports_nothing() -> None:
 def test_other_capabilities_are_never_supported() -> None:
     backend, _ = make_backend()
     asyncio.run(backend.start())
-    assert not backend.supports(Capability.DECOMPILE) and not backend.supports(Capability.DEBUGGER_CONTROL)
+    assert not backend.supports(Capability.DECOMPILE) and not backend.supports(Capability.PATCH_BYTES)
 
 
 def test_an_adapter_added_later_is_noticed_at_the_next_check_and_supports_flips_off() -> None:
