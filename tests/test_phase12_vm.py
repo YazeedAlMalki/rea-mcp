@@ -519,6 +519,16 @@ def test_doctor_vm_reports_a_sealed_vm_with_its_state_and_snapshot() -> None:
     assert "rea-vm" in text and "poweroff" in text and "rea-clean" in text
 
 
+def test_doctor_vm_lists_the_debugger_tools_as_on_only_when_the_vm_is_sealed() -> None:
+    sealed = asyncio.run(doctor.vm_checks(VmSettings(NAME, "rea-clean", None), FakeVBox(), hypervisor=None))
+    listing = next(check for check in sealed if check.name == "vm: debugger tools")
+    assert listing.ok and all(name in listing.detail for name in ("debug_registers", "debugger_control", "write_memory"))
+    assert "available" in listing.detail
+    open_vm = asyncio.run(doctor.vm_checks(VmSettings(NAME, "rea-clean", None), FakeVBox(clean_values() | {"nic1": q("nat")}), hypervisor=None))
+    off = next(check for check in open_vm if check.name == "vm: debugger tools")
+    assert not off.ok and "unavailable" in off.detail
+
+
 def test_doctor_vm_fails_when_the_windows_hypervisor_is_on() -> None:
     checks = asyncio.run(doctor.vm_checks(VmSettings(NAME, "rea-clean", None), FakeVBox(), hypervisor="the Windows hypervisor is on (see docs/vm-setup.md)"))
     bad = [check for check in checks if not check.ok]

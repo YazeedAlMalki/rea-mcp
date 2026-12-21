@@ -56,6 +56,7 @@ from rea_mcp.adapters.vm import (
     find_vboxmanage,
     host_hypervisor_problem,
 )
+from rea_mcp.adapters.debugger import DEBUG_READ_CAPABILITIES
 from rea_mcp.core.models import (
     EVIDENCE_CAPABILITIES,
     BackendResult,
@@ -559,6 +560,11 @@ async def vm_checks(settings: VmSettings, runner: VBoxRunner, *, hypervisor: str
     )
     checks = [Check("vm: isolation", not found, "; ".join(found) or sealed)]
     checks.append(Check("vm: host hypervisor", hypervisor is None, hypervisor or "not in the way of VirtualBox"))
+    names = ", ".join(sorted(c.value for c in (*DEBUG_READ_CAPABILITIES, Capability.DEBUGGER_CONTROL, Capability.WRITE_MEMORY)))
+    if found:
+        checks.append(Check("vm: debugger tools", False, f"unavailable until the VM is sealed: {names}"))
+    else:
+        checks.append(Check("vm: debugger tools", True, f"available (privileged ones also need the allow-list): {names}"))
     return checks
 
 
