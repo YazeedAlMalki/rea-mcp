@@ -88,7 +88,7 @@ failed (a clone, the corpus, a stray non-Markdown file, or an installed-but-unus
 ### `rea-mcp-doctor`
 
 ```
-rea-mcp-doctor [--host-config FILE] [--require-all] [--sandbox] [--verbose] [--timeout SECONDS]
+rea-mcp-doctor [--host-config FILE] [--require-all] [--sandbox] [--vm] [--verbose] [--timeout SECONDS]
 ```
 
 Probes each configured loopback endpoint (the default ports if none is configured), prints a status table
@@ -110,6 +110,13 @@ Windows), what the kernel reports rather than what was asked for: the engine is 
 fails), and both the root filesystem and `/input` are mounted read-only (`/proc/self/mountinfo`). If any of
 these is off the doctor prints `SANDBOX NOT ISOLATED (...)` on stderr and exits `1`; keep `script_eval`
 disabled until it passes.
+
+`--vm` (Phase 12, dynamic analysis) checks the VirtualBox VM named by `REA_VM_NAME` without starting it: it must be
+registered, have its clean snapshot (`REA_VM_SNAPSHOT`, default `rea-clean`), have an empty DVD drive and no extra
+disk, and be sealed from the host and the network. Any network adapter, shared folder, clipboard or drag-and-drop
+sharing, USB or remote display fails the check and is named, as does any serial port other than the one on the
+pipe `\\.\pipe\rea-vm` (COM1, server mode). On Windows it also fails while the Windows hypervisor is on, because
+VirtualBox then froze the evaluation guest (see `docs/vm-setup.md`). Without `REA_VM_NAME`, `--vm` fails and says so.
 
 ### `rea-mcp-convert-txt`
 
@@ -144,6 +151,9 @@ rea-mcp-convert-txt PATH [PATH ...] [--delete-rejected]
 | `REA_BATCH_MAX_FILES` | Most files `open_database` takes from one folder (default 50). |
 | `REA_BATCH_MAX_MB` | Most megabytes those files may add up to (default 500). A batch over either limit is refused before anything starts. |
 | `REA_EXTRACT_DIR` | Absolute folder, inside `REA_ALLOWED_ROOTS`, where `app_extract`, `dotnet_decompile`, `jvm_decompile`, `apk_resources` and `wasm_text` write each job as a new folder (never overwritten). Turns those five on; needs `REA_GHIDRA_HEADLESS=on`. |
+| `REA_VM_NAME` | Name of the VirtualBox VM that dynamic analysis runs in (Phase 12; off when unset). 1-64 letters, digits, `.`, `_`, `-`. Build it as in `docs/vm-setup.md`; `rea-mcp-doctor --vm` checks it. |
+| `REA_VM_SNAPSHOT` | The snapshot restored before every session (default `rea-clean`). |
+| `REA_VBOXMANAGE` | Absolute path of `VBoxManage` if it is not on `PATH` or in the installer's default folder. |
 | `REA_YARA_RULES` | Absolute path of a folder of your own YARA rules (`.yar`, `.yara`); turns on `yara_scan`. None are shipped. A folder with more than 5,000 rule files or 50 MB of them is refused. |
 | `REA_LEDGER_DIR` | Persist ledgers here. Journals are bound to the workspace (BLAKE3 of the normalized roots). |
 | `REA_SESSION_ID` | Stable session id (default `default` when `REA_LEDGER_DIR` is set, else random per process). |

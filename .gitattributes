@@ -1,1 +1,2 @@
 tests/fixtures/ledger/*.jsonl text eol=lf
+src/rea_mcp/vm_helper/*.ps1 text eol=lf
