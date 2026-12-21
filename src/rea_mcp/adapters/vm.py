@@ -63,7 +63,7 @@ _OFF_STATES: Final = frozenset({"poweroff", "aborted", "saved", "aborted-saved"}
 _FIRST_LINE: Final = 160
 _MAX_OUTPUT: Final = 1_048_576
 _COMMAND_TIMEOUT_S: Final = 120.0
-_BOOT_TIMEOUT_S: Final = 120.0
+_BOOT_TIMEOUT_S: Final = 300.0  # measured 2026-12-22: the agent answers about 100 to 120 s after startvm; the first run with 120 s gave up
 _HYPERVISOR_PROBE_S: Final = 30.0
 
 

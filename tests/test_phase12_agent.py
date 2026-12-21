@@ -313,11 +313,33 @@ def test_cdb_is_driven_through_its_pipes_and_a_silent_debugger_is_stopped() -> N
         assert process.run("hello") == ["world"]
     finally:
         process.close()
-    silent = CdbProcess([sys.executable, "-I", "-c", "import time; time.sleep(60)"], timeout_s=0.3)
+    silent = CdbProcess(
+        [sys.executable, "-I", "-c", "import time; time.sleep(60)"], timeout_s=0.3, startup_timeout_s=0.3
+    )
     with pytest.raises(AgentError, match="did not answer"):
         silent.run("r")
     with pytest.raises(AgentError, match="has ended"):
         silent.run("r")
+
+
+def test_the_first_answer_may_take_longer_than_later_ones_because_cdb_is_starting() -> None:
+    import sys
+
+    slow_start = [sys.executable, "-I", "-u", "-c", (
+        "import sys, time\n"
+        "time.sleep(1.0)\n"
+        "for line in sys.stdin:\n"
+        "    line = line.strip()\n"
+        "    if line.startswith('.echo'):\n"
+        "        print(line.split(' ', 1)[1], flush=True)\n"
+        "    elif line == 'hello':\n"
+        "        print('world', flush=True)\n"
+    )]
+    process = CdbProcess(slow_start, timeout_s=0.2, startup_timeout_s=10.0)
+    try:
+        assert process.run("hello") == ["world"]  # 1 s to start, over the 0.2 s a later command gets
+    finally:
+        process.close()
 
 
 # ---- launching and controlling the target ----------------------------------
@@ -490,3 +512,40 @@ def test_the_largest_write_is_split_into_short_cdb_commands() -> None:
     ask(agent, "launch", engine="cdb")
     agent.handle({"id": 1, "op": "write_memory", "args": {"address": "0x1000", "data": "ab" * 16}})
     assert all(len(c) < 300 for c in made.debuggers[0].commands)
+
+
+# ---- selftest ---------------------------------------------------------------
+
+
+def probing(target_dir: str, *, up: frozenset[str] = frozenset()) -> Agent:
+    """An agent whose network probes are fakes: ``up`` lists the "host:port" probes that would connect."""
+    return Agent(
+        connect=lambda host, port: f"{host}:{port}" in up, resolve=lambda name: False,
+        adapters=lambda: ["loopback_0", "ethernet_32768"], physical=lambda: [], target_dir=target_dir, cdb_path=target_dir + "\\none.exe",
+    )
+
+
+def test_selftest_reports_no_network_and_the_adapters(tmp_path: Path) -> None:
+    value = ask(probing(str(tmp_path)), "selftest", hosts=["192.168.1.5"])["value"]
+    assert isinstance(value, dict)
+    assert value["dns"] is False and value["adapters"] == [] and value["interfaces"] == ["loopback_0", "ethernet_32768"]
+    assert value["internet"] == {"1.1.1.1:443": False, "8.8.8.8:53": False, "9.9.9.9:443": False}
+    assert value["hosts"] == {"192.168.1.5:445": False, "192.168.1.5:3389": False}
+    assert value["target_present"] is False and value["target_sha256"] is None
+
+
+def test_selftest_says_when_a_probe_connects(tmp_path: Path) -> None:
+    value = ask(probing(str(tmp_path), up=frozenset({"10.0.2.2:445"})), "selftest", hosts=["10.0.2.2"])["value"]
+    assert isinstance(value, dict) and value["hosts"] == {"10.0.2.2:445": True, "10.0.2.2:3389": False}
+
+
+def test_selftest_hashes_a_target_copy_left_in_the_guest(tmp_path: Path) -> None:
+    (tmp_path / "target.bin").write_bytes(b"MZ-sample")
+    value = ask(probing(str(tmp_path)), "selftest")["value"]
+    assert isinstance(value, dict)
+    assert value["target_present"] is True and value["target_sha256"] == hashlib.sha256(b"MZ-sample").hexdigest()
+
+
+@pytest.mark.parametrize("hosts", ["1.2.3.4", ["1.2.3.4; calc"], ["999.1.1.1"], [5], ["1.1.1.1"] * 17, [""]])
+def test_selftest_refuses_hosts_that_are_not_ipv4_addresses(tmp_path: Path, hosts: object) -> None:
+    assert ask(probing(str(tmp_path)), "selftest", hosts=hosts)["ok"] is False

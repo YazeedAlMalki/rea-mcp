@@ -1,0 +1,68 @@
+﻿============================= test session starts =============================
+platform win32 -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\yazz9\workspace\rea-mcp-phase-10\.venv\Scripts\python.exe
+rootdir: C:\Users\yazz9\workspace\rea-mcp-phase-12
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 10 items
+
+tests/test_phase12_contract.py::test_offline_from_inside_the_vm ERROR    [ 10%]
+tests/test_phase12_contract.py::test_guest_python_and_frida_import_offline ERROR [ 20%]
+tests/test_phase12_contract.py::test_the_target_reaches_the_guest_unchanged ERROR [ 30%]
+tests/test_phase12_contract.py::test_the_host_process_list_never_shows_the_target ERROR [ 40%]
+tests/test_phase12_contract.py::test_the_server_never_opens_the_target_in_a_live_session ERROR [ 50%]
+tests/test_phase12_contract.py::test_a_marker_file_from_session_1_is_gone_in_session_2 ERROR [ 60%]
+tests/test_phase12_contract.py::test_write_or_resume_without_the_allow_list_is_refused_and_audited PASSED [ 70%]
+tests/test_phase12_contract.py::test_doctor_refuses_when_an_adapter_is_attached PASSED [ 80%]
+tests/test_phase12_contract.py::test_doctor_refuses_when_the_serial_port_is_not_in_server_mode PASSED [ 90%]
+tests/test_phase12_contract.py::test_the_saved_vm_info_shows_no_network_and_no_shared_folder PASSED [100%]
+
+=================================== ERRORS ====================================
+______________ ERROR at setup of test_offline_from_inside_the_vm ______________
+tests\test_phase12_contract.py:247: in session_one
+    assert started.status == "ok", started.error
+E   AssertionError: ErrorInfo(category=<ErrorCategory.BACKEND_ERROR: 'backend_error'>, message='the guest agent did not answer within 300 s: the VM was powered off', retryable=False)
+E   assert 'error' == 'ok'
+E     
+E     - ok
+E     + error
+________ ERROR at setup of test_guest_python_and_frida_import_offline _________
+tests\test_phase12_contract.py:247: in session_one
+    assert started.status == "ok", started.error
+E   AssertionError: ErrorInfo(category=<ErrorCategory.BACKEND_ERROR: 'backend_error'>, message='the guest agent did not answer within 300 s: the VM was powered off', retryable=False)
+E   assert 'error' == 'ok'
+E     
+E     - ok
+E     + error
+________ ERROR at setup of test_the_target_reaches_the_guest_unchanged ________
+tests\test_phase12_contract.py:247: in session_one
+    assert started.status == "ok", started.error
+E   AssertionError: ErrorInfo(category=<ErrorCategory.BACKEND_ERROR: 'backend_error'>, message='the guest agent did not answer within 300 s: the VM was powered off', retryable=False)
+E   assert 'error' == 'ok'
+E     
+E     - ok
+E     + error
+_____ ERROR at setup of test_the_host_process_list_never_shows_the_target _____
+tests\test_phase12_contract.py:247: in session_one
+    assert started.status == "ok", started.error
+E   AssertionError: ErrorInfo(category=<ErrorCategory.BACKEND_ERROR: 'backend_error'>, message='the guest agent did not answer within 300 s: the VM was powered off', retryable=False)
+E   assert 'error' == 'ok'
+E     
+E     - ok
+E     + error
+_ ERROR at setup of test_the_server_never_opens_the_target_in_a_live_session __
+tests\test_phase12_contract.py:247: in session_one
+    assert started.status == "ok", started.error
+E   AssertionError: ErrorInfo(category=<ErrorCategory.BACKEND_ERROR: 'backend_error'>, message='the guest agent did not answer within 300 s: the VM was powered off', retryable=False)
+E   assert 'error' == 'ok'
+E     
+E     - ok
+E     + error
+__ ERROR at setup of test_a_marker_file_from_session_1_is_gone_in_session_2 ___
+tests\test_phase12_contract.py:247: in session_one
+    assert started.status == "ok", started.error
+E   AssertionError: ErrorInfo(category=<ErrorCategory.BACKEND_ERROR: 'backend_error'>, message='the guest agent did not answer within 300 s: the VM was powered off', retryable=False)
+E   assert 'error' == 'ok'
+E     
+E     - ok
+E     + error
+=================== 4 passed, 6 errors in 318.45s (0:05:18) ===================

@@ -7,7 +7,8 @@ It answers the server's JSON-line requests on the guest's one serial port (COM1,
 What it does (Phase 12, task 12.4)::
 
     hello         who is answering
-    selftest      what is installed here (Python, cdb, Frida)
+    selftest      what is installed here (Python, cdb, Frida), whether any network is reachable, the adapters,
+                  and whether a target copy from an earlier session is still here
     fetch_target  copy target.bin from the read-only disc to a local read-only file and answer its SHA-256
     registers     the registers of the stopped thread        (cdb: r)
     memory        bytes of the target's memory               (cdb: db)
@@ -34,6 +35,7 @@ import os
 import queue
 import re
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -57,6 +59,7 @@ TARGET_DIR: Final = r"C:\rea-target"
 TARGET_NAME: Final = "target.bin"
 TARGET_LABEL: Final = "REA_TARGET"
 COMMAND_TIMEOUT_S: Final = 20.0
+STARTUP_TIMEOUT_S: Final = 120.0  # the first answer waits for cdb to start: seen taking over 20 s on a cold disk
 RUN_FOR_S: Final = 25.0  # ``continue`` and ``run_to`` run this long at most, then break in (the host waits 45 s)
 BREAK_IN_WAIT_S: Final = 8.0
 MAX_WRITE_BYTES: Final = 256
@@ -154,8 +157,9 @@ class CdbProcess:
     does not finish in ``timeout_s`` stops the process: a debugger that no longer answers is not left running.
     """
 
-    def __init__(self, argv: Sequence[str], timeout_s: float = COMMAND_TIMEOUT_S) -> None:
+    def __init__(self, argv: Sequence[str], timeout_s: float = COMMAND_TIMEOUT_S, startup_timeout_s: float = STARTUP_TIMEOUT_S) -> None:
         self._timeout_s = timeout_s
+        self._startup_timeout_s = startup_timeout_s
         self._process = subprocess.Popen(
             list(argv), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding="utf-8", errors="replace", bufsize=1,
@@ -186,7 +190,10 @@ class CdbProcess:
         except OSError as exc:
             raise AgentError("the debugger has ended") from exc
         out: list[str] = []
-        deadline = time.monotonic() + (self._timeout_s if run_for_s is None else run_for_s)
+        limit = self._timeout_s if run_for_s is None else run_for_s
+        if self._counter == 1:  # nothing has been answered yet: cdb is still starting
+            limit = max(limit, self._startup_timeout_s)
+        deadline = time.monotonic() + limit
         broke_in = False
         while True:
             try:
@@ -199,7 +206,7 @@ class CdbProcess:
                     self._process.send_signal(getattr(signal, "CTRL_BREAK_EVENT", signal.SIGINT))
                     continue
                 self.close()
-                raise AgentError(f"the debugger did not answer within {self._timeout_s:g} s and was stopped") from None
+                raise AgentError(f"the debugger did not answer within {limit:g} s and was stopped") from None
             if line is None:
                 raise AgentError("the debugger has ended")
             if token in line and not line.lstrip().startswith(".echo"):
@@ -363,6 +370,55 @@ _ACTIONS: Final = frozenset({
 })
 
 
+def _sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as reader:
+        while chunk := reader.read(_CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+MAX_PROBE_HOSTS: Final = 16
+_IPV4: Final = re.compile(r"(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}")
+PROBE_TIMEOUT_S: Final = 3.0
+INTERNET_PROBES: Final = (("1.1.1.1", 443), ("8.8.8.8", 53), ("9.9.9.9", 443))
+
+
+def can_connect(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=PROBE_TIMEOUT_S):
+            return True
+    except OSError:
+        return False
+
+
+def can_resolve(name: str) -> bool:
+    try:
+        return bool(socket.getaddrinfo(name, 443))
+    except OSError:
+        return False
+
+
+def adapter_names() -> list[str]:
+    """Every network interface Windows lists, loopback included (the host's test removes the loopback)."""
+    return [name for _, name in socket.if_nameindex()]
+
+
+PHYSICAL_ADAPTERS_COMMAND: Final = (
+    "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+    "Get-CimInstance Win32_NetworkAdapter | Where-Object { $_.PhysicalAdapter } | ForEach-Object { $_.Name }",
+)
+
+
+def physical_adapter_names() -> list[str]:
+    """The network cards Windows believes are there (a virtual card counts). Windows' own placeholder interfaces, such as
+    the kernel-debug adapter, are not cards and do not appear here, which ``adapter_names`` cannot tell apart."""
+    done = subprocess.run(PHYSICAL_ADAPTERS_COMMAND, capture_output=True, text=True, timeout=30, check=False)
+    if done.returncode != 0:
+        raise AgentError("could not list the network cards")
+    return [line.strip() for line in done.stdout.splitlines() if line.strip()][:MAX_ITEMS]
+
+
 class Agent:
     def __init__(
         self,
@@ -376,6 +432,10 @@ class Agent:
         roots: Sequence[str] | None = None,
         target_dir: str = TARGET_DIR,
         cdb_path: str = CDB_PATH,
+        connect: Callable[[str, int], bool] = can_connect,
+        resolve: Callable[[str], bool] = can_resolve,
+        adapters: Callable[[], list[str]] = adapter_names,
+        physical: Callable[[], list[str]] = physical_adapter_names,
     ) -> None:
         self.debugger = debugger
         self.tracer = tracer
@@ -384,6 +444,10 @@ class Agent:
         self._roots = candidate_roots() if roots is None else list(roots)
         self._target_dir = target_dir
         self._cdb_path = cdb_path
+        self._connect = connect
+        self._resolve = resolve
+        self._adapters = adapters
+        self._physical = physical
         self._start_cdb = start_cdb or (lambda path: CdbProcess([cdb_path, path]))
         self._spawner = spawner
         self._engine: str | None = None
@@ -410,7 +474,7 @@ class Agent:
         if op == "hello":
             return {"value": {"agent": AGENT_NAME, "version": AGENT_VERSION}}
         if op == "selftest":
-            return {"value": self._selftest()}
+            return {"value": self._selftest(args)}
         if op == "fetch_target":
             return {"value": fetch_target(self._roots, self._label_of, self._target_dir)}
         if op == "registers":
@@ -556,16 +620,30 @@ class Agent:
             raise AgentError("the bytes did not read back as written")
         return {"written": len(raw)}
 
-    def _selftest(self) -> JsonObject:
+    def _selftest(self, args: JsonObject) -> JsonObject:
         frida_version: str | None = None
         try:
             frida_version = str(importlib.import_module("frida").__version__)
         except ImportError:
             frida_version = None
+        hosts = args.get("hosts", [])
+        if not isinstance(hosts, list) or len(hosts) > MAX_PROBE_HOSTS or not all(
+            isinstance(h, str) and _IPV4.fullmatch(h) for h in hosts
+        ):
+            raise AgentError(f"hosts must be a list of at most {MAX_PROBE_HOSTS} IPv4 addresses")
+        local = Path(self._target_dir) / TARGET_NAME
         return {
             "python": ".".join(str(part) for part in sys.version_info[:3]),
             "cdb": Path(self._cdb_path).is_file(),
             "frida": frida_version,
+            # every probe says whether the connection WORKED: all of them are expected to be false
+            "internet": {f"{host}:{port}": self._connect(host, port) for host, port in INTERNET_PROBES},
+            "dns": self._resolve("example.com"),
+            "hosts": {f"{host}:{port}": self._connect(str(host), port) for host in hosts for port in (445, 3389)},
+            "interfaces": self._adapters(),
+            "adapters": self._physical(),
+            "target_present": local.is_file(),
+            "target_sha256": _sha256_of(local) if local.is_file() else None,
         }
 
 
@@ -601,7 +679,9 @@ class SerialLine:
                 self._buffer.clear()
                 skipping = True
             try:
-                chunk = os.read(self._fd, 512)
+                # One byte at a time, on purpose: a serial handle has no read timeouts set, so a bigger read would wait
+                # until it was full and a short request line would never be seen (found in the live check, task 12.6).
+                chunk = os.read(self._fd, 1)
             except OSError:
                 return None
             if chunk:

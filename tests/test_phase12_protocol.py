@@ -452,3 +452,102 @@ def test_a_timeout_on_the_fd_transport_does_not_hang_the_loop() -> None:
     run(go())
     os.close(write_fd)  # lets the abandoned reader thread end
     os.close(sink_r)
+
+
+# --------------------------------------------------------------------------- #
+# A guest that is not listening yet: the first requests of a boot are lost (found in the live check, task 12.6)
+# --------------------------------------------------------------------------- #
+
+
+def lossy(lost: int) -> FakeTransport:
+    seen = 0
+
+    def respond(request: dict[str, JsonValue]) -> Sequence[bytes]:
+        nonlocal seen
+        seen += 1
+        return [] if seen <= lost else [ok(request, value={"echo": request["op"]})]
+
+    return FakeTransport(respond)
+
+
+def resending(fake: FakeTransport, every_s: float = 0.02) -> VmChannel:
+    return VmChannel(fake, timeout_s=5.0, resend_every={"hello": every_s})
+
+
+def test_hello_is_sent_again_until_the_guest_answers() -> None:
+    fake = lossy(3)
+    reply = run(resending(fake).request("hello"))
+    assert reply.value == {"echo": "hello"}
+    assert [r["id"] for r in fake.requests] == [1, 2, 3, 4]
+    assert all(r["op"] == "hello" for r in fake.requests)
+
+
+def test_answers_to_resent_hellos_that_arrive_after_the_first_are_skipped() -> None:
+    """Three hellos were heard; the guest's answers to the second and third arrive after the first was taken."""
+    fake = FakeTransport(lambda request: [])
+
+    async def go() -> None:
+        chan = resending(fake, every_s=0.01)
+        task = asyncio.ensure_future(chan.request("hello"))
+        while len(fake.requests) < 3:
+            await asyncio.sleep(0.005)
+        for request in fake.requests[:3]:
+            fake._inbox.put_nowait(ok(request, value={"echo": "hello"}))
+        await task
+        fake.respond = lambda request: [ok(request, value={"echo": request["op"]})]
+        assert (await chan.request("registers")).value == {"echo": "registers"}
+
+    run(go())
+
+
+def test_hello_gives_up_at_its_own_timeout_and_the_link_is_closed() -> None:
+    fake = lossy(10_000)
+    chan = VmChannel(fake, timeout_s=5.0, op_timeouts={"hello": 0.1}, resend_every={"hello": 0.02})
+    with pytest.raises(ChannelTimeout):
+        run(chan.request("hello"))
+    assert chan.closed and len(fake.requests) >= 3
+
+
+def test_only_the_named_ops_are_sent_again() -> None:
+    fake = lossy(10_000)
+    chan = VmChannel(fake, timeout_s=0.1, resend_every={"hello": 0.01})
+    with pytest.raises(ChannelTimeout):
+        run(chan.request("registers"))
+    assert len(fake.requests) == 1
+
+
+def test_noise_the_firmware_writes_before_the_agent_answers_is_skipped() -> None:
+    """The UEFI firmware and boot loader write escape sequences to the serial port; none of it ends in a newline."""
+    seen = 0
+
+    def respond(request: dict[str, JsonValue]) -> Sequence[bytes]:
+        nonlocal seen
+        seen += 1
+        noise = [b"\x1b[2J\x1b[01;01H\x1b[=3h", b"BdsDxe: loading Boot0001\r\n", b"\xff\xfe not text \n"]
+        return [*noise, b"\x1b[2J" + ok(request, value={"echo": "hello"})] if seen > 1 else noise
+
+    fake = FakeTransport(respond)
+    assert run(resending(fake).request("hello")).value == {"echo": "hello"}
+
+
+def test_after_the_agent_has_answered_a_line_that_is_not_a_reply_still_ends_the_exchange() -> None:
+    fake = FakeTransport(lambda request: [b"garbage\n"])
+    with pytest.raises(ReplyInvalid):
+        run(channel(fake).request("registers"))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the other platforms abandon the blocked reader thread instead of cancelling it")
+def test_a_read_that_timed_out_does_not_swallow_the_bytes_that_come_later() -> None:
+    read_fd, write_fd = os.pipe()
+    sink_r, sink_w = os.pipe()
+    transport = FdTransport(read_fd, sink_w)
+
+    async def go() -> bytes:
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(transport.read(10), 0.1)
+        os.write(write_fd, b"hello")
+        return await asyncio.wait_for(transport.read(10), 2)
+
+    assert run(go()) == b"hello"
+    for fd in (write_fd, sink_r):
+        os.close(fd)

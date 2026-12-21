@@ -143,6 +143,7 @@ python\python-3.12.10-amd64.exe
 wheels\*.whl            (the eight pinned wheels)
 requirements.txt        (rea_mcp.adapters.vm_inputs.requirements_text())
 cdb\                    (the 222 files from the x64 package, below)
+agent\agent.py          (guest_agent/agent.py from this repository, copied unchanged)
 ```
 
 Take `cdb` out of the WinDbg bundle with built-in tools only (tested; 222 files, 154,582,271 bytes, 2.7 s; the
@@ -195,12 +196,44 @@ DNS and TCP to the internet fail; `import frida` prints 17.32.1; Frida lists loc
 attaches to and injects into a process; `cdb -version` prints 10.0.29708.1000; `cdb` runs a program to its end and
 attaches to a live process.
 
+## 6b. Install the agent and start it at logon
+
+The server talks to `guest_agent/agent.py` over COM1; nothing else in the guest listens. Put it in the guest once,
+before the snapshot, from the tools disc (`D:`), in the same non-elevated PowerShell as section 6:
+
+```powershell
+New-Item -ItemType Directory C:\rea-target | Out-Null        # where the agent keeps the copy of the target
+Copy-Item D:\agent C:\rea-agent -Recurse
+$startup = [Environment]::GetFolderPath('Startup')
+Set-Content -Encoding ascii "$startup\rea-agent.cmd" '@start "" /min C:\Py312\python.exe -I C:\rea-agent\agent.py'
+```
+
+The guest signs in as `rea` by itself, so the agent starts about two minutes after the VM is started. The server
+waits for its `hello` for up to `boot_timeout_s` (300 s by default; the agent was measured answering about 100 to 120 s
+after the start) and powers the VM off if it never comes. Two things found in the live checks (task 12.6) that are
+already handled, and that matter if you change this setup:
+
+- The first bytes the host writes after the VM starts are lost (the guest has not opened COM1 yet), and the firmware
+  and boot loader print escape sequences on the same port. So the server sends `hello` again every 3 seconds until
+  the agent answers, and skips anything that is not a reply until then.
+- A target that needs the Visual C++ runtime stops at a "VCRUNTIME140.dll was not found" box before the debugger can
+  break in. Windows does not include it. Copy the runtime beside the target, where the loader looks first:
+  `Copy-Item <disc>\runtime\vcruntime140.dll C:\rea-target\` (take the file from a Windows machine's `System32`;
+  it is signed by Microsoft, and the live checks used one disc built with `make_disc.ps1 -SourceDir`). The agent
+  only replaces `target.bin` in that folder, so the DLL stays. For other runtimes a target needs, do the same.
+
+Do not leave any target, tool disc or scratch file in the guest: the snapshot must hold only Windows, Python, Frida,
+`cdb`, the agent and those runtime libraries.
+
 ## 7. Take the snapshot
 
 1. Power the VM off (`controlvm rea-vm poweroff`).
 2. Check the drive is empty: `"SATA-1-0"="emptydrive"`.
 3. `VBoxManage snapshot rea-vm take rea-clean`.
 4. Run `rea-mcp-doctor --vm` (task 12.2): every line must pass. Restoring takes about 0.3 s.
+
+If an older `rea-clean` exists (Windows only, no tools), keep it: `VBoxManage snapshot rea-vm edit rea-clean --name rea-bare`
+first, then take the new `rea-clean` after it.
 
 Restoring replaces the VM's settings with the snapshot's, so `problems()` runs again after every restore and
 before the VM starts.

@@ -18,12 +18,18 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Final, Protocol
 
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
+
+if sys.platform == "win32":
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
 
 __all__ = [
     "MAX_LINE_BYTES", "MAX_REPLY_ITEMS", "MAX_REQUEST_BYTES", "REQUEST_TIMEOUT_S", "ChannelClosed", "ChannelError",
@@ -38,6 +44,8 @@ REQUEST_TIMEOUT_S: Final = 30.0
 MAX_DISCARD_BYTES: Final = 4 << 20  # how much of one over-long reply is skipped before the guest is given up on
 MAX_STALE_REPLIES: Final = 4
 _READ_CHUNK: Final = 65_536
+_REPLY_START: Final = b'{"id"'
+_POLL_S: Final = 0.02
 _GUEST_MESSAGE_CHARS: Final = 300
 # hashing the target or starting a debugger takes longer than answering a question
 DEFAULT_OP_TIMEOUTS: Final[Mapping[str, float]] = {"hello": 10.0, "selftest": 120.0, "fetch_target": 600.0}
@@ -113,6 +121,7 @@ class VmChannel:
         *,
         timeout_s: float = REQUEST_TIMEOUT_S,
         op_timeouts: Mapping[str, float] | None = None,  # the backend passes DEFAULT_OP_TIMEOUTS
+        resend_every: Mapping[str, float] | None = None,  # op -> seconds: send it again until the guest answers
         max_line_bytes: int = MAX_LINE_BYTES,
         max_items: int = MAX_REPLY_ITEMS,
         max_discard_bytes: int = MAX_DISCARD_BYTES,
@@ -120,6 +129,8 @@ class VmChannel:
         self._transport = transport
         self._timeout_s = timeout_s
         self._op_timeouts: Mapping[str, float] = {} if op_timeouts is None else op_timeouts
+        self._resend_every: Mapping[str, float] = {} if resend_every is None else resend_every
+        self._resent: set[int] = set()  # ids of resent requests whose answers may still come: not "stale" replies
         self._max_line = max_line_bytes
         self._max_items = max_items
         self._max_discard = max_discard_bytes
@@ -151,8 +162,11 @@ class VmChannel:
             timeout = self._op_timeouts.get(op, self._timeout_s)
             try:
                 async with asyncio.timeout(timeout):
-                    await self._transport.write(line)
-                    wire = await self._read_reply(request_id)
+                    if op in self._resend_every:
+                        wire = await self._ask_until_answered(op, fields, request_id, line, self._resend_every[op])
+                    else:
+                        await self._transport.write(line)
+                        wire = await self._read_reply(request_id, lambda: request_id, noisy=False)
             except TimeoutError:
                 await self.close()
                 raise ChannelTimeout(f"the guest did not answer {op} within {timeout:g} s") from None
@@ -164,18 +178,64 @@ class VmChannel:
 
     # ---- reading ------------------------------------------------------------
 
-    async def _read_reply(self, request_id: int) -> WireReply:
+    async def _ask_until_answered(
+        self, op: str, fields: Mapping[str, JsonValue], first_id: int, first_line: bytes, every_s: float
+    ) -> WireReply:
+        """Send the request, and again every ``every_s`` seconds under a new id, until the guest answers any of them.
+
+        Found in the live check (task 12.6): bytes written before the guest opens its serial port are lost, so the first
+        ``hello`` after a boot is never answered. One reader waits throughout, so no answer can be dropped between tries.
+        """
+        newest = first_id
+        await self._transport.write(first_line)
+        reader = asyncio.ensure_future(self._read_reply(first_id, lambda: newest, noisy=True))
+        try:
+            while True:
+                done, _ = await asyncio.wait({reader}, timeout=every_s)
+                if done:
+                    wire = reader.result()
+                    self._resent.update(i for i in range(first_id, newest + 1) if i != wire.id)
+                    return wire
+                newest = self._next_id
+                self._next_id += 1
+                again = json.dumps({"id": newest, "op": op, "args": fields}, separators=(",", ":")).encode("utf-8") + b"\n"
+                await self._transport.write(again)
+        finally:
+            if not reader.done():
+                reader.cancel()
+            elif not reader.cancelled():
+                reader.exception()  # an error is re-raised by result() above; this only marks it as seen
+
+    async def _read_reply(self, lowest: int, newest: Callable[[], int], *, noisy: bool) -> WireReply:
+        """``noisy``: while the VM boots its firmware and boot loader write text to the same serial port (found in the
+        live check, task 12.6), so before the agent has answered, lines that are not a reply are skipped, and a reply
+        that follows noise on its line is read from its start. Once the agent has answered, nothing is skipped."""
         stale = 0
         while True:
-            raw = await self._read_line()
+            try:
+                raw = await self._read_line()
+            except ReplyTooLong:
+                if noisy:
+                    continue
+                raise
+            if noisy:
+                start = raw.find(_REPLY_START)
+                if start < 0:
+                    continue
+                raw = raw[start:]
             try:
                 wire = WireReply.model_validate_json(raw)
             except ValidationError:  # never echo the input: it came from the guest
+                if noisy:
+                    continue
                 raise ReplyInvalid("the guest sent a reply the protocol does not allow") from None
-            if wire.id == request_id:
+            if lowest <= wire.id <= newest():
                 return wire
+            if wire.id in self._resent:  # the answer to a hello that was sent twice
+                self._resent.discard(wire.id)
+                continue
             stale += 1
-            if wire.id > request_id or wire.id < 0 or stale > MAX_STALE_REPLIES:
+            if wire.id > newest() or wire.id < 0 or stale > MAX_STALE_REPLIES:
                 raise ReplyMismatch("the guest answered a request that was not the one asked")
 
     async def _read_line(self) -> bytes:
@@ -242,6 +302,8 @@ class FdTransport:
     async def read(self, limit: int) -> bytes:
         if self._closed:
             return b""
+        if sys.platform == "win32":
+            return await self._read_when_ready(limit)
         loop = asyncio.get_running_loop()
         future: asyncio.Future[bytes] = loop.create_future()
 
@@ -262,6 +324,25 @@ class FdTransport:
         threading.Thread(target=work, daemon=True, name="rea-vm-read").start()
         return await future
 
+    async def _read_when_ready(self, limit: int) -> bytes:
+        """Windows: a duplex pipe handle is synchronous, so a read waiting in one thread blocks every write made on the
+        same handle from another (found in the live check, task 12.6: the second ``hello`` was never sent). So nothing
+        ever waits inside a read: ask the pipe how many bytes are there and read only those."""
+        while not self._closed:
+            try:
+                waiting = _bytes_waiting(self._read_fd)
+            except OSError:
+                return b""
+            if waiting is None:  # the other end is gone
+                return b""
+            if waiting:
+                try:
+                    return os.read(self._read_fd, min(limit, waiting))
+                except OSError:
+                    return b""
+            await asyncio.sleep(_POLL_S)
+        return b""
+
     async def write(self, data: bytes) -> None:
         if self._closed:
             raise ChannelClosed("the link to the guest is closed")
@@ -276,6 +357,21 @@ class FdTransport:
         self._closed = True
         for fd in {self._read_fd, self._write_fd}:
             threading.Thread(target=_close_quietly, args=(fd,), daemon=True, name="rea-vm-close").start()
+
+
+if sys.platform == "win32":
+    _peek_pipe = ctypes.WinDLL("kernel32").PeekNamedPipe
+    _peek_pipe.argtypes = [
+        wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD, wintypes.LPDWORD, wintypes.LPDWORD, wintypes.LPDWORD,
+    ]
+    _peek_pipe.restype = wintypes.BOOL
+
+    def _bytes_waiting(fd: int) -> int | None:
+        """How many bytes can be read from the pipe now; None when the pipe is broken or closed."""
+        waiting = wintypes.DWORD(0)
+        if not _peek_pipe(msvcrt.get_osfhandle(fd), None, 0, None, ctypes.byref(waiting), None):
+            return None
+        return int(waiting.value)
 
 
 def _write_all(fd: int, data: bytes) -> None:

@@ -19,6 +19,15 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   closed model and kept as evidence. A lost link powers the VM off. Before a session exists every read answers "no
   debug session; start one with debugger_control" (`debugger_control` itself arrives in a later task). The agent
   (`guest_agent/agent.py`, standard library only) runs cdb and Frida inside the guest.
+- Guest agent `selftest` also probes the network (three internet addresses, DNS, and host addresses the server names),
+  lists the guest's network adapters and says whether a target copy is still in the guest; `docs/vm-setup.md` section 6b
+  installs the agent and starts it at logon; `tests/test_phase12_contract.py` (marker `vm`, `REA_VM_CONTRACT=1`) holds the
+  live checks against the real VM.
+- Fixes found by those live checks: `hello` is sent again every 3 s until the guest answers (bytes written before the
+  guest opens COM1 are lost) and firmware noise on the serial port is skipped until then; on Windows the pipe is read
+  by asking how many bytes are waiting (a read pending in one thread blocks every write on the same handle); the
+  agent reads the serial port one byte at a time; the first cdb answer may take 120 s (cdb starts slowly on a cold
+  disk); the boot wait is 300 s.
 - Dynamic analysis, privileged tier: `debugger_control` (`start`, `continue`, `run_to`, `step_into`, `step_over`, `exit`,
   and breakpoint add, delete and toggle; `engine` `cdb` or `frida`) and `write_memory` (`space=process`). `start` runs in
   one fixed order: check the VM, build the read-only disc (the helper reads the target, never the server), restore the

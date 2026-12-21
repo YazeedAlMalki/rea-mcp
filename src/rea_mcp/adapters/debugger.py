@@ -83,10 +83,11 @@ _RECHECK_S: Final = 60.0
 _CALL_MARGIN_S: Final = 15.0
 _ROW: Final = 16
 _FETCH_TIMEOUT_S: Final = 600.0  # the same bound as the channel's fetch_target
-_LAUNCH_TIMEOUT_S: Final = 60.0
+_LAUNCH_TIMEOUT_S: Final = 150.0  # the agent waits up to 120 s for cdb to start
 _CONTROL_TIMEOUT_S: Final = 45.0  # a run to the next stop; the agent breaks in on its own before this
 _WRITE_TIMEOUT_S: Final = 30.0
 _EXIT_ASK_S: Final = 10.0
+_HELLO_EVERY_S: Final = 3.0
 _AGENT_NAME: Final = "rea-guest-agent"
 
 
@@ -112,7 +113,8 @@ def pipe_link_factory(boot_timeout_s: float) -> LinkFactory:
             **DEFAULT_OP_TIMEOUTS, "hello": boot_timeout_s, "launch": _LAUNCH_TIMEOUT_S, "control": _CONTROL_TIMEOUT_S,
             "write_memory": _WRITE_TIMEOUT_S,
         }
-        return VmChannel(FdTransport(fd, fd), op_timeouts=timeouts)
+        # the guest opens its serial port only after it boots, and bytes sent before that are lost: keep saying hello
+        return VmChannel(FdTransport(fd, fd), op_timeouts=timeouts, resend_every={"hello": _HELLO_EVERY_S})
 
     return open_link
 
@@ -213,7 +215,7 @@ class DebuggerBackend:
         self._disc_builder: DiscBuilder = disc_builder or PowerShellDiscBuilder(
             SubprocessLauncher(), allowed_roots=allowed_roots, env=env_copy
         )
-        boot = controller.boot_timeout_s if controller is not None else 120.0
+        boot = controller.boot_timeout_s if controller is not None else 300.0
         self._boot_timeout_s = boot
         self._link_factory: LinkFactory = link_factory or pipe_link_factory(boot)
         self._scratch_base = scratch_base
