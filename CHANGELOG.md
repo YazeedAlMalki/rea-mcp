@@ -2,6 +2,17 @@
 
 All notable changes to rea-mcp. The version is declared once, in `pyproject.toml`.
 
+## Unreleased (Phase 12)
+
+### Added
+- The analysis VM controller (`rea_mcp.adapters.vm`): `VmController` drives one VirtualBox VM through `VBoxManage` (an
+  argument list, never a shell). `problems()` lists everything that is not sealed (any network adapter, shared folder,
+  clipboard, drag and drop, USB, remote display, extra disk, a disc in the drive, a serial port other than COM1 in
+  server mode on `\\.\pipe\rea-vm`, a missing snapshot). Every session powers the VM off if needed, restores the
+  snapshot, checks again and only then starts it headless. New settings `REA_VM_NAME`, `REA_VM_SNAPSHOT` and
+  `REA_VBOXMANAGE`.
+- `rea-mcp-doctor --vm`: read-only check of that VM, plus (on Windows) whether the Windows hypervisor is on.
+
 ## Unreleased (Phase 11)
 
 ### Added

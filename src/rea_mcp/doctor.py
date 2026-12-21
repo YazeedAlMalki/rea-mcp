@@ -44,7 +44,18 @@ from rea_mcp.adapters.managed import EXTRACT_ENV
 from rea_mcp.adapters.ghidra_v2 import Health
 from rea_mcp.adapters.ida_free import IdaFreeBackend
 from rea_mcp.adapters.ida_pro import IdaProBackend
-from rea_mcp.adapters.podman_runner import DEFAULT_IMAGE, PodmanScriptRunner
+from rea_mcp.adapters.podman_runner import DEFAULT_IMAGE, PodmanScriptRunner, SubprocessLauncher
+from rea_mcp.adapters.vm import (
+    PIPE_NAME,
+    ProcessVBoxRunner,
+    SettingsError,
+    VBoxRunner,
+    VmController,
+    VmError,
+    VmSettings,
+    find_vboxmanage,
+    host_hypervisor_problem,
+)
 from rea_mcp.core.models import (
     EVIDENCE_CAPABILITIES,
     BackendResult,
@@ -531,6 +542,48 @@ def live_extract_dir(env: Mapping[str, str]) -> Check:
     return Check(name, True, f"{folder} (inside REA_ALLOWED_ROOTS; each job is a new folder there)")
 
 
+VmCheck = Callable[[Mapping[str, str]], Sequence[Check]]
+
+
+async def vm_checks(settings: VmSettings, runner: VBoxRunner, *, hypervisor: str | None) -> Sequence[Check]:
+    """Read-only: whether the analysis VM is sealed and has its snapshot, and whether the host leaves VirtualBox alone."""
+    controller = VmController(settings, runner)
+    try:
+        found = await controller.problems()
+        state = await controller.state() if not found else "unknown"
+    except VmError as exc:
+        return (Check("vm: VirtualBox", False, str(exc)),)
+    sealed = (
+        f"{settings.name} is {state}; snapshot {settings.snapshot} exists; no network adapter, shared folder, clipboard, "
+        f"drag and drop, USB, remote display or extra disk; one serial port (COM1) on {PIPE_NAME}; DVD drive empty"
+    )
+    checks = [Check("vm: isolation", not found, "; ".join(found) or sealed)]
+    checks.append(Check("vm: host hypervisor", hypervisor is None, hypervisor or "not in the way of VirtualBox"))
+    return checks
+
+
+def live_vm(env: Mapping[str, str]) -> Sequence[Check]:
+    """The real VBoxManage. Runs in a worker thread (its own event loop), like the other blocking live checks."""
+    try:
+        settings = VmSettings.from_environ(env)
+    except SettingsError as exc:
+        return (Check("vm: configuration", False, str(exc)),)
+    if settings is None:
+        return (Check("vm: configuration", False, "REA_VM_NAME is not set: name the VirtualBox VM (see docs/vm-setup.md)"),)
+    vboxmanage = find_vboxmanage(settings, env)
+    if vboxmanage is None:
+        return (Check("vm: VirtualBox", False, "VBoxManage was not found: install VirtualBox or set REA_VBOXMANAGE to its full path"),)
+    launcher = SubprocessLauncher()
+    runner = ProcessVBoxRunner(str(vboxmanage), launcher, env)
+
+    async def run() -> Sequence[Check]:
+        powershell = shutil.which("powershell", path=env.get("PATH")) or "powershell.exe"
+        hypervisor = await host_hypervisor_problem(launcher, powershell, env, windows=sys.platform == "win32")
+        return await vm_checks(settings, runner, hypervisor=hypervisor)
+
+    return asyncio.run(run())
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rea-mcp-doctor", description="Live, read-only diagnostics for rea-mcp.")
     parser.add_argument("--host-config", type=Path, help="mcp.host.json written by rea-mcp-bootstrap (REA_* settings are taken from it)")
@@ -538,6 +591,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--sandbox", action="store_true",
         help="also run the live Podman isolation check (rootless, no network, read-only mounts; inside the VM on Windows)",
+    )
+    parser.add_argument(
+        "--vm", action="store_true",
+        help="also check the dynamic-analysis VirtualBox VM (REA_VM_NAME): sealed from the host and network, snapshot present, drive empty",
     )
     parser.add_argument("--verbose", action="store_true", help="print describe_tools() for each live IDA profile")
     parser.add_argument("--timeout", type=float, default=10.0, help="seconds to wait per backend call (default 10)")
@@ -555,6 +612,7 @@ def resolve_environment(host_config: Path | None, environ: Mapping[str, str]) ->
 async def run_checks(
     env: Mapping[str, str], args: argparse.Namespace, factories: Factories, sandbox: SandboxCheck, emit: Callable[[str], None],
     headless: HeadlessCheck = live_headless,
+    vm: VmCheck = live_vm,
 ) -> int:
     endpoints = endpoints_from(env)
     reports: list[EndpointReport] = []
@@ -587,6 +645,8 @@ async def run_checks(
     headless_on = HeadlessSettings.enabled(env)
     if headless_on:
         checks += await asyncio.to_thread(headless, env)  # podman image inspect blocks
+    if args.vm:
+        checks += await asyncio.to_thread(vm, env)  # VBoxManage and PowerShell block
     isolation: list[Check] = list(await sandbox()) if args.sandbox else []
     checks += [Check(f"sandbox: {c.name}", c.ok, c.detail) for c in isolation]
     for check in checks:
@@ -631,6 +691,7 @@ def main(
     factories: Factories | None = None,
     sandbox: SandboxCheck = live_sandbox,
     headless: HeadlessCheck = live_headless,
+    vm: VmCheck = live_vm,
 ) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -644,5 +705,5 @@ def main(
         print(f"rea-mcp-doctor: configuration error: {exc}", file=sys.stderr)
         return 2
     return asyncio.run(
-        run_checks(env, args, factories if factories is not None else Factories(), sandbox, emit, headless)
+        run_checks(env, args, factories if factories is not None else Factories(), sandbox, emit, headless, vm)
     )

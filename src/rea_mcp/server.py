@@ -45,6 +45,7 @@ from rea_mcp.adapters.managed import SETTINGS_ENV as MANAGED_ENV
 from rea_mcp.adapters.managed import ManagedBackend, ManagedSettings
 from rea_mcp.adapters.triage import SETTINGS_ENV as TRIAGE_ENV
 from rea_mcp.adapters.triage import TriageBackend, TriageSettings
+from rea_mcp.adapters.vm import SETTINGS_ENV as VM_ENV
 from rea_mcp.adapters.ida_free import IdaFreeBackend
 from rea_mcp.adapters.ida_pro import IdaProBackend
 from rea_mcp.adapters.podman_runner import PodmanScriptRunner
@@ -102,7 +103,7 @@ _SESSION_ID: Final = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 KNOWN_ENV: Final = frozenset({
     ROOTS_ENV, IDA_PRO_URL_ENV, IDA_FREE_URL_ENV, GHIDRA_URL_ENV, LEDGER_DIR_ENV, LEDGER_FOREIGN_ENV,
     KNOWLEDGE_DIR_ENV, REDACT_ARTIFACTS_ENV, AUDIT_ENV, AUTO_GRANT_ENV, SESSION_ID_ENV,
-    OVERRIDE_ENV, ALLOW_ENV, KEYFILE_ENV, *HEADLESS_ENV, *TRIAGE_ENV, *MANAGED_ENV,
+    OVERRIDE_ENV, ALLOW_ENV, KEYFILE_ENV, *HEADLESS_ENV, *TRIAGE_ENV, *MANAGED_ENV, *VM_ENV,
 })
 
 RESOURCE_NOT_FOUND: Final = -32002
