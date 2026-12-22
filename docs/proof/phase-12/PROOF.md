@@ -2,17 +2,16 @@
 
 Branch `phase-12`, from tag `phase-11-provisional` (`ed48fad`). Plan: `docs/plans/rea-mcp-phase-12-plan-2026-12-17.md`.
 Machine: ym-dell (Windows 11 Home, VirtualBox 7.2.24, Windows hypervisor and VBS off as `docs/vm-setup.md` says).
-Last pushed commit: `bf827d9`. This packet describes the tree **after** the 12.8 changes, which are **not committed or
-pushed yet** (they wait for your word): two Linux CI fixes and the code-review fixes below. Each log names what it ran on.
+Last commit: `1b9c4da` (12.8: two Linux CI fixes, the code-review fixes below, this packet). Logs were made on the tree that became this commit.
 
 The verification document (`rea-mcp-phases-8-15-verification-2026-12-05.md`) was read from the repo copy in
 `docs/plans/`. Checks below follow its Phase 12 "Verify" list and gates G1-G9.
 
-## 1. CI (G1): not green on the last pushed commit; the fix is waiting for your push
+## 1. CI (G1): green on the final commit `1b9c4da` (all four jobs); the table below shows the failures it fixed
 
 | Commit | Windows 3.12 / 3.13 | Ubuntu 3.12 / 3.13 | Run |
 |---|---|---|---|
-| `bf827d9` (12.7, last pushed) | success | **failure** | https://github.com/YazeedAlMalki/rea-mcp/actions/runs/50937850145 |
+| `bf827d9` (12.7) | success | **failure** | https://github.com/YazeedAlMalki/rea-mcp/actions/runs/50937850145 |
 | `d579ebe` (12.4, last green on all four) | success | success | https://github.com/YazeedAlMalki/rea-mcp/actions/runs/50899745747 |
 
 The 12.5, 12.6 and 12.7 pushes failed on Ubuntu only. Three failures, all mine, all found by reading the log:
@@ -21,8 +20,7 @@ The 12.5, 12.6 and 12.7 pushes failed on Ubuntu only. Three failures, all mine, 
 
 On Ubuntu 3.12 that was 3 failed (two tests and the mypy check), 1562 passed. Windows had no failure.
 
-I ran `mypy --platform linux` and the two test files locally; I cannot run Ubuntu here. **The CI link for the final commit
-does not exist yet.** After you say "commit and push", the four jobs run, and I will read them and put the link here.
+I ran `mypy --platform linux` and the two test files locally; I cannot run Ubuntu here. **Final commit `1b9c4da` (12.8, pushed 2026-12-22): all four jobs green:** https://github.com/YazeedAlMalki/rea-mcp/actions/runs/50945409704
 
 Also: PR #5 (the review-only PR, base `phase-11`) was **merged on GitHub on 2026-12-21 20:35 by your account** (`f53f132`),
 before tasks 12.4 to 12.7. So `origin/phase-11` now holds Phase 12 up to task 12.3 (VM controller, disc builder). `master`
@@ -113,7 +111,6 @@ tests fail on the old code):
 
 ## 7. What could not be done, or is a known limit
 
-- **CI is not green on the last pushed commit** (section 1). The fix is in the working tree and the final CI run needs your push.
 - **Agent runs** (OWED rows 4 and 10): `dynamic-01` solved by an agent in 2 of 3 runs, and G7, are owed under Plan D.
 - **Not run live** (OWED row 19): Frida spawn and `debug_trace` on a live process, cdb stepping (`step_into`, `step_over`, `run_to`), and `write_memory` on a live target (the live test only proves it is refused without the allow-list). The cdb path `dynamic-01` needs (start, breakpoint, continue, registers, memory) did run.
 - **x64dbg is left out** (Q5): cdb and Frida only.
