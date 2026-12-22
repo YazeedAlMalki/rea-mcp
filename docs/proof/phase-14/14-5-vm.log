@@ -1,0 +1,61 @@
+Phase 14.5, ym-dell, 2026-12-23: every test of the VM group (-m vm), on commit 3580b50, the code after the review fixes.
+Windows hypervisor and VBS off (HypervisorPresent False, VBS status 0). One run after the other: there is one VM.
+$env:REA_VM_CONTRACT="1"; pytest <file> -m vm -v -rs   (test_phase12_runtime.py also needs REA_BENCH_PRIVATE; its first run
+stopped with an error because that was not set, and the run below is the second)
+Afterwards: no VM running, rea-vm "poweroff", snapshot rea-clean, drive empty, network adapters 1 to 8 "none".
+Does not prove: the fix for a cancel during `exit` (VM left on). No live test cancels there; tests/test_phase14_cancel.py
+does, with the stand-in VM.
+
+== Phase 14, tests/test_phase14_contract.py
+tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[starting the VM] PASSED
+tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[the VM is booting] PASSED
+tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[copying the target into the VM] PASSED
+tests/test_phase14_contract.py::test_a_vm_start_reports_its_stages_and_ends_with_the_client preparing the target disc
+restoring the snapshot and starting the VM
+restoring the snapshot and starting the VM (10 s)
+restoring the snapshot and starting the VM (20 s)
+restoring the snapshot and starting the VM (30 s)
+restoring the snapshot and starting the VM (40 s)
+restoring the snapshot and starting the VM (50 s)
+restoring the snapshot and starting the VM (60 s)
+restoring the snapshot and starting the VM (70 s)
+restoring the snapshot and starting the VM (80 s)
+restoring the snapshot and starting the VM (90 s)
+restoring the snapshot and starting the VM (100 s)
+restoring the snapshot and starting the VM (110 s)
+restoring the snapshot and starting the VM (120 s)
+restoring the snapshot and starting the VM (130 s)
+copying the target into the VM
+starting the target under the debugger
+PASSED
+
+============================= slowest 5 durations =============================
+156.19s call     tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[copying the target into the VM]
+154.72s call     tests/test_phase14_contract.py::test_a_vm_start_reports_its_stages_and_ends_with_the_client
+21.57s call     tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[the VM is booting]
+13.47s call     tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[starting the VM]
+0.07s teardown tests/test_phase14_contract.py::test_a_vm_start_reports_its_stages_and_ends_with_the_client
+================ 4 passed, 26 deselected in 348.75s (0:05:48) =================
+
+== Phase 12, tests/test_phase12_contract.py
+tests/test_phase12_contract.py::test_offline_from_inside_the_vm PASSED   [ 10%]
+tests/test_phase12_contract.py::test_guest_python_and_frida_import_offline PASSED [ 20%]
+tests/test_phase12_contract.py::test_the_target_reaches_the_guest_unchanged PASSED [ 30%]
+tests/test_phase12_contract.py::test_the_host_process_list_never_shows_the_target PASSED [ 40%]
+tests/test_phase12_contract.py::test_the_server_never_opens_the_target_in_a_live_session PASSED [ 50%]
+tests/test_phase12_contract.py::test_a_marker_file_from_session_1_is_gone_in_session_2 PASSED [ 60%]
+tests/test_phase12_contract.py::test_write_or_resume_without_the_allow_list_is_refused_and_audited PASSED [ 70%]
+tests/test_phase12_contract.py::test_doctor_refuses_when_an_adapter_is_attached PASSED [ 80%]
+tests/test_phase12_contract.py::test_doctor_refuses_when_the_serial_port_is_not_in_server_mode PASSED [ 90%]
+tests/test_phase12_contract.py::test_the_saved_vm_info_shows_no_network_and_no_shared_folder PASSED [100%]
+======================= 10 passed in 322.80s (0:05:22) ========================
+
+== Phase 12, tests/test_phase12_disc.py (real PowerShell)
+tests/test_phase12_disc.py::test_the_real_helper_builds_a_disc_with_one_file_and_the_right_label PASSED [ 20%]
+tests/test_phase12_disc.py::test_the_real_helper_refuses_to_overwrite_and_refuses_a_link_in_a_folder PASSED [ 40%]
+tests/test_phase12_disc.py::test_the_real_helper_refuses_a_link_anywhere_on_the_path_of_a_single_file PASSED [ 60%]
+tests/test_phase12_disc.py::test_the_real_helper_builds_the_tools_disc_listing PASSED [ 80%]
+
+== Phase 12, tests/test_phase12_runtime.py
+tests/test_phase12_runtime.py::test_the_runtime_value_is_recovered_through_the_tools PASSED [100%]
+================= 1 passed, 6 deselected in 146.30s (0:02:26) =================

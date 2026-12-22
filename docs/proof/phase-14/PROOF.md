@@ -1,7 +1,8 @@
 # Phase 14 proof packet, Layer A (agent ergonomics)
 
 Branch `phase-14`, from tag `phase-13-provisional`. Plan: `docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md` section 7.
-Machine: ym-dell (Windows 11 Home), 2026-12-22 and 23. **CI (G1) has not run: the branch is not pushed yet.**
+Machine: ym-dell (Windows 11 Home), 2026-12-22 and 23. **CI (G1): passed** on `3580b50`, Ubuntu and Windows,
+Python 3.12 and 3.13 (https://github.com/YazeedAlMalki/rea-mcp/actions/runs/51189857558, draft PR 7).
 Commits: `4c1c5ef` (14.1), `1332224` (14.2), `60fcd2c` (14.3), `442b3f6` (14.4), then one with the review fixes, this packet and the
 CLAUDE.md update (14.5). The logs dated 14-5 and the four below were made on the tree that becomes that last commit.
 
@@ -15,7 +16,7 @@ CLAUDE.md update (14.5). The logs dated 14-5 and the four below were made on the
 - Log `pytest-full.log` (four parts run at the same time), skip reasons `skips.log`. The real corpus and the private store were set.
 - Skips (88): 57 real-container and 19 real-VM or PowerShell tests, which run apart; 9 symlink tests that need Developer Mode; 3 platform cases.
 - **Real containers, on the final code:** 57 of 57 passed (26 of Phase 14, 31 of Phases 9-11), no container left (`14-5-containers.log`).
-- **Real VM:** the 4 Phase 14 tests passed on 2026-12-22 (`14-4-vm.log`), **before the review fixes changed the VM's stop code**. See section 6.
+- **Real VM, on the final code:** 19 of 19 passed (4 of Phase 14, 15 of Phase 12); the VM was off and clean afterwards (`14-5-vm.log`).
 - **G3** (`gate-checks.log`): no test removed, no skip added. `tests/test_phase4.py` changed in one schema-shape test and its helper, because the old schema is gone.
 - `mypy --strict`: clean, 158 files, on Windows and with `--platform linux` (`mypy.log`).
 
@@ -27,7 +28,7 @@ CLAUDE.md update (14.5). The logs dated 14-5 and the four below were made on the
 | Every invalid-argument test still passes, count not lower | **passed**: all 28 still there, now 29 | `gate-checks.log` |
 | Each capability's schema accepts its valid example; a refused call brings it | **passed** for all 76 | `tests/test_phase14_schemas.py` |
 | Structured output, after checking what Claude Code gives the model | **passed**: the structured part is the whole result | `14-3-what-the-model-sees.log` |
-| Progress for `open_database`, triage, extraction, VM start | **passed** over JSON-RPC, and live | `tests/test_phase14_cancel.py`, `14-4-vm.log` |
+| Progress for `open_database`, triage, extraction, VM start | **passed** over JSON-RPC, and live | `tests/test_phase14_cancel.py`, `14-5-vm.log` |
 | Cancel while a container starts and while a job runs: none remains; none after close or exit | **passed**, with a stand-in and with real Podman | `tests/test_phase14_cancel.py`, `14-5-containers.log` |
 | Tokens per solved task at least 30% lower, solve rate holds (G7) | **owed** (OWED row 12): needs benchmark runs | |
 
@@ -65,11 +66,10 @@ Read-only. I checked each finding in the code. **Fixed**, each with a test that 
 
 ## 6. What could not be done, or is a known limit
 
-- **The 4 live VM tests need to be run once more.** The VM needs the Windows hypervisor off and Podman needs it on (`docs/vm-setup.md`), and it is on now.
-  The changed VM code passes with the stand-in VM.
+- No live test cancels during `exit`, the moment of the VM fix in section 5; only the stand-in VM shows that fix.
 - Cancelling a call on an open headless database closes that database; unsaved edits are lost (README).
 - A killed server cleans up nothing. An open database's container still ends (tested live), a one-shot one ends at its own time limit, a VM stays on until the next `start` or its own one-hour limit.
-- One progress report of the VM start came after 16 s instead of 10; the cause was not looked into.
+- One progress report of the VM start came after 16 s instead of 10 on 2026-12-22 (`14-4-vm.log`); it did not happen again on 2026-12-23. The cause was not looked into.
 - `rea_capabilities` without an argument is still about 8,000 characters, and the instructions ask for it first. Shortening it may save more.
 
 ## 7. You check (Layer C)
