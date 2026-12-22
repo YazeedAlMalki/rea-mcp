@@ -107,6 +107,9 @@ exit 0
 
 ### 8. contradicted — OPEN: the packet says 0 failed. In my first launch of the suites, the Phase 11 log ended `1 failed, 1175 passed, 42 skipped`. That launch had two runs writing into the same log file, the failing test's name was overwritten, and I have not reproduced the failure or identified the test (I was told not to re-run the suites for this round). Nothing here says it was a flake. The one clean run (the clean-suite row) has 0 failed. Left open for the owner: re-run on ym-dell and read the FAILED line.
 
+> **Owner note, 2026-12-22: accepted as closed by Yazeed.** Not seen again; the cause and the test were never identified. One full run on ym-dell of
+> branch `checks-phases-11-13` at `c343725` (Phase 13 code, not the `phase-11-provisional` tag): 1700 passed, 0 failed, 58 skipped. The finding below stays as written.
+
 ```text
 $ ls -l --time-style=full-iso /c/Users/yazz9/AppData/Local/Temp/claude/s/272507993740/scratchpad/pytest-p11.log; grep -n -E 'passed|failed|^exit|FAILED' /c/Users/yazz9/AppData/Local/Temp/claude/s/272507993740/scratchpad/pytest-p11.log | cut -c1-200; wc -l /c/Users/yazz9/AppData/Local/Temp/claude/s/272507993740/scratchpad/pytest-p11.log
 -rw-r--r-- 1 YM 197121 7373 2026-12-18 18:02:11.701595800 +0300 /c/Users/yazz9/AppData/Local/Temp/claude/s/272507993740/scratchpad/pytest-p11.log
