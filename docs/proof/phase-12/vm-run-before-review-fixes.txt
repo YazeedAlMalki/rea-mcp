@@ -1,0 +1,41 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\yazz9\workspace\rea-mcp-phase-10\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\yazz9\workspace\rea-mcp-phase-12
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 1640 items / 1626 deselected / 14 selected
+
+tests/test_phase12_contract.py::test_offline_from_inside_the_vm PASSED   [  7%]
+tests/test_phase12_contract.py::test_guest_python_and_frida_import_offline PASSED [ 14%]
+tests/test_phase12_contract.py::test_the_target_reaches_the_guest_unchanged PASSED [ 21%]
+tests/test_phase12_contract.py::test_the_host_process_list_never_shows_the_target PASSED [ 28%]
+tests/test_phase12_contract.py::test_the_server_never_opens_the_target_in_a_live_session PASSED [ 35%]
+tests/test_phase12_contract.py::test_a_marker_file_from_session_1_is_gone_in_session_2 PASSED [ 42%]
+tests/test_phase12_contract.py::test_write_or_resume_without_the_allow_list_is_refused_and_audited PASSED [ 50%]
+tests/test_phase12_contract.py::test_doctor_refuses_when_an_adapter_is_attached PASSED [ 57%]
+tests/test_phase12_contract.py::test_doctor_refuses_when_the_serial_port_is_not_in_server_mode PASSED [ 64%]
+tests/test_phase12_contract.py::test_the_saved_vm_info_shows_no_network_and_no_shared_folder PASSED [ 71%]
+tests/test_phase12_disc.py::test_the_real_helper_builds_a_disc_with_one_file_and_the_right_label PASSED [ 78%]
+tests/test_phase12_disc.py::test_the_real_helper_refuses_to_overwrite_and_refuses_a_link_in_a_folder PASSED [ 85%]
+tests/test_phase12_disc.py::test_the_real_helper_builds_the_tools_disc_listing PASSED [ 92%]
+tests/test_phase12_runtime.py::test_the_runtime_value_is_recovered_through_the_tools PASSED [100%]
+
+============================== slowest durations ==============================
+86.01s setup    tests/test_phase12_contract.py::test_offline_from_inside_the_vm
+76.82s call     tests/test_phase12_contract.py::test_a_marker_file_from_session_1_is_gone_in_session_2
+74.93s setup    tests/test_phase12_runtime.py::test_the_runtime_value_is_recovered_through_the_tools
+2.60s call     tests/test_phase12_contract.py::test_doctor_refuses_when_an_adapter_is_attached
+2.55s call     tests/test_phase12_contract.py::test_doctor_refuses_when_the_serial_port_is_not_in_server_mode
+1.49s call     tests/test_phase12_disc.py::test_the_real_helper_refuses_to_overwrite_and_refuses_a_link_in_a_folder
+1.03s teardown tests/test_phase12_runtime.py::test_the_runtime_value_is_recovered_through_the_tools
+0.89s call     tests/test_phase12_disc.py::test_the_real_helper_builds_the_tools_disc_listing
+0.83s call     tests/test_phase12_runtime.py::test_the_runtime_value_is_recovered_through_the_tools
+0.80s call     tests/test_phase12_disc.py::test_the_real_helper_builds_a_disc_with_one_file_and_the_right_label
+0.28s call     tests/test_phase12_contract.py::test_write_or_resume_without_the_allow_list_is_refused_and_audited
+0.07s teardown tests/test_phase12_contract.py::test_the_saved_vm_info_shows_no_network_and_no_shared_folder
+0.07s call     tests/test_phase12_contract.py::test_the_saved_vm_info_shows_no_network_and_no_shared_folder
+
+(29 durations < 0.005s hidden.  Use -vv to show these durations.)
+=============== 14 passed, 1626 deselected in 253.86s (0:04:13) ===============

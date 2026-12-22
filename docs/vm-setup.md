@@ -168,9 +168,9 @@ $msix.Dispose()
 Check `Get-AuthenticodeSignature <tools folder>\cdb\cdb.exe` says `Valid`, Microsoft Corporation. The smallest file
 set `cdb` needs was not worked out, so all 222 go on the disc.
 
-Build the disc with the packaged helper in folder mode (task 12.3: `make_disc.ps1 -SourceDir <tools folder> -Out
-<iso>`; until then `docs/proof/phase-12/spike/make_disc_folder_probe.ps1`, the tested stand-in: a 250 MB folder built
-in 1.2 s). Attach it to the **running or stopped** VM with
+Build the disc with the packaged helper in folder mode (`make_disc.ps1 -SourceDir <tools folder> -Out <iso>`; the
+spike's `docs/proof/phase-12/spike/make_disc_folder_probe.ps1` was its stand-in: a 250 MB folder built in 1.2 s).
+Attach it to the **running or stopped** VM with
 `storageattach rea-vm --storagectl SATA --port 1 --device 0 --type dvddrive --medium <iso>` (0.09 s on a running VM)
 and detach with `--medium emptydrive` (no `--forceunmount` was needed).
 

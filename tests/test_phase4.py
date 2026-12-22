@@ -850,7 +850,7 @@ def test_skill_conforms() -> None:
 
 
 def python_files() -> list[Path]:
-    return sorted(p for base in (ROOT / "src", ROOT / "tests", ROOT / "scripts", ROOT / "bench") for p in base.rglob("*.py"))
+    return sorted(p for base in (ROOT / "src", ROOT / "tests", ROOT / "scripts", ROOT / "bench", ROOT / "guest_agent") for p in base.rglob("*.py"))
 
 
 def test_no_any_and_no_placeholders_anywhere_in_the_repository() -> None:

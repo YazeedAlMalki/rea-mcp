@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import JsonValue
+from test_phase12_disc import HELPER_RUNNING, OPENED, WATCHED, watch
 from test_phase12_read import Clock, FakeAgent, reply
 from test_phase12_vm import FakeVBox, controller, q
 
@@ -91,7 +92,11 @@ class FakeDiscBuilder:
         if self.fail is not None:
             raise DiscError(self.fail)
         iso = scratch / "target.iso"
-        iso.write_bytes(b"ISO" + self.content)
+        HELPER_RUNNING[0] = True  # this fake plays the separate helper process, whose file work is not the server's
+        try:
+            iso.write_bytes(b"ISO" + self.content)
+        finally:
+            HELPER_RUNNING[0] = False
         return Disc(iso, hashlib.sha256(self.content).hexdigest(), len(self.content))
 
 
@@ -274,6 +279,73 @@ def test_start_follows_the_fixed_order(rig: Rig) -> None:
         "detach disc", "agent:launch",
     ]
     assert json.loads(result.items[0].text) == {"action": "start", "engine": "cdb", "state": "stopped", "pc": "0x140001000"}
+
+
+def test_a_failed_start_leaves_the_drive_empty_and_the_next_start_works(rig: Rig) -> None:
+    rig.guest("fetch_target", refusing("the copy failed"))
+    with pytest.raises(BackendError):
+        rig.start()
+    assert rig.vbox.values['"SATA-1-0"'] == q("emptydrive")  # the abort took the disc out before its file was deleted
+    rig.guest("fetch_target", lambda args: reply(value={"sha256": TARGET_SHA, "size": len(TARGET_BYTES)}))
+    rig.events.items.clear()
+    rig.start()
+    assert "snapshot restore" in rig.events.items and rig.has_session()
+
+
+def test_a_disc_left_by_a_crashed_server_does_not_block_the_next_start(tmp_path: Path) -> None:
+    made = Rig(tmp_path)
+    made.vbox.values['"SATA-1-0"'] = q(str(tmp_path / "gone" / "target.iso"))  # attached, then the server died
+    asyncio.run(made.backend.start())
+    made.start()  # the restore empties the drive and the settings are checked again, disc included
+    assert "snapshot restore" in made.events.items and made.has_session()
+    assert made.vbox.values['"SATA-1-0"'] == q("emptydrive")
+
+
+def test_a_disc_in_the_drive_while_a_session_is_open_ends_the_session(rig: Rig) -> None:
+    rig.start()
+    rig.vbox.values['"SATA-1-0"'] = q("/some/other.iso")
+    rig.clock.now += 61.0
+    with pytest.raises((RefusedError, UnsupportedOperationError)):  # the backend's own re-check turns the tools off
+        rig.call("debugger_control", action="continue")
+    assert not rig.has_session()
+
+
+def test_the_scratch_folder_is_gone_before_the_target_is_launched(rig: Rig) -> None:
+    seen: list[bool] = []
+
+    def launch(args: dict[str, JsonValue]) -> Reply:
+        assert rig.builder.scratch is not None
+        seen.append(rig.builder.scratch.exists())
+        return reply(value={"state": "stopped", "pc": "0x140001000"})
+
+    rig.guest("launch", launch)
+    rig.start()
+    assert seen == [False]
+
+
+def test_an_adapter_added_after_the_backend_was_ready_stops_start_before_the_disc_is_built(rig: Rig) -> None:
+    rig.vbox.values["nic1"] = q("nat")  # the backend passed its own check earlier and is still "ready"
+    with pytest.raises(RefusedError, match="no longer sealed"):
+        rig.start()
+    assert "disc built" not in rig.events.items and "startvm" not in rig.events.items
+
+
+def test_the_server_process_never_opens_the_target_or_the_disc_through_a_whole_session(rig: Rig) -> None:
+    """Across start, a read, a write, a step and exit (the audit hook sees every open() this process makes)."""
+    iso = rig.scratch_base / "never-written-by-the-server.iso"
+    watch(rig.target, iso)
+    OPENED.clear()
+    try:
+        rig.start()
+        assert rig.builder.scratch is not None
+        watch(rig.builder.scratch / "target.iso")
+        rig.read_registers()
+        rig.call("write_memory", address=4096, data="90", space="process")
+        rig.call("debugger_control", action="step_over")
+        rig.call("debugger_control", action="exit")
+        assert OPENED == []
+    finally:
+        WATCHED.clear()
 
 
 def test_start_with_an_open_session_is_refused_and_changes_nothing(rig: Rig) -> None:

@@ -1,0 +1,21 @@
+# rea-mcp-doctor --vm, final 12.8 tree, 2026-12-22T01:16:19Z
+Disassembler backends
+Backend         Endpoint         Configured as                   Status         Profile  Capabilities
+--------------  ---------------  ------------------------------  -------------  -------  ------------
+IDA (Pro/Free)  127.0.0.1:13337  default probe (not configured)  not reachable  -        -
+Ghidra          127.0.0.1:8080   default probe (not configured)  not reachable  -        -
+
+Smoke test (read-only)
+  [ok] configuration: valid; 1 warning(s)
+  [ok]   warning: REA_ALLOWED_ROOTS is empty: source, scan and SARIF capabilities will refuse every path
+  [ok] rea_capabilities: 18/75 enabled; 0 privileged enabled
+  [ok] evidence engine (ledger_summary): ok
+  [ok] registry (prompts + resources): 6 prompts, playbook readable
+  [ok] corpus index: REA_KNOWLEDGE_DIR not set: built-in catalog only
+  [ok] vm: isolation: rea-vm is poweroff; snapshot rea-clean exists; no network adapter, shared folder, clipboard, drag and drop, USB, remote display or extra disk; one serial port (COM1) on \\.\pipe\rea-vm; DVD drive empty
+  [ok] vm: host hypervisor: not in the way of VirtualBox
+  [ok] vm: debugger tools: available (privileged ones also need the allow-list): debug_memory, debug_modules, debug_registers, debug_stack, debug_trace, debugger_control, write_memory
+
+No backend URL is configured: only source reading, scanning and the ledger are available.
+HEALTHY
+exit code: 0

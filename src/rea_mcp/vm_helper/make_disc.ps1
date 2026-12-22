@@ -76,8 +76,14 @@ $fsi.FileSystemsToCreate = 3        # ISO9660 + Joliet
 $fsi.FreeMediaBlocks = 0            # no size cap
 
 if ($PSCmdlet.ParameterSetName -eq 'File') {
-    Assert-NotLink $Source
     $full = (Resolve-Path -LiteralPath $Source).Path
+    if ($full -ine $Source) { throw "refusing a path that is not already in its resolved form: $Source" }
+    # the file and every folder above it: a link or junction anywhere on the way is refused
+    $part = $full
+    while (-not [string]::IsNullOrEmpty($part)) {
+        Assert-NotLink $part
+        $part = [IO.Path]::GetDirectoryName($part)
+    }
     $lock = Open-Locked $full
     try {
         $hash = Get-Sha256Hex $lock

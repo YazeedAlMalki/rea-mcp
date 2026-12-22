@@ -17,7 +17,7 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   over one JSON line per request on the virtual serial port (`rea_mcp.adapters.vm_protocol`: requests 1 KiB at most,
   replies 64 KiB and 256 items at most, a deadline on every request, no unknown fields). Each record is parsed into a
   closed model and kept as evidence. A lost link powers the VM off. Before a session exists every read answers "no
-  debug session; start one with debugger_control" (`debugger_control` itself arrives in a later task). The agent
+  debug session; start one with debugger_control". The agent
   (`guest_agent/agent.py`, standard library only) runs cdb and Frida inside the guest.
 - Guest agent `selftest` also probes the network (three internet addresses, DNS, and host addresses the server names),
   lists the guest's network adapters and says whether a target copy is still in the guest; `docs/vm-setup.md` section 6b
@@ -28,6 +28,12 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   by asking how many bytes are waiting (a read pending in one thread blocks every write on the same handle); the
   agent reads the serial port one byte at a time; the first cdb answer may take 120 s (cdb starts slowly on a cold
   disk); the boot wait is 300 s.
+- Target disc builder (`rea_mcp.adapters.vm_disc`, helper `rea_mcp/vm_helper/make_disc.ps1`): the target reaches the VM as a
+  read-only disc image built by a separate PowerShell process, so the server never opens, reads or parses it (G6). The
+  helper is copied to a private scratch folder, hashed there against a pinned SHA-256, and that copy is what runs
+  (process-scoped `-ExecutionPolicy Bypass`). The helper refuses links, junctions and other reparse points; the path is
+  checked against `REA_ALLOWED_ROOTS` by its final path; the target name inside the disc is fixed (`target.bin`, label
+  `REA_TARGET`). A folder mode (`-SourceDir`, label `REA_TOOLS`) builds the tools disc for the guest build.
 - Dynamic analysis, privileged tier: `debugger_control` (`start`, `continue`, `run_to`, `step_into`, `step_over`, `exit`,
   and breakpoint add, delete and toggle; `engine` `cdb` or `frida`) and `write_memory` (`space=process`). `start` runs in
   one fixed order: check the VM, build the read-only disc (the helper reads the target, never the server), restore the
@@ -43,6 +49,24 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   The `rea-mcp` bench agent gives the debugger (allow-list `debugger_control,write_memory`, the VM name, an audit log
   in the run's temp folder) to this task only; every other task's server settings are unchanged. `RunFolders` now
   carries the task id for that.
+- Linux CI fixes (found by the push run of 12.7, the Windows jobs were green): `_bytes_waiting` in `vm_protocol.py` now
+  exists on every platform (it is only called on Windows), and two guest-agent tests build the expected target path with
+  `os.path.join` instead of a backslash literal.
+- Fixes from the Phase 12 code review (tests written first, `tests/test_phase12_privileged.py`, `tests/test_phase12_disc.py`):
+  a `start` that failed after the disc was attached left it in the drive and the next `start` was refused ("a disc is left"),
+  as did a server crash between attach and detach; now the abort empties the drive, and before a session the check leaves the
+  disc out (the snapshot restore removes it and the settings are checked again, disc included, before the VM starts; with a
+  session open a disc still ends it). The scratch folder, and the disc file in it, is deleted before the target is launched
+  (it was after). The helper checks every folder above a single file for a link or junction and refuses a path that is not
+  already in its resolved form (its pinned hash changed). The "server never opens the target" test now covers a whole session
+  (start, read, write, step, exit) and compares normalised paths; `os.scandir` errors in the folder walk are `DiscError`;
+  `guest_agent/` is in the repo scan for forbidden words; the report prints the dynamic tier's contaminated runs.
+- Existing tests changed in Phase 12, and why: `test_planned_capabilities_have_no_backend_and_stay_off_even_when_unlocked`
+  (tests/test_capability_table.py) was removed because `write_memory` and `debugger_control` are no longer "planned"; its
+  job is done by `test_dynamic_analysis_stays_off_until_the_operator_names_a_vm`, and the totals test lost its "planned"
+  column. `test_complete_flag_checks_tier_counts` (tests/test_bench_validate.py) now expects 5 problems, not 4, because the
+  new `dynamic` tier needs exactly one task. The capability-route count in `tests/test_phase5.py` went from 33 to 38
+  unsupported (the five debug read capabilities are not the disassemblers').
 - Fix found by the live runtime-value test: cdb reads commands from a pipe without echoing them, so its prompt
   (`0:000> `) stands in front of the first row of a `db` answer. The agent dropped that row, so a read of 24 bytes
   failed with "got 8 of 24 bytes". The row pattern now skips the prompt (`tests/test_phase12_agent.py`).

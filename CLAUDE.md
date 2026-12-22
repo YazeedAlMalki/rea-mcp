@@ -64,6 +64,10 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
     Phase 9). G8 compares the frozen items against bench-freeze.
   - Phase 15: do the hardening, but no PyPI release or published results until OWED.md is empty.
   - Phase branches stay unmerged to master until measured.
+- Dynamic analysis (Yazeed, 2026-12-17, Phase 12): targets run only inside the sealed VirtualBox VM `rea-vm` (no network adapter at all;
+  the only channel is the virtual serial port); the target goes in as a read-only disc built by a separate PowerShell helper, never opened by the
+  server; the snapshot is restored before every session; cdb + Frida, x64dbg left out; `debugger_control` and `write_memory` stay off until the
+  operator names the VM and allow-lists them; the runtime-value task `dynamic-01` is reported alone, outside the spread rule and the G7 median.
 
 ## State
 - Phases 1–6 approved and implemented: core router + tiers, IDA/Ghidra adapters + Podman sandbox runner,
@@ -138,13 +142,21 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   address is not code (live test uses the PE header at the image base; it failed on the old code). Two Codex review comments were
   fixed: source-map sources `source_read` cannot open (`App.vue`, `App.jsx`, no suffix) are written with `.txt` added, and a
   multibyte name over 255 bytes (`ENAMETOOLONG`) is refused for that file instead of ending the job.
-- **Phase 12 (dynamic analysis, branch `phase-12` from `phase-11-provisional`; plan approved by Yazeed 2026-12-17, no tag; no product code yet):**
-  plan `docs/plans/rea-mcp-phase-12-plan-2026-12-17.md` (his Q3-Q6 answers and T1, T2, A1-A3 are in it). Task 12.0 (the
-  spike) is **stopped, waiting on the VirtualBox install** (admin, by Yazeed) and the guest Windows. What could be measured
-  without VirtualBox is done (the built-in IMAPI2 disc route works; a packaged `.ps1` needs a process-scoped
-  `-ExecutionPolicy Bypass`): `docs/proof/phase-12/SPIKE.md`. Review PR #4 is a draft against `phase-11`, never to merge.
-- **OWED.md (`bench/OWED.md`, 2026-12-18): 18 owed, 0 settled.** Rows 1-16 are the original set, 17 (Phase 10 triage tier) and
-  18 (Phase 11 `rea-mcp` agent sets `REA_EXTRACT_DIR`) were added by their phases.
+- **Phase 12 (dynamic analysis, branch `phase-12` from `phase-11-provisional`; plan approved by Yazeed 2026-12-17; built 2026-12-22 on ym-dell; proof packet `docs/proof/phase-12/PROOF.md` waits for his check; no tag yet; unmeasured under Plan D):**
+  plan `docs/plans/rea-mcp-phase-12-plan-2026-12-17.md` (his Q3-Q6 answers, T1, T2, A1-A3, R1-R6 and the spike changes S1-S6 are in it). Built in the worktree
+  `C:\Users\yazz9\workspace\rea-mcp-phase-12` (no `.venv`: use `..\rea-mcp-phase-10\.venv`, `PYTHONPATH=src` for ad-hoc scripts). Seven capabilities, all off
+  until `REA_VM_NAME` names a VM that `rea-mcp-doctor --vm` passes: read-only `debug_registers`, `debug_memory`, `debug_stack`, `debug_modules`,
+  `debug_trace`; privileged `debugger_control` and `write_memory` (also need the operator override and allow-list). The target runs only in the VirtualBox VM
+  `rea-vm` (no network adapter, no shared folders, clipboard or drag-and-drop; one serial port, COM1 on `\\.\pipe\rea-vm`); it gets there as a read-only disc image
+  built by `src/rea_mcp/vm_helper/make_disc.ps1` (a separate process), so the server never opens it (G6). The snapshot `rea-clean` is restored before every
+  session and the VM is checked again after the restore. **Keep the snapshot list flat** (`rea-bare`, `rea-clean`): a snapshot nested under another trips the
+  sealed-VM check. The guest runs `guest_agent/agent.py` (cdb and Frida; x64dbg was left out, Q5). VirtualBox needs the Windows hypervisor off, so Podman/WSL2
+  (Phases 9-11 sandbox) does not work until the host restarts; the evaluation Windows is expired and powers off after 1 h; steps in `docs/vm-setup.md`.
+  Benchmark: new tier `dynamic` with one task, `dynamic-01` (reported alone, outside the spread rule and the G7 median). Owed: OWED rows 10 and 19.
+  Measured on ym-dell: `pytest` 1575 passed, 0 failed, 57 skipped (1632 tests; 31 real-Ghidra and 14 real-VM/PowerShell tests run apart); `mypy --strict` clean (139 files).
+  Note: PR #5 (review-only, base `phase-11`) was merged into `phase-11` on GitHub on 2026-12-21 (`f53f132`), so `origin/phase-11` carries Phase 12 up to task 12.3; `master` is untouched.
+- **OWED.md (`bench/OWED.md`, 2026-12-22): 19 owed, 0 settled.** Rows 1-16 are the original set, 17 (Phase 10 triage tier),
+  18 (Phase 11 `rea-mcp` agent sets `REA_EXTRACT_DIR`) and 19 (Phase 12 debugger parts no live test ran) were added by their phases.
 - **What `master` contains (checked 2026-12-18, `docs/notes/master-phase9-merge-2026-12-18.md`):** PR #2 (Phase 9) was merged
   on GitHub by Yazeed's account on 2026-12-17 (`f3ca767`), and it carried Phase 8 with it (PR #1 shows merged too). So
   `master` has the unapproved, unmeasured Phase 8 benchmark and the unmeasured Phase 9, which is against the Plan D rule

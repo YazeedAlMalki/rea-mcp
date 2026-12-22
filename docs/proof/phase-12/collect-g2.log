@@ -1,0 +1,16 @@
+# collected test ids, phase-11-provisional vs phase-12 (sorted)
+before: 1218   after: 1639
+## removed (in before, not after):
+tests/test_capability_table.py::test_planned_capabilities_have_no_backend_and_stay_off_even_when_unlocked
+## added, per file:
+      3 tests/test_bench_report.py
+      1 tests/test_capability_table.py
+     79 tests/test_phase12_agent.py
+     10 tests/test_phase12_contract.py
+     62 tests/test_phase12_disc.py
+     14 tests/test_phase12_inputs.py
+     59 tests/test_phase12_privileged.py
+     48 tests/test_phase12_protocol.py
+     54 tests/test_phase12_read.py
+      7 tests/test_phase12_runtime.py
+     85 tests/test_phase12_vm.py

@@ -37,6 +37,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, St
 from rea_mcp.adapters.base import json_item
 from rea_mcp.adapters.podman_runner import SubprocessLauncher
 from rea_mcp.adapters.vm import (
+    DEFAULT_BOOT_TIMEOUT_S,
     PIPE_NAME,
     ProcessVBoxRunner,
     VmController,
@@ -103,8 +104,8 @@ LinkFactory = Callable[[], Awaitable[GuestLink]]
 
 
 def pipe_link_factory(boot_timeout_s: float) -> LinkFactory:
-    """Opens the VM's serial pipe. Unverified against the real VM until the live checks (task 12.6): the spike saw this
-    pipe refuse a client after one failed open, so a failure here is reported, not retried."""
+    """Opens the VM's serial pipe. The live checks (task 12.6) ran through it. The spike saw this pipe refuse a client
+    after one failed open, so a failure here is reported, not retried."""
 
     async def open_link() -> GuestLink:
         flags = os.O_RDWR | getattr(os, "O_BINARY", 0)
@@ -215,7 +216,7 @@ class DebuggerBackend:
         self._disc_builder: DiscBuilder = disc_builder or PowerShellDiscBuilder(
             SubprocessLauncher(), allowed_roots=allowed_roots, env=env_copy
         )
-        boot = controller.boot_timeout_s if controller is not None else 300.0
+        boot = controller.boot_timeout_s if controller is not None else DEFAULT_BOOT_TIMEOUT_S
         self._boot_timeout_s = boot
         self._link_factory: LinkFactory = link_factory or pipe_link_factory(boot)
         self._scratch_base = scratch_base
@@ -264,7 +265,9 @@ class DebuggerBackend:
         if self._controller is None:
             return [self._missing or "no VM controller"]
         try:
-            return await self._controller.problems()
+            # With no session open, a disc left by an earlier session is not a reason to refuse: the restore removes it and the
+            # settings are checked again, disc included, before the VM starts. With a session open the disc must be gone.
+            return await self._controller.problems(include_disc=self._session is not None)
         except VmError as exc:
             return [str(exc)]
 
@@ -485,15 +488,20 @@ class DebuggerBackend:
                     await controller.revert_and_start(wait_ready)
                     link = links[0]
                     await controller.attach_disc(disc.iso)
-                    copy = self._report(await link.request( "fetch_target"), CopyReport, "copy")
+                    copy = self._report(await link.request("fetch_target"), CopyReport, "copy")
                     if copy.sha256 != disc.sha256 or copy.size != disc.size:
                         raise BackendError("the copy inside the VM does not match the file that was sent")
                     await controller.detach_disc()
-                    reply = await link.request( "launch", engine=args.engine)
-                    report = self._report(reply, ControlState, "launch")
                 except BaseException:
-                    await asyncio.shield(self._abort_start(links))  # power off before the disc file is deleted
+                    await asyncio.shield(self._abort_start(links))  # power off and empty the drive before the disc file is deleted
                     raise
+            # the scratch folder (and the disc file in it) is gone now, before the target runs
+            try:
+                reply = await link.request("launch", engine=args.engine)
+                report = self._report(reply, ControlState, "launch")
+            except BaseException:
+                await asyncio.shield(self._abort_start(links))
+                raise
         except (DiscError, UnsafeTargetName, VmError, ChannelError) as exc:
             raise BackendError(str(exc)) from exc
         self.adopt_session(links[0])
@@ -506,6 +514,10 @@ class DebuggerBackend:
             except (ChannelError, OSError):
                 pass
         if self._controller is not None:
+            try:
+                await self._controller.detach_disc()  # a disc left in the drive would refuse the next session
+            except VmError:
+                pass
             try:
                 await self._controller.stop()
             except VmError:

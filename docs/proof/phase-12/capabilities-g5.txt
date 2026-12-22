@@ -1,0 +1,24 @@
+1. fresh config (no REA_VM_NAME, no allow-list)
+  debug_registers    disabled  no backend supports this
+  debug_memory       disabled  no backend supports this
+  debug_stack        disabled  no backend supports this
+  debug_modules      disabled  no backend supports this
+  debug_trace        disabled  no backend supports this
+  write_memory       disabled  hard-disabled; operator override and allow-list required
+  debugger_control   disabled  hard-disabled; operator override and allow-list required
+2. REA_VM_NAME=rea-vm (VM checked and sealed), no allow-list
+  debug_registers    ENABLED   
+  debug_memory       ENABLED   
+  debug_stack        ENABLED   
+  debug_modules      ENABLED   
+  debug_trace        ENABLED   
+  write_memory       disabled  hard-disabled; operator override and allow-list required
+  debugger_control   disabled  hard-disabled; operator override and allow-list required
+3. REA_VM_NAME=rea-vm + REA_PRIVILEGED_OVERRIDE + REA_PRIVILEGED_ALLOW=debugger_control,write_memory
+  debug_registers    ENABLED   
+  debug_memory       ENABLED   
+  debug_stack        ENABLED   
+  debug_modules      ENABLED   
+  debug_trace        ENABLED   
+  write_memory       ENABLED   
+  debugger_control   ENABLED   

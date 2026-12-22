@@ -35,7 +35,7 @@ from rea_mcp.adapters.podman_runner import ProcessLauncher, forwarded_environmen
 from rea_mcp.core.router import SandboxUnavailableError
 
 __all__ = [
-    "PIPE_NAME", "SETTINGS_ENV", "ProcessVBoxRunner", "SettingsError", "VBoxResult", "VBoxRunner", "VmController",
+    "DEFAULT_BOOT_TIMEOUT_S", "PIPE_NAME", "SETTINGS_ENV", "ProcessVBoxRunner", "SettingsError", "VBoxResult", "VBoxRunner", "VmController",
     "VmError", "VmSettings", "find_vboxmanage", "host_hypervisor_problem", "parse_machine_readable",
 ]
 
@@ -63,7 +63,7 @@ _OFF_STATES: Final = frozenset({"poweroff", "aborted", "saved", "aborted-saved"}
 _FIRST_LINE: Final = 160
 _MAX_OUTPUT: Final = 1_048_576
 _COMMAND_TIMEOUT_S: Final = 120.0
-_BOOT_TIMEOUT_S: Final = 300.0  # measured 2026-12-22: the agent answers about 100 to 120 s after startvm; the first run with 120 s gave up
+DEFAULT_BOOT_TIMEOUT_S: Final = 300.0  # measured 2026-12-22: the agent answers about 100 to 120 s after startvm; the first run with 120 s gave up
 _HYPERVISOR_PROBE_S: Final = 30.0
 
 
@@ -271,7 +271,7 @@ ReadyWait = Callable[[], Awaitable[None]]
 
 
 class VmController:
-    def __init__(self, settings: VmSettings, runner: VBoxRunner, *, boot_timeout_s: float = _BOOT_TIMEOUT_S) -> None:
+    def __init__(self, settings: VmSettings, runner: VBoxRunner, *, boot_timeout_s: float = DEFAULT_BOOT_TIMEOUT_S) -> None:
         self._settings = settings
         self._runner = runner
         self._boot_timeout_s = boot_timeout_s
@@ -291,13 +291,17 @@ class VmController:
         if result.exit_code != 0:
             raise VmError(f"VBoxManage {args[0]} failed: {_first_line(result.stderr or result.stdout)}")
 
-    async def problems(self) -> list[str]:
-        """Everything that is not sealed or not ready; empty when the VM may be used. Reads only; changes nothing."""
+    async def problems(self, *, include_disc: bool = True) -> list[str]:
+        """Everything that is not sealed or not ready; empty when the VM may be used. Reads only; changes nothing.
+
+        ``include_disc=False`` is for the moment before a session starts: a disc left by an earlier session (a crash, a
+        failed start) is removed by the snapshot restore, and the settings are checked again, disc included, after it.
+        """
         try:
             info = await self._show()
         except VmError as exc:
             return [str(exc)]
-        return _sealed_problems(info, self._settings.snapshot, include_disc=True)
+        return _sealed_problems(info, self._settings.snapshot, include_disc=include_disc)
 
     async def state(self) -> str:
         """VirtualBox's own word for it: ``poweroff``, ``running``, ``aborted``, ``saved`` ..."""

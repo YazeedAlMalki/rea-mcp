@@ -1,0 +1,44 @@
+# commit: bf827d9580e3e8eb92cf547aca2db5096a9a3385 (working tree has uncommitted 12.8 changes)
+## frozen diff vs bench-freeze (modified or deleted):
+(end; empty above means none)
+## added under bench/tasks:
+A	bench/tasks/dynamic-01
+## G4: dependency / workflow / image files changed vs phase-11-provisional:
+(end; empty above means none)
+## pyproject.toml diff:
+diff --git a/pyproject.toml b/pyproject.toml
+index f298815..465df23 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -19,19 +19,23 @@ rea-mcp-register = "rea_mcp.register:main"
+ [tool.setuptools.packages.find]
+ where = ["src"]
+ 
++[tool.setuptools.package-data]
++rea_mcp = ["vm_helper/*.ps1"]
++
+ [tool.mypy]
+ strict = true
+ python_version = "3.12"
+-mypy_path = "src,bench"
++mypy_path = "src,bench,guest_agent"
+ plugins = ["pydantic.mypy"]
+ disallow_any_explicit = true
+ 
+ [tool.pytest.ini_options]
+-pythonpath = ["src", "bench"]
++pythonpath = ["src", "bench", "guest_agent"]
+ testpaths = ["tests"]
+ markers = [
+     "frozen_ida: tests of the frozen IDA adapters; left out of normal runs and CI (run with -m frozen_ida)",
+     "bench_private: tests that need the private benchmark store (REA_BENCH_PRIVATE); skipped when it is unset",
++    "vm: tests that need real Windows PowerShell or VirtualBox; run on ym-dell with REA_VM_CONTRACT=1 (pytest -m vm)",
+     "ghidra: contract tests against the real sandbox image and Ghidra; run with REA_GHIDRA_CONTRACT=1 (then a skip is a failure)",
+ ]
+ addopts = "-m 'not frozen_ida'"
+## validate --complete
+OK (31 tasks)
+## selftest
+PASS git history: no private values found
+PASS task binaries: no private values found
+selftest: 158 checks, 0 failed

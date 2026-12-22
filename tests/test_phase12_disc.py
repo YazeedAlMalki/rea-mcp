@@ -41,10 +41,19 @@ WATCHED: set[str] = set()
 OPENED: list[str] = []
 
 
+def normal(path: str | os.PathLike[str]) -> str:
+    """One spelling per file: absolute, case folded where the file system folds it (no disk access)."""
+    return os.path.normcase(os.path.abspath(path))
+
+
+def watch(*paths: Path) -> None:
+    WATCHED.update(normal(p) for p in paths)
+
+
 def _audit(event: str, args: tuple[object, ...]) -> None:
     if event == "open" and WATCHED and not HELPER_RUNNING[0] and args and isinstance(args[0], str | os.PathLike):
         name = os.fspath(args[0])
-        if isinstance(name, str) and name.lower() in WATCHED:
+        if isinstance(name, str) and normal(name) in WATCHED:
             OPENED.append(name)
 
 
@@ -235,7 +244,7 @@ def test_the_helper_gets_the_target_only_as_an_argument(tmp_path: Path, scratch:
 def test_the_server_process_never_opens_the_target_or_the_disc(tmp_path: Path, scratch: Path) -> None:
     rig = make_rig(tmp_path)
     iso = scratch / "target.iso"
-    WATCHED.update({str(rig.target).lower(), str(iso).lower()})
+    watch(rig.target, iso)
     OPENED.clear()
     try:
         disc = build(rig, scratch)
@@ -319,7 +328,7 @@ def test_a_missing_target_or_a_folder_is_refused(tmp_path: Path, scratch: Path) 
 def test_a_target_over_the_size_cap_is_refused_from_its_size_alone(tmp_path: Path, scratch: Path) -> None:
     rig = make_rig(tmp_path, max_target_bytes=len(CONTENT) - 1)
     iso = scratch / "target.iso"
-    WATCHED.update({str(rig.target).lower(), str(iso).lower()})
+    watch(rig.target, iso)
     OPENED.clear()
     try:
         with pytest.raises(DiscError, match="larger than"):
@@ -533,6 +542,29 @@ def test_the_real_helper_refuses_to_overwrite_and_refuses_a_link_in_a_folder(tmp
         dir_link(tools / "wheels" / "jct", outside)
         done = subprocess.run([*base, "-SourceDir", str(tools), "-Out", str(folder / "tools.iso")], capture_output=True, text=True, timeout=120)
         assert done.returncode != 0 and "reparse" in done.stderr and not (folder / "tools.iso").exists()
+
+
+@pytest.mark.vm
+def test_the_real_helper_refuses_a_link_anywhere_on_the_path_of_a_single_file(tmp_path: Path) -> None:
+    """The server walks the path first, but the helper is the one that opens the file, so it checks every part too."""
+    contract()
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "sample.exe").write_bytes(CONTENT)
+    via_junction = tmp_path / "via"
+    dir_link(via_junction, real)
+    with private_scratch(tmp_path / "base") as folder:
+        script = folder / "make_disc.ps1"
+        script.write_bytes(HELPER_PATH.read_bytes())
+        base = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(script)]
+        done = subprocess.run([*base, "-Source", str(via_junction / "sample.exe"), "-Out", str(folder / "a.iso")], capture_output=True, text=True, timeout=120)
+        assert done.returncode != 0 and "reparse" in done.stderr and not (folder / "a.iso").exists()
+        # a path that is not already in its resolved form is refused too (the check above must see the real path)
+        spelled = str(real) + "\\.\\sample.exe"  # pathlib would drop the dot, so build the string by hand
+        done = subprocess.run([*base, "-Source", spelled, "-Out", str(folder / "b.iso")], capture_output=True, text=True, timeout=120)
+        assert done.returncode != 0 and "resolved" in done.stderr and not (folder / "b.iso").exists()
+        done = subprocess.run([*base, "-Source", str(real / "sample.exe"), "-Out", str(folder / "c.iso")], capture_output=True, text=True, timeout=120)
+        assert done.returncode == 0, done.stderr
 
 
 @pytest.mark.vm

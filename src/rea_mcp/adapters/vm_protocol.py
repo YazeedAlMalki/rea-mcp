@@ -373,6 +373,12 @@ if sys.platform == "win32":
             return None
         return int(waiting.value)
 
+else:
+
+    def _bytes_waiting(fd: int) -> int | None:
+        """Only Windows polls (``_read_when_ready``); the other platforms block in a reader thread."""
+        raise OSError("polling a pipe for waiting bytes is only used on Windows")
+
 
 def _write_all(fd: int, data: bytes) -> None:
     view = memoryview(data)

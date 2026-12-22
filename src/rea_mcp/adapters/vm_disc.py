@@ -44,7 +44,7 @@ __all__ = [
 ]
 
 HELPER_PATH: Final = Path(__file__).resolve().parent.parent / "vm_helper" / "make_disc.ps1"
-HELPER_SHA256: Final = "087ff408016e139eb2cec76a29dceac9d39f7df674e4afe6be452207b5346695"
+HELPER_SHA256: Final = "594df48bd0a205aa088c9b0f4eb20429386bf5a821757f4bd18cdc159dcd57fe"
 HELPER_NAME: Final = "make_disc.ps1"
 TARGET_ISO: Final = "target.iso"
 TOOLS_ISO: Final = "tools.iso"
@@ -305,7 +305,11 @@ def _walk_folder(folder: Path) -> dict[str, int]:
     pending = [folder]
     while pending:
         current = pending.pop()
-        with os.scandir(current) as entries:
+        try:
+            listing = os.scandir(current)
+        except OSError as exc:
+            raise DiscError(f"cannot read the folder {current.name}: {exc.strerror or 'no access'}") from None
+        with listing as entries:
             for entry in entries:
                 info = entry.stat(follow_symlinks=False)
                 if _is_reparse(info):

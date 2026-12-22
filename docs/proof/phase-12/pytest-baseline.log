@@ -1,0 +1,71 @@
+# pytest -q -rs on phase-11-provisional (git archive: it has no .git folder, so the one selftest that calls git fails there; that is the single failure)
+E         PASS realapp-dotnet-02: key matches card
+E         PASS realapp-dotnet-02: accepted values score solved
+E         PASS realapp-dotnet-02: wrong examples score false_claim
+E         PASS realapp-dotnet-02: gave_up scores gave_up
+E         PASS realapp-dotnet-02: exact answers are at least 6 characters
+E         PASS realapp-dotnet-03: key matches card
+E         PASS realapp-dotnet-03: accepted values score solved
+E         PASS realapp-dotnet-03: wrong examples score false_claim
+E         PASS realapp-dotnet-03: gave_up scores gave_up
+E         PASS realapp-dotnet-03: exact answers are at least 6 characters
+E         PASS realapp-electron-01: key matches card
+E         PASS realapp-electron-01: accepted values score solved
+E         PASS realapp-electron-01: wrong examples score false_claim
+E         PASS realapp-electron-01: gave_up scores gave_up
+E         PASS realapp-electron-01: exact answers are at least 6 characters
+E         PASS realapp-electron-02: key matches card
+E         PASS realapp-electron-02: accepted values score solved
+E         PASS realapp-electron-02: wrong examples score false_claim
+E         PASS realapp-electron-02: gave_up scores gave_up
+E         PASS realapp-electron-02: exact answers are at least 6 characters
+E         PASS realapp-electron-03: key matches card
+E         PASS realapp-electron-03: accepted values score solved
+E         PASS realapp-electron-03: wrong examples score false_claim
+E         PASS realapp-electron-03: gave_up scores gave_up
+E         PASS realapp-electron-03: exact answers are at least 6 characters
+E         FAIL public tree: git ls-files failed (exit 128)
+E         FAIL git history: git log failed (exit 128)
+E         PASS task binaries: no private values found
+E         selftest: 153 checks, 2 failed
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['C:\\Users\\yazz9\\workspace\\rea-mcp-phase-10\\.venv\\Scripts\\python.exe', '-m', 'rea_bench',...: git log failed (exit 128)\nPASS task binaries: no private values found\nsel
+
+tests\test_bench_private.py:443: AssertionError
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_bench_workdir.py:263: folder permission bits are not meaningful on Windows
+SKIPPED [1] tests\test_bench_workdir.py:274: needs a POSIX path
+SKIPPED [1] tests\test_phase10_contract.py:94: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:104: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:112: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:118: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:123: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:129: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:135: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase10_contract.py:181: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:113: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:124: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:129: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:138: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:153: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:159: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:170: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:175: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:181: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [2] tests\test_phase11_contract.py:199: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:217: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase11_contract.py:228: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [8] tests\platform_support.py:56: creating a file symlink on Windows needs administrator rights or Developer Mode; this case runs on Linux and on the Windows CI runner
+SKIPPED [1] tests\test_phase9_contract.py:138: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:144: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:165: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:195: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:214: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:255: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:282: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:330: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:364: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_phase9_contract.py:375: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+SKIPPED [1] tests\test_windows_portability.py:148: POSIX-only: this platform has no O_NOFOLLOW kernel flag
+1 failed, 1175 passed, 42 skipped, 8 deselected in 185.86s (0:03:05)

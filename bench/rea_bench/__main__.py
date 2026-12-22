@@ -278,7 +278,7 @@ def _report(folder: Path, runs: int, fill: Path | None = None) -> int:
     print(f"Contaminated runs: {s.contaminated}")
     if s.dynamic_tasks:
         solved = ", ".join(str(n) for n in s.dynamic_solved_per_run)
-        print(f"Dynamic tier (reported alone, outside the spread and the median): {s.dynamic_tasks} task(s), solved per run: {solved}")
+        print(f"Dynamic tier (reported alone, outside the spread and the median): {s.dynamic_tasks} task(s), solved per run: {solved}; contaminated: {s.dynamic_contaminated}")
     cost = f"Total tokens: {s.tokens_total}; cost: ${s.cost_total_usd:.2f}"
     if s.unknown_cost_runs:
         cost += f" (plus {s.unknown_cost_runs} run(s) with no usage event)"

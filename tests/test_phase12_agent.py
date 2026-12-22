@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import stat
 from pathlib import Path
 
@@ -387,6 +388,10 @@ class Launched:
         self.resumed.append(pid)
 
 
+# The agent joins with the platform's own separator (it only ever runs on Windows; the tests also run on Linux CI).
+_LOCAL_COPY = os.path.join("C:\\rea-target", "target.bin")
+
+
 def launching(**outputs: str) -> tuple[Agent, Launched]:
     made = Launched(**outputs)
     return Agent(start_cdb=made.start_cdb, spawner=made, tracer=FakeTracer(), target_dir="C:\\rea-target"), made
@@ -396,7 +401,7 @@ def test_launch_starts_cdb_on_the_local_copy_and_reports_where_it_stopped() -> N
     agent, made = launching()
     reply = ask(agent, "launch", engine="cdb")
     assert reply == {"id": 7, "ok": True, "value": {"state": "stopped", "pc": "0x7ff6e0001230"}}
-    assert made.paths == ["C:\\rea-target\\target.bin"]
+    assert made.paths == [_LOCAL_COPY]
 
 
 def test_a_second_launch_is_refused() -> None:
@@ -414,7 +419,7 @@ def test_an_unknown_engine_is_refused(engine: object) -> None:
 def test_launch_with_frida_spawns_the_target_suspended_and_trace_then_has_a_process() -> None:
     agent, made = launching()
     reply = ask(agent, "launch", engine="frida")
-    assert reply["value"] == {"state": "stopped", "pc": None} and made.spawned == ["C:\\rea-target\\target.bin"]
+    assert reply["value"] == {"state": "stopped", "pc": None} and made.spawned == [_LOCAL_COPY]
     assert ask(agent, "trace", address="0x401000", offset=0, limit=5)["ok"] is True
     assert ask(agent, "control", action="continue")["value"] == {"state": "running", "pc": None}
     assert made.resumed == [4321]
