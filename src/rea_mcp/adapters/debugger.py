@@ -54,6 +54,7 @@ from rea_mcp.adapters.vm_protocol import (
     Reply,
     VmChannel,
 )
+from rea_mcp.core.cleanup import to_the_end
 from rea_mcp.core.models import (
     DEBUG_READ_ARGS,
     BackendItem,
@@ -293,9 +294,13 @@ class DebuggerBackend:
 
         ``reason`` is for the caller's message; nothing here depends on it. A VM that could not be powered off is
         reported only when ``strict`` (``exit``); elsewhere the original failure is the one the caller must see.
+        A cancel waits for the power-off: the session is gone by then, so nobody would do it later.
         """
         link, self._session = self._session, None
         self._generation.bump()
+        await to_the_end(self._power_off(link, strict=strict))
+
+    async def _power_off(self, link: GuestLink | None, *, strict: bool) -> None:
         if link is not None:
             try:
                 await link.close()
@@ -497,7 +502,7 @@ class DebuggerBackend:
                             raise BackendError("the copy inside the VM does not match the file that was sent")
                         await controller.detach_disc()
                 except BaseException:
-                    await asyncio.shield(self._abort_start(links))  # power off and empty the drive before the disc file is deleted
+                    await to_the_end(self._abort_start(links))  # power off and empty the drive before the disc file is deleted
                     raise
             # the scratch folder (and the disc file in it) is gone now, before the target runs
             try:
@@ -505,7 +510,7 @@ class DebuggerBackend:
                     reply = await link.request("launch", engine=args.engine)
                 report = self._report(reply, ControlState, "launch")
             except BaseException:
-                await asyncio.shield(self._abort_start(links))
+                await to_the_end(self._abort_start(links))
                 raise
         except (DiscError, UnsafeTargetName, VmError, ChannelError) as exc:
             raise BackendError(str(exc)) from exc

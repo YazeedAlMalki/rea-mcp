@@ -64,7 +64,7 @@ class FakePodman:
     answer: Answer = never
     program_delay: float = 0.0  # how long the ``podman`` program itself takes to start
     create_delay: float = 0.0  # how long the service takes to make the container once asked
-    rm_delay: float = 0.02  # a removal is never instant: an interrupted one removes nothing
+    rm_delay: float = 0.02  # a removal is never instant: one whose program is killed first removes nothing
     due: dict[str, float] = field(default_factory=dict)  # container -> when it appears; gone once removed
     started: list[str] = field(default_factory=list)  # every container asked for
     asked: list[Mapping[str, object]] = field(default_factory=list)
@@ -99,7 +99,7 @@ class FakePodman:
         return process
 
     def _removed(self, name: str, process: FakeProcess) -> None:
-        if name in self.containers:  # one that does not exist yet cannot be removed
+        if process.returncode is None and name in self.containers:  # one that does not exist yet cannot be removed
             del self.due[name]
         process.end(0)
 

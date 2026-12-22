@@ -416,6 +416,13 @@ def test_tokens_per_solve_is_unknown_without_a_solve_or_with_a_run_of_unknown_us
     assert summarise(records, 30).tokens_per_solve is None
 
 
+def test_tokens_per_solve_is_unknown_for_an_incomplete_or_contaminated_set() -> None:
+    records = _grid([6, 6, 6])
+    assert summarise(records[:-1], 30).tokens_per_solve is None  # a run is missing: not the same set of work
+    records[-1] = _rec("task-29", 3, "contaminated")  # its tokens would count, and it can never be a solve
+    assert summarise(records, 30).tokens_per_solve is None
+
+
 def test_cli_report_prints_tokens_per_solved_task(tmp_path: Path) -> None:
     out = _cli("report", str(_write(tmp_path / "ok", _grid([6, 6, 6]))))
     assert "Tokens per solved task: 100\n" in out.stdout  # 90 x 20 / 18

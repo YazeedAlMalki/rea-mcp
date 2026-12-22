@@ -2,7 +2,7 @@ Phase 14.4, live check on ym-dell, 2026-12-22: a real MCP client over stdio, the
 $env:REA_VM_CONTRACT="1"; pytest tests/test_phase14_contract.py -m vm -v -rs -s --durations=5
 
 Proves: a cancel at three points of the VM's start leaves it powered off with an empty drive; every stage is reported, then
-the time every 10 seconds; the VM is powered off when the client leaves with a session open.
+the time about every 10 seconds (one report came after 16 s, cause not looked into); the VM is powered off when the client leaves with a session open.
 Does not prove: anything about containers (Podman could not start with the Windows hypervisor off): see 14-4-containers.log.
 Claude Code 2.1.346 sends a progress token with every tool call (checked with the stand-in API of 14-3).
 

@@ -165,7 +165,7 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   text was shown from two places); `rea-mcp-report --episode E --out DIR` writes a Markdown report plus an `evidence/` folder (owner-only; a command, not a tool). Journals written
   before Phase 13 still load and verify. Owed: OWED row 11 (the agent-run report matching a key; a hand-made one for `crackme-01` exists in `rea-data\reports\phase13-handmade`, kept out of the repo because it holds the answer).
   Measured on ym-dell: `pytest` 1696 passed, 0 failed, 61 skipped; `mypy --strict` clean (148 files, both platforms). CI green on `7ae1bb8` (all four jobs).
-- **Phase 14 (agent ergonomics, branch `phase-14` from `phase-13-provisional`; started 2026-12-22; in progress, not approved):** plan
+- **Phase 14 (agent ergonomics, branch `phase-14` from `phase-13-provisional`; built 2026-12-22/23, not approved, not pushed; unmeasured under Plan D):** plan
   `docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md` section 7. Worktree `C:\Users\yazz9\workspace\rea-mcp-phase-14` (no `.venv`, as in Phase 13). Yazeed's Q9 (2026-12-22):
   `tools/list` at most 3,000 tokens by `estimate_tokens` (about 9,000 characters). 14.1 built: before = 50,955 characters, 16,985 tokens, 28 input-refusal tests
   (`scripts/measure_schema.py`). Benchmark runs cannot defer the tool definitions (no ToolSearch under the bench's flags); ordinary Claude Code can
@@ -178,6 +178,10 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   31 of Phases 9-11, `docs/proof/phase-14/14-4-containers.log`). The real-container tests do not tell the old code from the new: the old code left no container
   in 30 cancels on real Podman either. Only `tests/test_phase14_cancel.py` (stand-in Podman) fails without the fixes. The Windows hypervisor is **on** since
   2026-12-23, so Podman works and the VirtualBox VM does not (`docs/vm-setup.md` section 1).
+  14.5: two reviews; their findings fixed test-first (`core/cleanup.py`: clean-up that a second cancel cannot cut off). Proof: `docs/proof/phase-14/PROOF.md`.
+  Measured on ym-dell: `pytest` 1940 passed, 0 failed, 88 skipped; all 57 real-container tests passed on the final code; `mypy --strict` clean (158 files, both
+  platforms). **To redo when the hypervisor is off:** `$env:REA_VM_CONTRACT="1"; pytest tests/test_phase14_contract.py -m vm` (the VM's stop code changed after its
+  live run). Owed: OWED row 12.
 - **OWED.md (`bench/OWED.md`, 2026-12-22): 19 owed, 0 settled.** Rows 1-16 are the original set, 17 (Phase 10 triage tier),
   18 (Phase 11 `rea-mcp` agent sets `REA_EXTRACT_DIR`) and 19 (Phase 12 debugger parts no live test ran) were added by their phases.
 - **What `master` contains (checked 2026-12-18, `docs/notes/master-phase9-merge-2026-12-18.md`):** PR #2 (Phase 9) was merged

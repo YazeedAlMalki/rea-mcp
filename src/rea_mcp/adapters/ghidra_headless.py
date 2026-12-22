@@ -46,6 +46,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 from rea_mcp import ghidra_image, ghidra_worker
 from rea_mcp.adapters.base import Addr, Sem, json_item, safe_label, semantic_args
 from rea_mcp.adapters.podman_runner import (
+    end_program,
     removal_pauses,
     ProcessLauncher,
     SubprocessLauncher,
@@ -53,6 +54,7 @@ from rea_mcp.adapters.podman_runner import (
     forwarded_environment,
     machine_path,
 )
+from rea_mcp.core.cleanup import to_the_end
 from rea_mcp.core.fsafe import open_nofollow
 from rea_mcp.core.models import (
     BackendItem,
@@ -365,7 +367,7 @@ async def start_container(argv: Sequence[str], env: Mapping[str, str], limit: in
     except OSError as exc:
         raise SandboxUnavailableError(f"cannot execute podman: {type(exc).__name__}") from exc
     except asyncio.CancelledError:
-        await remove_container(argv[0], _name_in(argv), env, may_still_appear=True)
+        await to_the_end(remove_container(argv[0], _name_in(argv), env, may_still_appear=True))
         raise
 
 
@@ -395,16 +397,14 @@ class PodmanContainer:
         return " | ".join(list(self._stderr)[-3:]) or "no output"
 
     async def stop(self) -> None:
-        """Safe to call again. It runs in its own task, so a caller that is cut off does not cut the removal off."""
+        """Safe to call again, from another task too: there is one removal, and every caller waits for its end."""
         if self._stopping is None:
             self._stopping = asyncio.create_task(self._stop())
-        await asyncio.shield(self._stopping)
+        await to_the_end(self._stopping)
 
     async def _stop(self) -> None:
         cut_off = self._proc.returncode is None
-        if cut_off:
-            self._proc.kill()
-            await self._proc.wait()
+        await end_program(self._proc)
         # --rm removes it on exit; make sure even if killed
         await remove_container(self._podman, self._name, self._env, may_still_appear=cut_off and not self._answered)
         self._drain.cancel()

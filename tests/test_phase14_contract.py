@@ -24,6 +24,7 @@ from mcp import StdioServerParameters
 from mcp.client.client import Client
 from test_phase12_contract import FIXTURE_EXE, VM_NAME, VBox, _hypervisor, _unavailable, vbox
 from test_phase9_contract import _podman_path, _require_sandbox
+from worker_fakes import asar
 
 ROOT = Path(__file__).resolve().parent.parent
 MANAGED = ROOT / "tests" / "fixtures" / "managed"
@@ -147,6 +148,27 @@ def test_a_cancel_leaves_no_container(capability: str, wait_s: float | None, san
     drive(sandbox.server(), body)
     extracted = sandbox.roots / "extracted"
     assert not extracted.exists() or list(extracted.iterdir()) == []
+
+
+@pytest.mark.ghidra
+def test_a_cancel_in_the_middle_of_large_files_leaves_no_container(sandbox: Sandbox) -> None:
+    """A real extraction cut off in a file. (That unread output cannot block the stop is shown in test_phase14_cancel.py.)"""
+    (sandbox.roots / "big.asar").write_bytes(asar({f"big{i}.js": b"var a=1;\n" * 400_000 for i in range(12)}))
+    extracted = sandbox.roots / "extracted"
+
+    async def body(client: Client) -> None:
+        arguments: dict[str, object] = {"args": {"capability": "app_extract", "input_path": str(sandbox.roots / "big.asar")}}
+        call: asyncio.Task[object] = asyncio.create_task(client.call_tool("rea_mutate", arguments))
+        async with asyncio.timeout(120):
+            while not any(p.is_file() and p.stat().st_size for p in extracted.rglob("big*")):
+                await asyncio.sleep(0.01)
+        await cancel(call)
+        assert await sandbox.gone(20), sandbox.ours()
+        again = await client.call_tool("rea_mutate", {"args": {"capability": "close_database"}}, read_timeout_seconds=20)
+        assert again.structured_content is not None  # the next change does not have to wait for the cancelled one
+
+    drive(sandbox.server(), body)
+    assert list(extracted.iterdir()) == []
 
 
 @pytest.mark.ghidra

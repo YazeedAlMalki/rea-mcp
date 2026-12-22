@@ -1,0 +1,7 @@
+57: real-Ghidra contract tests run on ym-dell with REA_GHIDRA_CONTRACT=1 (not requested)
+15: real-VM contract tests run on ym-dell with REA_VM_CONTRACT=1 (not requested)
+9: creating a file symlink on Windows needs administrator rights or Developer Mode; this case runs on Linux and on the Windows CI runner
+4: real-PowerShell tests run on ym-dell with REA_VM_CONTRACT=1
+1: needs a POSIX path
+1: folder permission bits are not meaningful on Windows
+1: POSIX-only: this platform has no O_NOFOLLOW kernel flag

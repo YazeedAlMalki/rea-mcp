@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
@@ -21,9 +22,9 @@ from podman_fakes import FakePodman, FakeProcess, install, never
 from test_phase12_privileged import RecordingVBox
 from test_phase12_privileged import Rig as VmRig
 
-from rea_mcp.adapters import podman_runner
+from rea_mcp.adapters import ghidra_headless, podman_runner
 from rea_mcp.adapters.ghidra_headless import GhidraHeadlessBackend, HeadlessSettings
-from rea_mcp.adapters.managed import ManagedBackend, ManagedSettings
+from rea_mcp.adapters.managed import ManagedBackend, ManagedSettings, PodmanStreamSpawner
 from rea_mcp.adapters.podman_runner import PodmanScriptRunner, SubprocessLauncher
 from rea_mcp.adapters.triage import TriageBackend, TriageSettings
 from rea_mcp.adapters.vm import VBoxResult
@@ -213,6 +214,70 @@ def test_when_the_client_goes_away_while_a_container_starts_nothing_is_left(
     assert len(podman.started) == 1 and podman.left == set()
 
 
+@pytest.mark.parametrize("capability", JOBS)
+def test_a_second_cancel_does_not_cut_the_clean_up_off(
+    capability: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The router's deadline can fire just after the client's cancel, while the container is being removed."""
+    podman = install(monkeypatch, FakePodman(create_delay=0.15, rm_delay=0.1))
+    app = make_app(tmp_path)
+    tool, arguments = job(tmp_path, capability)
+
+    async def scenario() -> None:
+        call = asyncio.create_task(app._run_call("rea_query" if tool == "rea_query" else (
+            "rea_mutate" if tool == "rea_mutate" else "rea_privileged"), json.dumps(arguments)))
+        await podman.until(lambda: bool(podman.started))
+        (inner,) = app._calls
+        call.cancel()
+        for _ in range(4):
+            await asyncio.sleep(0.06)
+            inner.cancel()
+        await asyncio.wait({inner}, timeout=5)
+        assert inner.cancelled() and podman.left == set()
+
+    asyncio.run(scenario())
+
+
+def test_a_container_with_unread_output_is_stopped_and_removed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A real program: asyncio reports its end only once its output is read, and a cancelled extraction reads no more."""
+    removed: list[str] = []
+
+    async def remove(podman: str, name: str, env: Mapping[str, str], *, may_still_appear: bool = False) -> None:
+        removed.append(name)
+
+    monkeypatch.setattr(ghidra_headless, "remove_container", remove)
+    flood = "import sys; sys.stdout.buffer.write(bytes(5_000_000))"
+
+    async def scenario() -> None:
+        worker = await PodmanStreamSpawner().spawn([sys.executable, "-I", "-c", flood, "--name=rea-mg-1"], dict(os.environ))
+        await worker.source.readexactly(10)
+        await asyncio.sleep(0.5)  # the pipe and the reader's buffer are full now
+        await asyncio.wait_for(worker.stop(), 10)
+
+    asyncio.run(scenario())
+    assert removed == ["rea-mg-1"]
+
+
+def test_a_backend_that_fails_to_close_does_not_keep_the_others_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    podman = install(monkeypatch, FakePodman(answer=ghidra))
+    app = make_app(tmp_path)
+
+    async def broken() -> None:
+        raise OSError("the pipe is gone")
+
+    monkeypatch.setattr(next(b for b in app._backends if isinstance(b, TriageBackend)), "aclose", broken)
+    app._backends = tuple(sorted(app._backends, key=lambda b: not isinstance(b, TriageBackend)))  # the broken one first
+
+    async def body(client: Client) -> None:
+        await client.call_tool(*job(tmp_path, "open_database"))
+        assert len(podman.containers) == 1
+
+    over_json_rpc(app, body)
+    assert podman.left == set()
+
+
 def test_a_cancelled_edit_is_closed_in_the_audit_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     podman = install(monkeypatch, FakePodman())
     app = make_app(tmp_path)
@@ -333,6 +398,33 @@ def test_a_cancel_while_the_vm_starts_powers_it_off_with_an_empty_drive(
     over_json_rpc(vm_app(rig, tmp_path), body)
 
 
+def test_a_cancel_while_the_session_ends_still_powers_the_vm_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rig = VmRig(tmp_path)
+    asked = asyncio.Event()
+    real = RecordingVBox.run
+
+    async def slow(self: RecordingVBox, *args: str) -> VBoxResult:
+        if args[0] == "showvminfo" and rig.agents and rig.agents[0].closed:  # "is it still on?", after the link was closed
+            asked.set()
+            await asyncio.sleep(0.2)
+        return await real(self, *args)
+
+    monkeypatch.setattr(RecordingVBox, "run", slow)
+
+    async def body(client: Client) -> None:
+        async def ready() -> None:
+            await asked.wait()
+
+        await client.call_tool(*vm_start(rig))
+        assert rig.vbox.values["VMState"] == '"running"'
+        leave: dict[str, object] = {"args": {"capability": "debugger_control", "action": "exit", "justification": WHY}}
+        await cancel_when(client, "rea_privileged", leave, ready())
+        await asyncio.sleep(0.6)
+        assert rig.vbox.values["VMState"] == '"poweroff"'
+
+    over_json_rpc(vm_app(rig, tmp_path), body)
+
+
 # --------------------------------------------------------------------------- #
 # Progress
 # --------------------------------------------------------------------------- #
@@ -429,13 +521,25 @@ def test_starting_the_vm_reports_each_stage(tmp_path: Path) -> None:
 def test_a_client_that_did_not_ask_gets_no_progress_and_the_same_answer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    install(monkeypatch, FakePodman(answer=lambda r: {"records": []}))
-    app = make_app(tmp_path)
+    install(monkeypatch, FakePodman(answer=lambda r: {"records": [{"rule": "reads a file"}]}))
+    app, heard = make_app(tmp_path), Heard()
+    answers: list[object] = []
+    sent: list[object] = []
 
-    async def body(client: Client) -> None:
-        assert (await client.call_tool(*job(tmp_path, "capa_scan"))).is_error is False
+    async def go() -> None:
+        async def seen(message: object) -> None:
+            sent.append(message)
 
-    over_json_rpc(app, body)
+        tool, arguments = job(tmp_path, "capa_scan")
+        async with Client(app.server, mode="legacy", message_handler=seen) as client:
+            answers.append((await client.call_tool(tool, arguments)).structured_content)
+            await asyncio.sleep(0.1)
+            assert not any("progress" in repr(m) for m in sent)
+            answers.append((await client.call_tool(tool, arguments, progress_callback=heard)).structured_content)
+
+    asyncio.run(asyncio.wait_for(go(), 30))
+    data = [{k: v for k, v in a.items() if k != "meta"} for a in answers if isinstance(a, dict)]
+    assert len(data) == 2 and data[0] == data[1] and "reads a file" in json.dumps(data[0])
 
 
 def test_a_report_that_cannot_be_sent_never_fails_the_job() -> None:

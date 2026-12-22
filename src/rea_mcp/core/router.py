@@ -31,6 +31,7 @@ from typing import Final, Literal, Protocol, runtime_checkable
 
 from blake3 import blake3
 from pydantic import ValidationError
+from pydantic_core import ErrorDetails
 
 from rea_mcp.core.models import (
     AddressArgs,
@@ -392,14 +393,25 @@ def _error(category: ErrorCategory, message: str, *, retryable: bool = False) ->
 
 
 def _named_capability(raw: str | bytes) -> Capability | None:
-    """The known capability a refused request names, if it names one."""
+    """The known capability a refused request names, if it names one; also when ``args`` was left out around it."""
     try:
         request: object = json.loads(raw)
     except (ValueError, RecursionError):
         return None
-    args: object = request.get("args") if isinstance(request, dict) else None
+    args: object = request.get("args", request) if isinstance(request, dict) else None
     name: object = args.get("capability") if isinstance(args, dict) else None
     return Capability(name) if isinstance(name, str) and name in Capability else None
+
+
+def _mistake(error: ErrorDetails) -> str:
+    """Where and what, in words of the server's own: a value and the name of an unknown field are the caller's text."""
+    unknown = error["type"] == "extra_forbidden"
+    where = ".".join(str(part) for part in (error["loc"][:-1] if unknown else error["loc"]))
+    if unknown:
+        return f"{where}: unknown field" if where else "unknown field"
+    rule = error.get("ctx", {}).get("error")
+    # a rule of our own models says what it needs, in fixed text; the schema cannot express a rule between fields
+    return f"{where}: {rule if isinstance(rule, ValueError) else error['type']}"
 
 
 def _refused_call(tool: ToolName, raw: str | bytes, exc: ValidationError, message: str) -> ToolResponse:
@@ -468,10 +480,7 @@ class CapabilityRouter:
                 return await self.handle(session_id, MutateRequest.model_validate_json(raw))
             return await self.handle(session_id, PrivilegedRequest.model_validate_json(raw), tool="rea_privileged")
         except ValidationError as exc:  # report locations only; never echo input values
-            where = "; ".join(
-                f"{'.'.join(str(p) for p in e['loc'])}: {e['type']}" for e in exc.errors()[:3]
-            )
-            return _refused_call(tool, raw, exc, f"schema violation: {where}")
+            return _refused_call(tool, raw, exc, "schema violation: " + "; ".join(_mistake(e) for e in exc.errors()[:3]))
 
     def _describe(self, wanted: Capability) -> CapabilityListing:
         """One capability's entry, with the tool that takes it and the schema of its arguments."""

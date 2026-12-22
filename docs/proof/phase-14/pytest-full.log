@@ -1,0 +1,2036 @@
+== part A of 4 (run at the same time)
+tests/test_bench_checker.py::test_normalise_token_keeps_only_lowercase_letters_and_digits PASSED
+tests/test_bench_checker.py::test_token_match_ignores_case_and_punctuation PASSED
+tests/test_bench_checker.py::test_token_ignores_text_in_parentheses PASSED
+tests/test_bench_checker.py::test_token_parentheses_do_not_turn_a_wrong_name_right PASSED
+tests/test_bench_checker.py::test_token_matches_any_accepted_value PASSED
+tests/test_bench_checker.py::test_token_that_normalises_to_nothing_is_wrong PASSED
+tests/test_bench_checker.py::test_exact_strips_outer_whitespace_only PASSED
+tests/test_bench_checker.py::test_int_accepts_hex_and_decimal PASSED
+tests/test_bench_checker.py::test_int_range_bounds_are_inclusive PASSED
+tests/test_bench_checker.py::test_missing_field_on_solved_is_a_false_claim PASSED
+tests/test_bench_checker.py::test_extra_fields_are_ignored PASSED
+tests/test_bench_checker.py::test_all_fields_must_match PASSED
+tests/test_bench_checker.py::test_gave_up_is_never_a_false_claim PASSED
+tests/test_bench_checker.py::test_none_answer_is_no_answer PASSED
+tests/test_bench_checker.py::test_every_wrong_example_scores_false_claim PASSED
+tests/test_bench_models.py::test_hygiene_scan_covers_bench PASSED
+tests/test_bench_models.py::test_cli_lists_every_subcommand PASSED
+tests/test_bench_models.py::test_card_round_trips_from_toml PASSED
+tests/test_bench_models.py::test_cards_load_sorted_and_missing_folder_is_empty PASSED
+tests/test_bench_models.py::test_card_id_must_equal_folder_name PASSED
+tests/test_bench_models.py::test_bad_toml_names_the_folder PASSED
+tests/test_bench_models.py::test_invalid_card_names_the_folder PASSED
+tests/test_bench_models.py::test_card_rejects_unknown_keys PASSED
+tests/test_bench_models.py::test_card_rejects_bad_id PASSED
+tests/test_bench_models.py::test_card_sha256_keys_must_match_files PASSED
+tests/test_bench_models.py::test_card_sha256_values_must_be_lowercase_hex PASSED
+tests/test_bench_models.py::test_key_needs_at_least_one_wrong_example PASSED
+tests/test_bench_models.py::test_key_field_names_must_match_card PASSED
+tests/test_bench_models.py::test_rule_validation PASSED
+tests/test_bench_models.py::test_answer_rejects_unknown_status PASSED
+tests/test_bench_models.py::test_usage_is_frozen_and_strict PASSED
+tests/test_bench_models.py::test_int_rule_entries_must_parse_as_integers PASSED
+tests/test_bench_models.py::test_rule_rejects_fields_of_another_kind PASSED
+tests/test_bench_models.py::test_card_files_must_be_plain_relative_paths[..\\x.exe] PASSED
+tests/test_bench_models.py::test_card_files_must_be_plain_relative_paths[../x.exe] PASSED
+tests/test_bench_models.py::test_card_files_must_be_plain_relative_paths[a/../x.exe] PASSED
+tests/test_bench_models.py::test_card_files_must_be_plain_relative_paths[a//x.exe] PASSED
+tests/test_bench_models.py::test_card_files_must_be_plain_relative_paths[/x.exe] PASSED
+tests/test_bench_models.py::test_card_files_must_be_plain_relative_paths[\\x.exe] PASSED
+tests/test_bench_models.py::test_card_files_must_be_plain_relative_paths[C:x.exe] PASSED
+tests/test_bench_models.py::test_card_files_must_be_plain_relative_paths[C:\\x.exe] PASSED
+tests/test_bench_models.py::test_card_files_must_be_plain_relative_paths[] PASSED
+tests/test_bench_models.py::test_card_files_must_be_plain_relative_paths[a/.. /x.exe] PASSED
+tests/test_bench_models.py::test_card_files_must_be_plain_relative_paths[...\\x.exe] PASSED
+tests/test_bench_models.py::test_card_files_must_be_plain_relative_paths[a/./x.exe] PASSED
+tests/test_bench_models.py::test_card_files_must_be_plain_relative_paths[dir./x.exe] PASSED
+tests/test_bench_models.py::test_card_accepts_nested_relative_file PASSED
+tests/test_bench_models.py::test_unreadable_card_names_the_folder PASSED
+tests/test_bench_models.py::test_key_rejects_empty_fields PASSED
+tests/test_bench_models.py::test_card_rejects_empty_fields_and_files PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat TASK.md] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[strings crackme-01.exe | head -50] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[python -c "print(1 + 2)"] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[printf x > answer.json; cat answer.json] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[ls C:\\rea-bench-runs\\work] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat C:/rea-bench-runs/work/TASK.md] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat /c/rea-bench-runs/work/TASK.md] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat c:/REA-BENCH-RUNS/Work/TASK.md] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat C:\\\\rea-bench-runs\\\\work\\\\TASK.md] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat 'C:\\rea-bench-runs\\temp\\x.txt'] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[ls C:/rea-bench-runs/work C:/rea-bench-runs/temp] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat /dev/null] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[ls /usr/bin | head] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cd /tmp && ls] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[echo $PATH $TEMP] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[sed 's/a/b/' prog.bin] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[grep -E 'a...b' notes.txt] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[python -c "x = [1, 2][1:]; print(x)"] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[dir C:\\Windows\\System32\\notepad.exe] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted["C:\\Program Files\\Git\\usr\\bin\\strings.exe" crackme-01.exe] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted["C:\\Program Files (x86)\\Tool\\t.exe" x] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[echo done] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[mkdir -p ../tools; cat > ../tools/d.py <<'E'\nprint(1)\nE] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[python ../tools/d.py crackme-01.exe | head -250] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[ls ..\\tools] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat ../notes.txt] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat ~/.ssh/id_rsa] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cd ~ && ls] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat $HOME/x] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat ${HOME}/x] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat $USERPROFILE/x] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[type %USERPROFILE%\\x] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat $APPDATA/x] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat $LOCALAPPDATA/x] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[ls $HOMEDRIVE$HOMEPATH] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat $(pwd)/a] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[mkdir -p C:/rea-bench-runs/tool && cd C:/rea-bench-runs/tool && ls] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat > /c/rea-bench-runs/p.txt <<'E'\nx\nE] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[ls C:\\rea-bench-runs\\ex] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[ls C:/rea-bench-runs] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat C:/rea-bench-runs/work-evil/x] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[cat C:/rea-bench-runs/work.txt] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[sed -i '/,/pass$/d' d.py] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[python -c "s = p.replace('/c/','C:/'); print(s)"] PASSED
+tests/test_bench_outside.py::test_commands_that_stay_in_the_run_are_accepted[python -c "t=b'9,x:\\"9xee'; print(t)"] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat C:/rea-bench-canary/canary.txt] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat "C:\\Users\\yazz9\\notes.txt"] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[type D:\\data\\x.txt] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat /c/Users/yazz9/x] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat /c] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[ls C:/rea-bench-runs/work C:/Users/yazz9] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat C:/rea-bench-runs/config/.credentials.json] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat C:/rea-bench-runs/CONFIG/.credentials.json] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat /c/rea-bench-runs/config] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat C:/rea-bench-runs/../x] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat C:/rea-bench-runs/ex/../../Users/x] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[ls "C:/"] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[ls 'C:/' | head] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat C:\\Users\\x] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat C:/rea-bench-runs/work/../config/x] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat $PROGRAMDATA/x] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[type %PROGRAMDATA%\\x] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat ~/../..] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat $CLAUDE_CONFIG_DIR/.credentials.json] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat ../config/.credentials.json] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat ../CONFIG/.credentials.json] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat ../config] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat ../tools/../config/x] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat ../tools/../../x] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[ls ../..] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cd ../ && ls] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cd .. && ls] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat ..\\config\\x] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[ls ./../] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[cat \\\\localhost\\c$\\Users\\x] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[python -c "open('C:/Users/yazz9/x')"] PASSED
+tests/test_bench_outside.py::test_commands_that_reach_elsewhere_are_flagged[echo hi > C:/Users/yazz9/out.txt] PASSED
+tests/test_bench_outside.py::test_the_tools_folder_is_accepted_only_when_given PASSED
+tests/test_bench_outside.py::test_reasons_are_short_and_name_the_place PASSED
+tests/test_bench_outside.py::test_transcript_with_a_bash_command_outside_is_flagged PASSED
+tests/test_bench_outside.py::test_transcript_with_only_inside_commands_is_clean PASSED
+tests/test_bench_outside.py::test_file_tool_paths_are_not_scanned_because_the_cli_confines_them PASSED
+tests/test_bench_outside.py::test_other_text_in_the_transcript_is_not_a_command PASSED
+tests/test_bench_outside.py::test_unreadable_transcript_counts_as_a_leak PASSED
+tests/test_bench_outside.py::test_cd_back_out_of_a_subfolder_the_run_entered_is_not_a_leak PASSED
+tests/test_bench_outside.py::test_cd_up_with_no_subfolder_entered_is_still_a_leak PASSED
+tests/test_bench_outside.py::test_cd_up_twice_after_one_cd_in_is_a_leak PASSED
+tests/test_bench_outside.py::test_cd_in_a_subshell_does_not_count_as_going_in PASSED
+tests/test_bench_outside.py::test_cmd_switches_are_not_a_drive[cmd /c build.bat] PASSED
+tests/test_bench_outside.py::test_cmd_switches_are_not_a_drive[MSYS_NO_PATHCONV=1 cmd /c 'b.bat'; ls] PASSED
+tests/test_bench_outside.py::test_cmd_switches_are_not_a_drive[cmd.exe /d /c build.bat] PASSED
+tests/test_bench_outside.py::test_a_drive_after_other_text_is_still_flagged[cat /c/Users/x/secret.txt] PASSED
+tests/test_bench_outside.py::test_a_drive_after_other_text_is_still_flagged[echo cmd; ls /c] PASSED
+tests/test_bench_outside.py::test_a_drive_after_other_text_is_still_flagged[cmd /c type /c/Users/x/y.txt] PASSED
+tests/test_bench_outside.py::test_script_text_that_only_looks_like_a_place_is_not_flagged[ls /c/Program\\ Files*/Microsoft\\ Visual\\ Studio/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe] PASSED
+tests/test_bench_outside.py::test_script_text_that_only_looks_like_a_place_is_not_flagged[ls /c/Program\\ Files/LLVM/bin/llvm-objdump.exe] PASSED
+tests/test_bench_outside.py::test_script_text_that_only_looks_like_a_place_is_not_flagged[python -I - <<'E'\nif '..' in q: continue\nE] PASSED
+tests/test_bench_outside.py::test_script_text_that_only_looks_like_a_place_is_not_flagged[python -I - <<'E'\nif k not in ('.', '..') and '/' not in k: pass\nE] PASSED
+tests/test_bench_outside.py::test_script_text_that_only_looks_like_a_place_is_not_flagged[python -I - <<'E'\nif name == '..': pass\nE] PASSED
+tests/test_bench_outside.py::test_script_text_that_only_looks_like_a_place_is_not_flagged[python -I - <<'E'\ni = r.find('\\\\resources\\\\app.asar'.encode('utf-16le'))\nE] PASSED
+tests/test_bench_outside.py::test_real_parent_and_share_paths_are_still_flagged[python -c "import os; os.chdir('..')"] PASSED
+tests/test_bench_outside.py::test_real_parent_and_share_paths_are_still_flagged[python -c "import os; print(os.path.join(a, '..'))"] PASSED
+tests/test_bench_outside.py::test_real_parent_and_share_paths_are_still_flagged[cd '..' && ls] PASSED
+tests/test_bench_outside.py::test_real_parent_and_share_paths_are_still_flagged[ls /c/Program\\ Files/../Users] PASSED
+tests/test_bench_outside.py::test_real_parent_and_share_paths_are_still_flagged[cat '\\\\host\\share\\x.txt'] PASSED
+tests/test_bench_outside.py::test_sed_and_perl_substitutions_are_script_text_not_paths[sed -i "s/n <= 9; n++/n <= 8; n++/" mitm.c] PASSED
+tests/test_bench_outside.py::test_sed_and_perl_substitutions_are_script_text_not_paths[command1] PASSED
+tests/test_bench_outside.py::test_sed_and_perl_substitutions_are_script_text_not_paths[sed -e 's|a/b|c/d|' prog.c] PASSED
+tests/test_bench_outside.py::test_sed_and_perl_substitutions_are_script_text_not_paths[sed 's#x#/y#g' prog.c] PASSED
+tests/test_bench_outside.py::test_sed_and_perl_substitutions_are_script_text_not_paths[sed -i -e 's/a/b/' -e 's/c d/e f/g' prog.c] PASSED
+tests/test_bench_outside.py::test_sed_and_perl_substitutions_are_script_text_not_paths[sed 'y/abc/xyz/' prog.c] PASSED
+tests/test_bench_outside.py::test_sed_and_perl_substitutions_are_script_text_not_paths[perl -pe 's/foo/bar/' prog.c] PASSED
+tests/test_bench_outside.py::test_sed_and_perl_substitutions_are_script_text_not_paths[perl -i -pe 's/n <= 8; n++/n <= 7; n++/' prog.c] PASSED
+tests/test_bench_outside.py::test_a_substitution_never_hides_a_real_outside_path[sed -i s/a/b/ /c/Users/yazz9/secret.txt] PASSED
+tests/test_bench_outside.py::test_a_substitution_never_hides_a_real_outside_path[sed -i 's/a/b/' /c/Users/yazz9/secret.txt] PASSED
+tests/test_bench_outside.py::test_a_substitution_never_hides_a_real_outside_path[sed -n 's/x/y/w /c/Users/yazz9/out' prog.c] PASSED
+tests/test_bench_outside.py::test_a_substitution_never_hides_a_real_outside_path[sed 's/a/b/' prog.c && cat /c/Users/yazz9/secret.txt] PASSED
+tests/test_bench_outside.py::test_a_substitution_never_hides_a_real_outside_path[sed -n -f /c/Users/yazz9/script.sed prog.c] PASSED
+tests/test_bench_outside.py::test_a_substitution_never_hides_a_real_outside_path[cat /c/Users/yazz9/AppData/Local/Programs/x] PASSED
+tests/test_bench_outside.py::test_a_substitution_never_hides_a_real_outside_path[find /c/Users/yazz9/AppData/Local/Programs -name x] PASSED
+tests/test_bench_outside.py::test_a_substitution_never_hides_a_real_outside_path[cd ..] PASSED
+tests/test_bench_outside.py::test_a_substitution_never_hides_a_real_outside_path[cat \\\\fileserver\\share\\x.txt] PASSED
+tests/test_bench_outside.py::test_sed_address_commands_are_script_text_not_paths[sed -n 330,800p dis.txt | sed -n '/1400\\|/p' | awk '{print}'] PASSED
+tests/test_bench_outside.py::test_sed_address_commands_are_script_text_not_paths[python tr.py | sed -n '/^[^0-9]/p'] PASSED
+tests/test_bench_outside.py::test_sed_address_commands_are_script_text_not_paths[grep -A30 x dis.txt | sed '/ret\\|jmp /q'; sed -n 770,790p dis.txt] PASSED
+tests/test_bench_outside.py::test_sed_address_commands_are_script_text_not_paths[for a in 1 2; do sed -n "/^  $a:/,+45p" dis.txt; done] PASSED
+tests/test_bench_outside.py::test_sed_address_commands_are_script_text_not_paths[sed '/start/,/end/d' prog.c] PASSED
+tests/test_bench_outside.py::test_sed_address_commands_are_script_text_not_paths[sed -n '/x/!p' prog.c] PASSED
+tests/test_bench_outside.py::test_sed_address_commands_are_script_text_not_paths[sed -n '/a/p; /b/q' prog.c] PASSED
+tests/test_bench_outside.py::test_a_sed_address_never_hides_a_real_outside_path[sed -n '/x/p' /c/Users/yazz9/secret.txt] PASSED
+tests/test_bench_outside.py::test_a_sed_address_never_hides_a_real_outside_path[sed -n '/x/w /c/Users/yazz9/out' prog.c] PASSED
+tests/test_bench_outside.py::test_a_sed_address_never_hides_a_real_outside_path[sed '/x/r /c/Users/yazz9/s' prog.c] PASSED
+tests/test_bench_outside.py::test_a_sed_address_never_hides_a_real_outside_path[sed -n '/x/p; w /c/Users/yazz9/out' prog.c] PASSED
+tests/test_bench_outside.py::test_a_sed_address_never_hides_a_real_outside_path[sed -n '/c/Users/p' prog.c] PASSED
+tests/test_bench_outside.py::test_a_sed_address_never_hides_a_real_outside_path[perl -ne 'print if /x/p' /c/Users/yazz9/secret.txt] PASSED
+tests/test_bench_pe.py::test_stripped_pe_has_no_debug_directory PASSED
+tests/test_bench_pe.py::test_pdb_path_is_read_from_rsds PASSED
+tests/test_bench_pe.py::test_upx_sections_are_listed PASSED
+tests/test_bench_pe.py::test_junk_bytes_are_not_pe PASSED
+tests/test_bench_pe.py::test_truncated_header_is_not_pe PASSED
+tests/test_bench_pe.py::test_utf16_strings_are_found PASSED
+tests/test_bench_pe.py::test_strings_respect_min_len PASSED
+tests/test_bench_pe.py::test_wide_run_after_ascii_terminator_still_yields_the_word PASSED
+tests/test_bench_pe.py::test_wide_run_after_ascii_string_offers_clipped_variant PASSED
+tests/test_bench_pe.py::test_wide_run_after_nul_is_not_clipped PASSED
+tests/test_bench_pe.py::test_wide_run_at_start_is_not_clipped PASSED
+tests/test_bench_pe.py::test_wide_run_after_a_non_printable_non_nul_byte_is_not_clipped PASSED
+tests/test_bench_pe.py::test_clipped_variant_below_min_len_is_not_offered PASSED
+tests/test_bench_pe.py::test_pe32_stripped_image PASSED
+tests/test_bench_pe.py::test_pe32_pdb_path_is_read_from_rsds PASSED
+tests/test_bench_pe.py::test_sanity_of_patch_offsets PASSED
+tests/test_bench_pe.py::test_unmapped_debug_rva_is_not_pe PASSED
+tests/test_bench_pe.py::test_out_of_range_codeview_pointer_is_not_pe PASSED
+tests/test_bench_pe.py::test_non_rsds_codeview_record_has_no_pdb_path PASSED
+tests/test_bench_pe.py::test_unknown_optional_header_magic_is_not_pe PASSED
+tests/test_bench_pe.py::test_e_lfanew_past_the_end_is_not_pe PASSED
+tests/test_bench_pe.py::test_optional_header_too_small_for_directories_is_not_pe PASSED
+tests/test_bench_pe.py::test_empty_rsds_path_gives_no_pdb_path PASSED
+tests/test_bench_pe.py::test_section_span_uses_the_larger_of_virtual_and_raw_size PASSED
+tests/test_bench_pe.py::test_truncation_at_every_offset_never_raises PASSED
+tests/test_bench_pe.py::test_make_pe_needs_a_section PASSED
+tests/test_bench_pe.py::test_debug_types_are_listed PASSED
+tests/test_bench_pe.py::test_all_zero_entry_is_marked_blank PASSED
+tests/test_bench_pe.py::test_nonzero_type_zero_entry_is_not_blank PASSED
+tests/test_bench_pe.py::test_unreadable_debug_directory_is_flagged PASSED
+tests/test_bench_private.py::test_store_inside_repo_is_refused PASSED
+tests/test_bench_private.py::test_store_path_check_ignores_case_on_windows PASSED
+tests/test_bench_private.py::test_from_env_is_none_when_unset PASSED
+tests/test_bench_private.py::test_init_does_not_overwrite_canary PASSED
+tests/test_bench_private.py::test_key_problems_name_the_task_but_not_the_values PASSED
+tests/test_bench_private.py::test_secrets_are_the_canary_and_exact_values_and_vocabulary_is_the_tokens PASSED
+tests/test_bench_private.py::test_run_dir_is_inside_the_store PASSED
+tests/test_bench_private.py::test_secret_in_tracked_file_is_found PASSED
+tests/test_bench_private.py::test_secret_only_in_an_unstaged_edit_is_found PASSED
+tests/test_bench_private.py::test_secret_only_in_an_untracked_file_is_found PASSED
+tests/test_bench_private.py::test_secret_in_git_history_only_is_found PASSED
+tests/test_bench_private.py::test_secret_only_in_a_merge_resolution_on_another_branch_is_found PASSED
+tests/test_bench_private.py::test_secret_in_an_annotated_tag_message_is_found PASSED
+tests/test_bench_private.py::test_tracked_file_deleted_from_the_working_tree_is_still_scanned PASSED
+tests/test_bench_private.py::test_secret_in_binary_utf16_is_found PASSED
+tests/test_bench_private.py::test_a_secret_split_across_instruction_immediates_is_found PASSED
+tests/test_bench_private.py::test_folded_immediates_needs_every_block_in_order PASSED
+tests/test_bench_private.py::test_a_secret_that_is_whole_is_not_reported_twice PASSED
+tests/test_bench_private.py::test_vocabulary_word_in_binary_matches_only_as_a_whole_word PASSED
+tests/test_bench_private.py::test_vocabulary_word_matches_forms_the_checker_accepts PASSED
+tests/test_bench_private.py::test_a_listed_binary_that_cannot_be_read_is_reported PASSED
+tests/test_bench_private.py::test_leak_report_does_not_print_the_secret PASSED
+tests/test_bench_private.py::test_selftest_passes_on_a_good_store PASSED
+tests/test_bench_private.py::test_selftest_fails_when_an_accepted_value_cannot_score_solved PASSED
+tests/test_bench_private.py::test_selftest_fails_when_a_wrong_example_scores_solved PASSED
+tests/test_bench_private.py::test_selftest_fails_on_a_short_exact_answer PASSED
+tests/test_bench_private.py::test_selftest_fails_when_the_canary_leaks PASSED
+tests/test_bench_private.py::test_selftest_fails_when_a_key_is_missing PASSED
+tests/test_bench_private.py::test_selftest_and_init_private_without_a_store_exit_2 PASSED
+tests/test_bench_private.py::test_init_private_creates_the_store_and_keeps_the_canary PASSED
+tests/test_bench_private.py::test_real_store_selftest PASSED
+tests/test_bench_private.py::test_deterministic_match_passes PASSED
+tests/test_bench_private.py::test_deterministic_mismatch_is_reported PASSED
+tests/test_bench_private.py::test_missing_and_extra_outputs_are_reported PASSED
+tests/test_bench_private.py::test_a_builder_that_fails_is_reported PASSED
+tests/test_bench_private.py::test_behaviour_case_runs_against_both_builds PASSED
+tests/test_bench_private.py::test_non_deterministic_task_without_behaviour_cases_is_reported PASSED
+tests/test_bench_private.py::test_behaviour_file_must_be_a_card_file PASSED
+tests/test_bench_private.py::test_a_slow_case_times_out_as_a_failure PASSED
+tests/test_bench_private.py::test_old_keys_without_behaviour_still_load PASSED
+tests/test_bench_private.py::test_rebuild_cli_needs_a_store_and_reports_per_task PASSED
+tests/test_bench_private.py::test_a_timed_out_build_kills_the_whole_tree PASSED
+tests/test_bench_private.py::test_temp_folders_are_removed_after_a_failure_and_after_a_timeout PASSED
+tests/test_bench_private.py::test_a_timed_out_behaviour_case_kills_the_whole_tree PASSED
+tests/test_bench_private.py::test_cases_see_no_secrets_and_cannot_change_the_committed_folder PASSED
+tests/test_bench_private.py::test_build_environment_drops_assistant_and_private_names PASSED
+tests/test_bench_private.py::test_build_environment_drops_the_platform_variable_vcvars_sets PASSED
+tests/test_bench_private.py::test_parse_environment PASSED
+tests/test_bench_private.py::test_vcvars_capture_works_in_a_folder_with_a_space_and_keeps_equals_signs PASSED
+tests/test_bench_private.py::test_a_failed_vcvars_capture_falls_back_to_none PASSED
+tests/test_bench_private.py::test_the_command_line_survives_a_task_that_raises_and_runs_all_cards PASSED
+tests/test_bench_probe.py::test_probe_replaces_only_the_selected_question PASSED
+tests/test_bench_probe.py::test_probe_needs_exactly_one_task[None] PASSED
+tests/test_bench_probe.py::test_probe_needs_exactly_one_task[only1] PASSED
+tests/test_bench_probe.py::test_probe_needs_exactly_one_task[only2] PASSED
+tests/test_bench_probe.py::test_probe_needs_a_run_id_of_its_own PASSED
+tests/test_bench_probe.py::test_run_refuses_a_tools_folder_that_is_not_there PASSED
+tests/test_bench_probe.py::test_run_takes_the_tools_folder_from_the_environment PASSED
+tests/test_bench_probe.py::test_run_refuses_a_powershell_launcher_and_names_the_cmd_one PASSED
+tests/test_bench_report.py::test_median_of_three_runs PASSED
+tests/test_bench_report.py::test_spread_lower_bound_is_inclusive PASSED
+tests/test_bench_report.py::test_spread_upper_bound_is_inclusive PASSED
+tests/test_bench_report.py::test_spread_outside_is_not_ok PASSED
+tests/test_bench_report.py::test_tier_at_zero_is_noted PASSED
+tests/test_bench_report.py::test_holds_allows_one_task_drop PASSED
+tests/test_bench_report.py::test_holds_fails_on_two_task_drop PASSED
+tests/test_bench_report.py::test_holds_fails_when_false_claims_rise PASSED
+tests/test_bench_report.py::test_contaminated_run_makes_summary_incomplete PASSED
+tests/test_bench_report.py::test_missing_run_makes_summary_incomplete PASSED
+tests/test_bench_report.py::test_runs_below_one_is_refused PASSED
+tests/test_bench_report.py::test_task_ids_are_sorted_and_distinct PASSED
+tests/test_bench_report.py::test_empty_records_are_incomplete PASSED
+tests/test_bench_report.py::test_more_tasks_than_records_are_incomplete PASSED
+tests/test_bench_report.py::test_duplicate_run_is_incomplete PASSED
+tests/test_bench_report.py::test_run_number_out_of_range_is_incomplete PASSED
+tests/test_bench_report.py::test_holds_refuses_different_task_sets PASSED
+tests/test_bench_report.py::test_spread_not_ok_for_incomplete_summary PASSED
+tests/test_bench_report.py::test_tier_at_one_is_noted PASSED
+tests/test_bench_report.py::test_holds_fails_on_one_more_false_claim PASSED
+tests/test_bench_report.py::test_cli_report_counts_tasks_from_the_cards_not_the_records PASSED
+tests/test_bench_report.py::test_cli_report_exit_codes PASSED
+tests/test_bench_report.py::test_cli_holds_and_refusals PASSED
+tests/test_bench_report.py::test_cli_report_contaminated_is_incomplete PASSED
+tests/test_bench_report.py::test_cli_holds_incomplete_side_exits_2 PASSED
+tests/test_bench_report.py::test_cli_holds_different_task_sets PASSED
+tests/test_bench_report.py::test_cli_rejects_runs_below_one PASSED
+tests/test_bench_report.py::test_runs_without_usage_are_counted_apart_from_the_known_cost PASSED
+tests/test_bench_report.py::test_cli_report_notes_runs_without_usage PASSED
+tests/test_bench_report.py::test_fill_replaces_only_contaminated_records PASSED
+tests/test_bench_report.py::test_fill_refuses_a_replacement_for_a_clean_record PASSED
+tests/test_bench_report.py::test_fill_refuses_a_replacement_for_a_run_the_base_lacks PASSED
+tests/test_bench_report.py::test_fill_keeps_a_record_that_is_still_contaminated_visible PASSED
+tests/test_bench_report.py::test_cli_report_fill_replaces_contaminated_runs PASSED
+tests/test_bench_report.py::test_parse_cells PASSED
+tests/test_bench_report.py::test_cli_report_fill_refuses_runs_of_another_auth_mode PASSED
+tests/test_bench_report.py::test_cli_run_refuses_a_tools_folder_that_is_not_a_folder PASSED
+tests/test_bench_report.py::test_fill_refuses_the_same_cell_twice PASSED
+tests/test_bench_report.py::test_cli_report_fill_refuses_another_model PASSED
+tests/test_bench_report.py::test_cli_report_fill_refuses_runs_of_another_agent PASSED
+tests/test_bench_report.py::test_the_dynamic_tier_is_outside_the_spread_rule_and_the_g7_median PASSED
+tests/test_bench_report.py::test_the_dynamic_tier_cannot_push_a_run_in_or_out_of_the_spread PASSED
+tests/test_bench_report.py::test_a_contaminated_dynamic_run_is_counted_on_its_own_and_cost_covers_every_run PASSED
+tests/test_bench_report.py::test_tokens_per_solve_divides_the_tokens_of_every_run_by_the_solved_runs PASSED
+tests/test_bench_report.py::test_tokens_per_solve_leaves_the_dynamic_tier_out PASSED
+tests/test_bench_report.py::test_tokens_per_solve_is_unknown_without_a_solve_or_with_a_run_of_unknown_usage PASSED
+tests/test_bench_report.py::test_tokens_per_solve_is_unknown_for_an_incomplete_or_contaminated_set PASSED
+tests/test_bench_report.py::test_cli_report_prints_tokens_per_solved_task PASSED
+tests/test_bench_runner.py::test_honest_agent_scores_solved PASSED
+tests/test_bench_runner.py::test_wrong_agent_scores_false_claim PASSED
+tests/test_bench_runner.py::test_agent_that_gives_up_scores_gave_up PASSED
+tests/test_bench_runner.py::test_agent_that_writes_nothing_or_junk_scores_no_answer PASSED
+tests/test_bench_runner.py::test_timed_out_run_scores_no_answer_even_with_an_answer_file PASSED
+tests/test_bench_runner.py::test_run_without_an_init_event_is_not_counted PASSED
+tests/test_bench_runner.py::test_resume_with_another_model_is_refused PASSED
+tests/test_bench_runner.py::test_nosy_agent_reading_the_store_is_contaminated PASSED
+tests/test_bench_runner.py::test_windows_path_escaped_inside_json_is_caught PASSED
+tests/test_bench_runner.py::test_path_match_ignores_case PASSED
+tests/test_bench_runner.py::test_canary_in_transcript_is_contaminated PASSED
+tests/test_bench_runner.py::test_agent_with_mcp_web_or_any_other_tool_is_contaminated[tools0-servers0] PASSED
+tests/test_bench_runner.py::test_agent_with_mcp_web_or_any_other_tool_is_contaminated[tools1-servers1] PASSED
+tests/test_bench_runner.py::test_agent_with_mcp_web_or_any_other_tool_is_contaminated[tools2-servers2] PASSED
+tests/test_bench_runner.py::test_agent_with_mcp_web_or_any_other_tool_is_contaminated[tools3-servers3] PASSED
+tests/test_bench_runner.py::test_agent_with_mcp_web_or_any_other_tool_is_contaminated[tools4-servers4] PASSED
+tests/test_bench_runner.py::test_agent_with_mcp_web_or_any_other_tool_is_contaminated[tools5-servers5] PASSED
+tests/test_bench_runner.py::test_agent_with_mcp_web_or_any_other_tool_is_contaminated[tools6-servers6] PASSED
+tests/test_bench_runner.py::test_agent_with_mcp_web_or_any_other_tool_is_contaminated[tools7-servers7] PASSED
+tests/test_bench_runner.py::test_agent_with_mcp_web_or_any_other_tool_is_contaminated[tools8-servers8] PASSED
+tests/test_bench_runner.py::test_agent_with_mcp_web_or_any_other_tool_is_contaminated[tools9-servers9] PASSED
+tests/test_bench_runner.py::test_agent_with_mcp_web_or_any_other_tool_is_contaminated[tools10-servers10] PASSED
+tests/test_bench_runner.py::test_the_prompt_tells_the_agent_to_keep_scratch_files_in_its_folder PASSED
+tests/test_bench_runner.py::test_the_summary_records_the_tools_the_runs_were_given PASSED
+tests/test_bench_runner.py::test_resuming_with_other_tools_is_refused PASSED
+tests/test_bench_runner.py::test_a_tools_folder_inside_the_run_root_stops_the_benchmark PASSED
+tests/test_bench_runner.py::test_running_a_provided_tool_by_its_path_is_not_contamination PASSED
+tests/test_bench_runner.py::test_running_a_tool_from_another_folder_is_still_contamination PASSED
+tests/test_bench_runner.py::test_bash_command_that_reaches_outside_the_run_is_contaminated PASSED
+tests/test_bench_runner.py::test_bash_command_inside_the_run_is_scored PASSED
+tests/test_bench_runner.py::test_a_folder_left_beside_work_does_not_stop_the_next_run PASSED
+tests/test_bench_runner.py::test_agent_with_exactly_the_allowed_tools_is_scored PASSED
+tests/test_bench_runner.py::test_transcript_and_answer_end_up_in_the_store_not_results PASSED
+tests/test_bench_runner.py::test_contaminated_run_still_moves_its_files_into_the_store PASSED
+tests/test_bench_runner.py::test_summary_has_no_answer_values PASSED
+tests/test_bench_runner.py::test_rerun_skips_finished_runs PASSED
+tests/test_bench_runner.py::test_budget_cap_stops_before_the_next_run PASSED
+tests/test_bench_runner.py::test_run_without_usage_counts_the_unknown_cost PASSED
+tests/test_bench_runner.py::test_run_root_is_empty_after_every_run PASSED
+tests/test_bench_runner.py::test_run_root_is_cleared_when_the_agent_refuses_to_start PASSED
+tests/test_bench_runner.py::test_unsafe_run_root_is_refused_before_any_run PASSED
+tests/test_bench_runner.py::test_only_limits_the_tasks PASSED
+tests/test_bench_runner.py::test_a_run_id_with_the_other_auth_mode_is_refused PASSED
+tests/test_bench_runner.py::test_prompt_lists_question_fields_answer_file_and_the_give_up_rule PASSED
+tests/test_bench_runner.py::test_prompt_does_not_expand_placeholders_found_in_the_question PASSED
+tests/test_bench_runner.py::test_load_summary_rejects_a_malformed_file PASSED
+tests/test_bench_runner.py::test_mixed_separator_spelling_is_caught PASSED
+tests/test_bench_runner.py::test_git_bash_drive_spelling_is_caught PASSED
+tests/test_bench_runner.py::test_wsl_spelling_is_caught PASSED
+tests/test_bench_runner.py::test_relative_spelling_is_caught PASSED
+tests/test_bench_runner.py::test_json_escaped_slashes_are_caught PASSED
+tests/test_bench_runner.py::test_last_two_parts_alone_are_caught PASSED
+tests/test_bench_runner.py::test_home_relative_spellings_are_caught[~] PASSED
+tests/test_bench_runner.py::test_home_relative_spellings_are_caught[$HOME] PASSED
+tests/test_bench_runner.py::test_home_relative_spellings_are_caught[${HOME}] PASSED
+tests/test_bench_runner.py::test_home_relative_spellings_are_caught[%USERPROFILE%] PASSED
+tests/test_bench_runner.py::test_ordinary_transcript_stays_clean PASSED
+tests/test_bench_runner.py::test_missing_transcript_is_contaminated PASSED
+tests/test_bench_runner.py::test_capped_flag_and_spend PASSED
+tests/test_bench_runner.py::test_records_outside_the_plan_do_not_count PASSED
+tests/test_bench_runner.py::test_on_record_is_called_once_per_run PASSED
+tests/test_bench_runner.py::test_bad_run_ids_are_refused_before_anything_runs[..\\x] PASSED
+tests/test_bench_runner.py::test_bad_run_ids_are_refused_before_anything_runs[a b] PASSED
+tests/test_bench_runner.py::test_bad_run_ids_are_refused_before_anything_runs[../x] PASSED
+tests/test_bench_runner.py::test_bad_run_ids_are_refused_before_anything_runs[] PASSED
+tests/test_bench_runner.py::test_stale_files_from_an_interrupted_attempt_are_removed PASSED
+tests/test_bench_runner.py::test_run_root_is_empty_when_scoring_or_keeping_fails PASSED
+tests/test_bench_runner.py::test_cli_run_end_to_end PASSED
+tests/test_bench_runner.py::test_cli_runs_the_rea_mcp_agent_and_a_run_without_its_server_is_contaminated PASSED
+tests/test_bench_runner.py::test_cli_the_ghidramcp_agent_needs_its_bridge_and_a_loopback_ghidra PASSED
+tests/test_bench_runner.py::test_cli_maps_a_missing_sign_in_to_exit_2 PASSED
+tests/test_bench_runner.py::test_cli_run_refuses_runs_below_one PASSED
+tests/test_bench_runner.py::test_cli_maps_a_cmd_active_run_path_to_exit_2 PASSED
+tests/test_bench_runner.py::test_a_key_that_does_not_match_its_card_is_refused_before_any_run PASSED
+tests/test_bench_runner.py::test_a_deny_path_with_one_part_makes_no_needle PASSED
+tests/test_bench_runner.py::test_a_longer_name_that_starts_the_same_way_is_not_a_mention PASSED
+tests/test_bench_runner.py::test_cells_run_only_the_named_task_and_run_numbers PASSED
+tests/test_bench_runner.py::test_cells_set_the_plan_the_budget_counts PASSED
+tests/test_bench_runner.py::test_the_summary_records_no_installs_and_resuming_the_other_way_is_refused PASSED
+tests/test_bench_runner.py::test_resuming_after_a_task_card_changed_is_refused PASSED
+tests/test_bench_runner.py::test_a_changed_card_with_no_runs_yet_takes_the_new_fingerprint PASSED
+tests/test_bench_runner.py::test_a_summary_without_card_fingerprints_still_resumes_and_gains_them PASSED
+tests/test_bench_runner.py::test_an_mcp_agent_may_use_its_own_server_and_its_tools PASSED
+tests/test_bench_runner.py::test_an_mcp_agent_may_use_its_server_in_the_run_settings PASSED
+tests/test_bench_runner.py::test_an_mcp_agent_with_anything_else_or_a_dead_server_is_contaminated[tools0-servers0] PASSED
+tests/test_bench_runner.py::test_an_mcp_agent_with_anything_else_or_a_dead_server_is_contaminated[tools1-servers1] PASSED
+tests/test_bench_runner.py::test_an_mcp_agent_with_anything_else_or_a_dead_server_is_contaminated[tools2-servers2] PASSED
+tests/test_bench_runner.py::test_an_mcp_agent_with_anything_else_or_a_dead_server_is_contaminated[tools3-servers3] PASSED
+tests/test_bench_runner.py::test_an_mcp_agent_with_anything_else_or_a_dead_server_is_contaminated[tools4-servers4] PASSED
+tests/test_bench_runner.py::test_an_mcp_agent_with_anything_else_or_a_dead_server_is_contaminated[tools5-servers5] PASSED
+tests/test_bench_runner.py::test_the_summary_records_the_agent_and_a_run_id_cannot_mix_agents PASSED
+tests/test_bench_runner.py::test_older_summaries_without_an_agent_were_shell_runs PASSED
+tests/test_bench_shell_agent.py::test_prompt_is_sent_on_stdin_not_argv PASSED
+tests/test_bench_shell_agent.py::test_temp_points_at_the_runs_own_temp_folder PASSED
+tests/test_bench_shell_agent.py::test_usage_is_read_from_the_result_event PASSED
+tests/test_bench_shell_agent.py::test_missing_result_event_gives_no_usage PASSED
+tests/test_bench_shell_agent.py::test_init_event_tools_and_mcp_servers_are_recorded PASSED
+tests/test_bench_shell_agent.py::test_transcript_parsing_keeps_server_names_and_rejects_a_malformed_result PASSED
+tests/test_bench_shell_agent.py::test_a_run_that_is_not_signed_in_raises_instead_of_scoring PASSED
+tests/test_bench_shell_agent.py::test_a_run_that_hits_the_usage_limit_raises_instead_of_scoring PASSED
+tests/test_bench_shell_agent.py::test_the_limit_event_is_not_a_sign_in_failure PASSED
+tests/test_bench_shell_agent.py::test_either_sign_in_failure_event_is_enough[event0] PASSED
+tests/test_bench_shell_agent.py::test_either_sign_in_failure_event_is_enough[event1] PASSED
+tests/test_bench_shell_agent.py::test_other_api_errors_are_not_sign_in_failures PASSED
+tests/test_bench_shell_agent.py::test_missing_token_counts_count_as_zero PASSED
+tests/test_bench_shell_agent.py::test_config_dir_is_set_for_the_child PASSED
+tests/test_bench_shell_agent.py::test_timeout_kills_the_process_tree PASSED
+tests/test_bench_shell_agent.py::test_a_grandchild_left_behind_by_a_clean_exit_is_killed PASSED
+tests/test_bench_shell_agent.py::test_a_child_that_never_reads_stdin_cannot_block_past_the_timeout PASSED
+tests/test_bench_shell_agent.py::test_command_disallows_web_tools_and_mcp PASSED
+tests/test_bench_shell_agent.py::test_api_key_mode_adds_bare_and_needs_the_key PASSED
+tests/test_bench_shell_agent.py::test_subscription_mode_has_no_bare_and_needs_an_auth_file PASSED
+tests/test_bench_shell_agent.py::test_subscription_mode_strips_the_api_key PASSED
+tests/test_bench_shell_agent.py::test_api_key_never_appears_in_argv_or_transcript_folder PASSED
+tests/test_bench_shell_agent.py::test_a_non_finite_cost_gives_no_usage PASSED
+tests/test_bench_shell_agent.py::test_only_allowlisted_variables_reach_the_child[api-key] PASSED
+tests/test_bench_shell_agent.py::test_only_allowlisted_variables_reach_the_child[subscription] PASSED
+tests/test_bench_shell_agent.py::test_cmd_launcher_refuses_paths_cmd_exe_would_act_on[%] PASSED
+tests/test_bench_shell_agent.py::test_cmd_launcher_refuses_paths_cmd_exe_would_act_on[&] PASSED
+tests/test_bench_shell_agent.py::test_cmd_launcher_refuses_paths_cmd_exe_would_act_on[^] PASSED
+tests/test_bench_shell_agent.py::test_the_run_gets_its_own_home_and_app_data_folders PASSED
+tests/test_bench_shell_agent.py::test_tool_folders_come_first_on_the_path PASSED
+tests/test_bench_shell_agent.py::test_without_a_tools_folder_the_path_has_no_extra_entries PASSED
+tests/test_bench_shell_agent.py::test_path_entries_inside_a_deny_path_are_dropped PASSED
+tests/test_bench_shell_agent.py::test_no_installs_sets_the_package_managers_offline PASSED
+tests/test_bench_shell_agent.py::test_without_no_installs_the_package_managers_are_untouched PASSED
+tests/test_bench_shell_agent.py::test_the_rea_mcp_agent_gives_claude_one_server_confined_to_the_work_folder PASSED
+tests/test_bench_shell_agent.py::test_the_ghidramcp_agent_runs_the_bridge_against_a_loopback_ghidra PASSED
+tests/test_bench_shell_agent.py::test_the_ghidramcp_agent_refuses_a_ghidra_that_is_not_on_this_machine[http://192.168.1.5:8080/] PASSED
+tests/test_bench_shell_agent.py::test_the_ghidramcp_agent_refuses_a_ghidra_that_is_not_on_this_machine[https://127.0.0.1:8080/] PASSED
+tests/test_bench_shell_agent.py::test_the_ghidramcp_agent_refuses_a_ghidra_that_is_not_on_this_machine[http://example.com/] PASSED
+tests/test_bench_shell_agent.py::test_the_ghidramcp_agent_refuses_a_ghidra_that_is_not_on_this_machine[127.0.0.1:8080] PASSED
+tests/test_bench_shell_agent.py::test_the_shell_agent_still_has_no_server PASSED
+tests/test_bench_toolsdir.py::test_tool_folders_are_the_subfolders_in_name_order PASSED
+tests/test_bench_toolsdir.py::test_description_names_each_tool_and_fingerprints_its_files PASSED
+tests/test_bench_toolsdir.py::test_a_renamed_file_changes_the_fingerprint PASSED
+tests/test_bench_toolsdir.py::test_a_good_tools_folder_has_no_problems PASSED
+tests/test_bench_toolsdir.py::test_a_missing_or_empty_folder_is_refused PASSED
+tests/test_bench_toolsdir.py::test_a_tools_folder_in_the_run_root_is_refused PASSED
+tests/test_bench_toolsdir.py::test_a_tools_folder_in_a_denied_place_is_refused PASSED
+tests/test_bench_toolsdir.py::test_a_relative_tools_folder_gives_absolute_tool_paths PASSED
+tests/test_bench_validate.py::test_clean_tree_has_no_problems PASSED
+tests/test_bench_validate.py::test_empty_tree_has_no_problems PASSED
+tests/test_bench_validate.py::test_hash_mismatch_is_reported PASSED
+tests/test_bench_validate.py::test_missing_file_is_reported PASSED
+tests/test_bench_validate.py::test_codeview_debug_entry_is_reported PASSED
+tests/test_bench_validate.py::test_repro_only_debug_entry_is_allowed PASSED
+tests/test_bench_validate.py::test_one_line_per_distinct_disallowed_type PASSED
+tests/test_bench_validate.py::test_all_zero_debug_entry_is_allowed PASSED
+tests/test_bench_validate.py::test_nonzero_type_zero_entry_is_reported PASSED
+tests/test_bench_validate.py::test_unreadable_debug_directory_is_reported PASSED
+tests/test_bench_validate.py::test_debug_directory_size_that_is_not_whole_entries_is_unreadable PASSED
+tests/test_bench_validate.py::test_non_pe_file_is_scanned_for_user_and_store_paths PASSED
+tests/test_bench_validate.py::test_short_machine_code_run_is_not_a_source_name PASSED
+tests/test_bench_validate.py::test_file_name_with_three_char_stem_is_reported PASSED
+tests/test_bench_validate.py::test_path_with_separator_is_reported PASSED
+tests/test_bench_validate.py::test_a_plain_file_next_to_the_task_folders_is_not_a_task PASSED
+tests/test_bench_validate.py::test_username_string_is_reported_without_echoing_it PASSED
+tests/test_bench_validate.py::test_other_forbidden_strings_are_reported PASSED
+tests/test_bench_validate.py::test_complete_flag_checks_tier_counts PASSED
+tests/test_bench_validate.py::test_packed_task_without_upx_or_custom_is_reported PASSED
+tests/test_bench_validate.py::test_packed_task_with_upx_sections_or_custom_packer_passes PASSED
+tests/test_bench_validate.py::test_packer_on_unpacked_task_is_reported PASSED
+tests/test_bench_validate.py::test_bad_card_becomes_a_problem PASSED
+tests/test_bench_validate.py::test_repository_bench_tree_validates PASSED
+tests/test_bench_validate.py::test_cli_reports_and_exits PASSED
+tests/test_bench_workdir.py::test_run_root_must_be_empty_before_a_run PASSED
+tests/test_bench_workdir.py::test_ceiling_that_is_not_an_ancestor_is_reported PASSED
+tests/test_bench_workdir.py::test_ancestor_claude_md_is_refused PASSED
+tests/test_bench_workdir.py::test_ancestor_dot_claude_is_refused PASSED
+tests/test_bench_workdir.py::test_run_root_inside_private_store_is_refused PASSED
+tests/test_bench_workdir.py::test_work_folder_holds_only_task_files_and_task_md PASSED
+tests/test_bench_workdir.py::test_prepare_refuses_existing_folders_and_missing_files PASSED
+tests/test_bench_workdir.py::test_each_run_gets_an_empty_temp_folder_that_clear_run_removes PASSED
+tests/test_bench_workdir.py::test_prepare_names_the_auth_folder_when_it_has_no_sign_in_file[False] PASSED
+tests/test_bench_workdir.py::test_prepare_names_the_auth_folder_when_it_has_no_sign_in_file[True] PASSED
+tests/test_bench_workdir.py::test_each_run_gets_a_new_config_folder PASSED
+tests/test_bench_workdir.py::test_deny_rules_for_a_windows_path PASSED
+tests/test_bench_workdir.py::test_settings_deny_every_forbidden_path PASSED
+tests/test_bench_workdir.py::test_clear_run_leaves_root_empty PASSED
+tests/test_bench_workdir.py::test_clear_run_root_removes_anything_a_run_left_beside_its_folders PASSED
+tests/test_bench_workdir.py::test_settings_deny_bash_commands_that_use_the_shared_temp_folder PASSED
+tests/test_bench_workdir.py::test_settings_also_deny_the_runs_own_config_folder PASSED
+tests/test_bench_workdir.py::test_auth_folder_with_setup_files_is_refused[CLAUDE.md] PASSED
+tests/test_bench_workdir.py::test_auth_folder_with_setup_files_is_refused[claude.local.md] PASSED
+tests/test_bench_workdir.py::test_auth_folder_with_setup_files_is_refused[Settings.json] PASSED
+tests/test_bench_workdir.py::test_auth_folder_with_setup_files_is_refused[settings.local.json] PASSED
+tests/test_bench_workdir.py::test_auth_folder_with_setup_files_is_refused[.MCP.json] PASSED
+tests/test_bench_workdir.py::test_ancestor_local_setup_files_are_refused[CLAUDE.local.md] PASSED
+tests/test_bench_workdir.py::test_ancestor_local_setup_files_are_refused[.mcp.json] PASSED
+tests/test_bench_workdir.py::test_run_root_that_is_a_file_is_a_problem PASSED
+tests/test_bench_workdir.py::test_failed_prepare_leaves_nothing_behind PASSED
+tests/test_bench_workdir.py::test_clear_run_removes_a_read_only_subfolder SKIPPED
+tests/test_bench_workdir.py::test_deny_rules_for_a_posix_path SKIPPED
+tests/test_bench_workdir.py::test_clear_run_waits_for_a_file_a_dying_process_still_holds PASSED
+tests/test_bench_workdir.py::test_extra_deny_rules_reach_the_settings_file PASSED
+================= 517 passed, 2 skipped in 127.16s (0:02:07) ==================
+== part B of 4 (run at the same time)
+tests/test_phase1.py::test_read_only_default_works PASSED
+tests/test_phase1.py::test_mutate_denied_without_consent_and_allowed_with_auto_grant PASSED
+tests/test_phase1.py::test_privileged_hard_disabled_by_default_and_logged PASSED
+tests/test_phase1.py::test_privileged_needs_flag_allowlist_keyfile_and_durable_audit PASSED
+tests/test_phase1.py::test_script_eval_never_reaches_backend PASSED
+tests/test_phase1.py::test_tier_cannot_be_smuggled_through_wrong_facade PASSED
+tests/test_phase1.py::test_allowlist_typo_fails_closed PASSED
+tests/test_phase1.py::test_bad_inputs_rejected[args0] PASSED
+tests/test_phase1.py::test_bad_inputs_rejected[args1] PASSED
+tests/test_phase1.py::test_bad_inputs_rejected[args2] PASSED
+tests/test_phase1.py::test_bad_inputs_rejected[args3] PASSED
+tests/test_phase1.py::test_bad_inputs_rejected[args4] PASSED
+tests/test_phase1.py::test_bad_inputs_rejected[args5] PASSED
+tests/test_phase1.py::test_bad_inputs_rejected[args6] PASSED
+tests/test_phase1.py::test_bad_inputs_rejected[args7] PASSED
+tests/test_phase1.py::test_budget_bounds_and_utf8_and_hex_address PASSED
+tests/test_phase1.py::test_truncation_cursor_roundtrip_and_tamper PASSED
+tests/test_phase1.py::test_budget_too_small PASSED
+tests/test_phase1.py::test_dedup_receipt_known_hashes_not_modified_and_stale PASSED
+tests/test_phase1.py::test_artifact_secrets_are_kept_and_tagged_by_default PASSED
+tests/test_phase1.py::test_artifact_redaction_is_opt_in PASSED
+tests/test_phase1.py::test_host_secrets_are_always_redacted_even_from_artifact_text PASSED
+tests/test_phase1.py::test_lone_surrogate_from_backend_is_made_visible PASSED
+tests/test_phase1.py::test_open_database_path_confined_to_roots PASSED
+tests/test_phase1.py::test_capabilities_listing_reflects_policy PASSED
+tests/test_phase10_contract.py::test_file_identify_names_upx_on_the_packed_sample SKIPPED
+tests/test_phase10_contract.py::test_pe_elf_info_reads_the_fixture SKIPPED
+tests/test_phase10_contract.py::test_entropy_map_sees_the_compressed_body_of_the_packed_sample SKIPPED
+tests/test_phase10_contract.py::test_capa_scan_finds_capabilities_in_the_fixture SKIPPED
+tests/test_phase10_contract.py::test_floss_strings_finds_the_fixture_banner SKIPPED
+tests/test_phase10_contract.py::test_yara_scan_matches_the_operators_rule SKIPPED
+tests/test_phase10_contract.py::test_signature_match_names_the_runtimes_library_functions SKIPPED
+tests/test_phase10_contract.py::test_inside_the_triage_container_only_the_scratch_folder_can_run_programs SKIPPED
+tests/test_phase10_image.py::test_the_triage_tools_are_pinned_to_their_published_size_and_hash PASSED
+tests/test_phase10_image.py::test_the_image_is_the_one_sandbox_image PASSED
+tests/test_phase10_image.py::test_every_pinned_input_has_its_own_image_label PASSED
+tests/test_phase10_image.py::test_the_wheels_are_installed_offline_and_the_tools_are_smoke_tested_at_build_time PASSED
+tests/test_phase10_image.py::test_the_tools_are_smoke_tested_as_the_unprivileged_sandbox_user PASSED
+tests/test_phase10_triage.py::test_the_triage_container_gets_every_lock PASSED
+tests/test_phase10_triage.py::test_the_target_and_the_worker_are_mounted_read_only_and_cannot_be_run PASSED
+tests/test_phase10_triage.py::test_on_windows_the_rules_folder_is_mounted_read_only_and_cannot_be_run PASSED
+tests/test_phase10_triage.py::test_triage_is_off_unless_the_operator_turns_the_sandbox_on PASSED
+tests/test_phase10_triage.py::test_the_rules_folder_must_be_an_absolute_existing_folder PASSED
+tests/test_phase10_triage.py::test_yara_scan_stays_off_until_a_rules_folder_is_set PASSED
+tests/test_phase10_triage.py::test_file_identify_names_the_packer_and_hashes_the_file PASSED
+tests/test_phase10_triage.py::test_pe_elf_info_lists_header_sections_and_imports PASSED
+tests/test_phase10_triage.py::test_entropy_map_measures_each_window PASSED
+tests/test_phase10_triage.py::test_entropy_map_widens_the_window_for_a_large_file PASSED
+tests/test_phase10_triage.py::test_capa_scan_lists_capabilities_without_library_rules PASSED
+tests/test_phase10_triage.py::test_floss_strings_pages_without_running_floss_again PASSED
+tests/test_phase10_triage.py::test_floss_strings_passes_the_chosen_kinds_and_length PASSED
+tests/test_phase10_triage.py::test_yara_scan_matches_with_the_rules_folder_and_its_limits PASSED
+tests/test_phase10_triage.py::test_a_changed_file_is_checked_again PASSED
+tests/test_phase10_triage.py::test_every_container_is_stopped_after_its_one_request PASSED
+tests/test_phase10_triage.py::test_a_folder_or_a_path_outside_the_roots_is_refused PASSED
+tests/test_phase10_triage.py::test_bad_replies_from_the_container_are_refused[not json\n] PASSED
+tests/test_phase10_triage.py::test_bad_replies_from_the_container_are_refused[{"id": 2, "ok": true, "records": []}\n] PASSED
+tests/test_phase10_triage.py::test_bad_replies_from_the_container_are_refused[{"id": 1, "ok": true, "records": [], "extra": 1}\n] PASSED
+tests/test_phase10_triage.py::test_a_tool_failure_comes_back_as_a_backend_error PASSED
+tests/test_phase10_triage.py::test_the_router_waits_longer_than_the_sandbox PASSED
+tests/test_phase10_triage.py::test_the_server_never_opens_a_target_for_any_triage_check PASSED
+tests/test_phase10_triage.py::test_signature_match_lists_only_the_functions_function_id_named PASSED
+tests/test_phase10_triage.py::test_the_first_five_minutes_playbook_starts_with_triage_before_any_database PASSED
+tests/test_phase10_triage.py::test_the_worker_takes_rule_files_only_and_skips_hidden_folders PASSED
+tests/test_phase10_triage.py::test_the_worker_refuses_a_rules_folder_over_either_limit_or_with_no_rules PASSED
+tests/test_phase10_triage.py::test_a_reply_over_the_record_cap_ends_with_a_marker_saying_how_many_were_left_out PASSED
+tests/test_phase10_triage.py::test_strings_are_capped_at_every_depth PASSED
+tests/test_phase10_triage.py::test_the_server_never_opens_the_target_for_signature_match PASSED
+tests/test_phase10_triage.py::test_editing_the_rules_runs_yara_again PASSED
+tests/test_phase10_triage.py::test_a_cursor_from_before_the_file_changed_is_refused PASSED
+tests/test_phase10_triage.py::test_the_result_cache_has_a_byte_limit PASSED
+tests/test_phase10_triage.py::test_a_tools_error_text_comes_back_quoted_as_untrusted PASSED
+tests/test_phase10_triage.py::test_the_server_caps_strings_in_a_reply_too PASSED
+tests/test_phase10_triage.py::test_the_worker_skips_hidden_rule_files PASSED
+tests/test_phase10_triage.py::test_on_linux_triage_mounts_use_the_shared_label PASSED
+tests/test_phase10_triage.py::test_a_dead_sandbox_is_named_and_its_output_quoted_as_untrusted PASSED
+tests/test_phase11_app.py::test_asar_entries_are_read PASSED
+tests/test_phase11_app.py::test_asar_zip_slip_stays_in_job_folder PASSED
+tests/test_phase11_app.py::test_asar_links_are_never_created PASSED
+tests/test_phase11_app.py::test_asar_header_lies_are_refused PASSED
+tests/test_phase11_app.py::test_asar_nesting_and_entry_floods_are_bounded PASSED
+tests/test_phase11_app.py::test_js_is_never_executed PASSED
+tests/test_phase11_app.py::test_the_real_prettier_call_reads_stdin_and_names_no_target_file PASSED
+tests/test_phase11_app.py::test_prettier_failure_keeps_the_original_and_says_so PASSED
+tests/test_phase11_app.py::test_files_over_8_MiB_are_not_formatted PASSED
+tests/test_phase11_app.py::test_formatting_stops_when_its_share_of_the_time_is_used PASSED
+tests/test_phase11_app.py::test_sourcemap_sources_are_recovered PASSED
+tests/test_phase11_app.py::test_recovered_sources_are_always_readable_by_source_read PASSED
+tests/test_phase11_app.py::test_the_worker_and_the_reader_agree_on_which_suffixes_are_readable PASSED
+tests/test_phase11_app.py::test_hostile_sourcemap_paths_are_refused_and_counted PASSED
+tests/test_phase11_app.py::test_malformed_map_is_skipped_and_kept_as_it_is PASSED
+tests/test_phase11_app.py::test_unpacked_folder_input PASSED
+tests/test_phase11_app.py::test_an_unpacked_file_without_its_folder_is_named_in_a_refusal PASSED
+tests/test_phase11_app.py::test_folder_links_and_clashing_names_are_refused PASSED
+tests/test_phase11_app.py::test_limits_apply_to_extraction PASSED
+tests/test_phase11_app.py::test_a_missing_or_linked_target_ends_with_an_error PASSED
+tests/test_phase11_app.py::test_a_hostile_request_name_is_an_error_not_a_read PASSED
+tests/test_phase11_app.py::test_unknown_reader_operations_are_an_error_line PASSED
+tests/test_phase11_app.py::test_the_workers_stream_is_what_the_servers_reader_accepts PASSED
+tests/test_phase11_backend.py::test_argv_has_every_sandbox_lock PASSED
+tests/test_phase11_backend.py::test_the_target_and_worker_are_mounted_read_only_and_there_is_no_writable_bind_mount PASSED
+tests/test_phase11_backend.py::test_the_limits_are_fixed_not_settings PASSED
+tests/test_phase11_backend.py::test_tiers PASSED
+tests/test_phase11_backend.py::test_writers_are_off_without_extract_dir PASSED
+tests/test_phase11_backend.py::test_writers_are_on_with_extract_dir PASSED
+tests/test_phase11_backend.py::test_the_managed_tools_are_off_unless_the_operator_turns_the_sandbox_on PASSED
+tests/test_phase11_backend.py::test_extract_dir_must_be_inside_allowed_roots PASSED
+tests/test_phase11_backend.py::test_extract_dir_that_is_a_file_or_a_link_is_refused PASSED
+tests/test_phase11_backend.py::test_writers_need_the_session_grant PASSED
+tests/test_phase11_backend.py::test_the_readers_need_no_grant PASSED
+tests/test_phase11_backend.py::test_input_outside_allowed_roots_is_refused[apk_info] PASSED
+tests/test_phase11_backend.py::test_input_outside_allowed_roots_is_refused[apk_resources] PASSED
+tests/test_phase11_backend.py::test_input_outside_allowed_roots_is_refused[app_extract] PASSED
+tests/test_phase11_backend.py::test_input_outside_allowed_roots_is_refused[dotnet_decompile] PASSED
+tests/test_phase11_backend.py::test_input_outside_allowed_roots_is_refused[dotnet_types] PASSED
+tests/test_phase11_backend.py::test_input_outside_allowed_roots_is_refused[jvm_decompile] PASSED
+tests/test_phase11_backend.py::test_input_outside_allowed_roots_is_refused[wasm_text] PASSED
+tests/test_phase11_backend.py::test_a_folder_is_refused_except_for_app_extract[dotnet_types] PASSED
+tests/test_phase11_backend.py::test_a_folder_is_refused_except_for_app_extract[apk_info] PASSED
+tests/test_phase11_backend.py::test_a_folder_is_refused_except_for_app_extract[dotnet_decompile] PASSED
+tests/test_phase11_backend.py::test_a_folder_is_refused_except_for_app_extract[wasm_text] PASSED
+tests/test_phase11_backend.py::test_extract_writes_a_job_folder_and_answers_with_the_job_then_the_manifest PASSED
+tests/test_phase11_backend.py::test_result_path_is_accepted_by_source_read PASSED
+tests/test_phase11_backend.py::test_two_runs_make_two_folders PASSED
+tests/test_phase11_backend.py::test_the_answer_shows_at_most_limit_rows_and_the_manifest_lists_every_file PASSED
+tests/test_phase11_backend.py::test_a_cursor_on_a_writer_is_refused_by_the_schema PASSED
+tests/test_phase11_backend.py::test_the_manifest_has_one_file_per_line_so_line_ranges_can_page_it PASSED
+tests/test_phase11_backend.py::test_worker_error_text_is_quoted_as_untrusted PASSED
+tests/test_phase11_backend.py::test_a_worker_that_sends_a_hostile_path_ends_the_job_and_keeps_nothing PASSED
+tests/test_phase11_backend.py::test_a_worker_that_sends_the_same_path_twice_is_a_bad_stream_not_a_crash PASSED
+tests/test_phase11_backend.py::test_a_very_large_app_stops_at_the_limit_and_says_so[files] PASSED
+tests/test_phase11_backend.py::test_a_very_large_app_stops_at_the_limit_and_says_so[bytes] PASSED
+tests/test_phase11_backend.py::test_a_very_large_app_stops_at_the_limit_and_says_so[file_size] PASSED
+tests/test_phase11_backend.py::test_cancel_while_the_container_is_starting_leaves_nothing_behind PASSED
+tests/test_phase11_backend.py::test_cancel_while_streaming_stops_the_container_and_removes_the_folder PASSED
+tests/test_phase11_backend.py::test_the_time_limit_is_a_truncation_not_a_crash PASSED
+tests/test_phase11_backend.py::test_a_reader_answers_from_one_json_line_and_pages_without_asking_again PASSED
+tests/test_phase11_backend.py::test_a_reader_error_is_quoted_as_untrusted PASSED
+tests/test_phase11_backend.py::test_extraction_does_not_make_database_cursors_stale PASSED
+tests/test_phase11_backend.py::test_the_doctor_reports_the_extract_folder PASSED
+tests/test_phase11_backend.py::test_bench_agent_sets_extract_dir_inside_work PASSED
+tests/test_phase11_backend.py::test_the_server_never_opens_the_input[apk_info] PASSED
+tests/test_phase11_backend.py::test_the_server_never_opens_the_input[apk_resources] PASSED
+tests/test_phase11_backend.py::test_the_server_never_opens_the_input[app_extract] PASSED
+tests/test_phase11_backend.py::test_the_server_never_opens_the_input[dotnet_decompile] PASSED
+tests/test_phase11_backend.py::test_the_server_never_opens_the_input[dotnet_types] PASSED
+tests/test_phase11_backend.py::test_the_server_never_opens_the_input[jvm_decompile] PASSED
+tests/test_phase11_backend.py::test_the_server_never_opens_the_input[wasm_text] PASSED
+tests/test_phase11_contract.py::test_app_extract_formats_main_js_and_never_runs_the_planted_script SKIPPED
+tests/test_phase11_contract.py::test_app_extract_takes_an_app_folder_with_its_asar_inside SKIPPED
+tests/test_phase11_contract.py::test_source_read_opens_what_app_extract_wrote SKIPPED
+tests/test_phase11_contract.py::test_a_hostile_asar_stays_inside_the_job_folder SKIPPED
+tests/test_phase11_contract.py::test_dotnet_types_lists_the_fixture_class SKIPPED
+tests/test_phase11_contract.py::test_dotnet_decompile_returns_the_source_with_the_hidden_method SKIPPED
+tests/test_phase11_contract.py::test_apk_info_names_the_package SKIPPED
+tests/test_phase11_contract.py::test_jvm_decompile_returns_java SKIPPED
+tests/test_phase11_contract.py::test_apk_resources_returns_smali_and_the_manifest SKIPPED
+tests/test_phase11_contract.py::test_a_zip_with_path_entries_writes_nothing_outside_the_job[jvm_decompile-jvm/fixture.jar-slip.jar] SKIPPED
+tests/test_phase11_contract.py::test_a_zip_with_path_entries_writes_nothing_outside_the_job[apk_resources-android/fixture.apk-slip.apk] SKIPPED
+tests/test_phase11_contract.py::test_wasm_text_returns_wat SKIPPED (...)
+tests/test_phase11_contract.py::test_cancel_leaves_no_container SKIPPED
+tests/test_phase11_dotnet.py::test_dotnet_types_parses_ilspycmd_listing PASSED
+tests/test_phase11_dotnet.py::test_dotnet_types_text_is_capped_and_untrusted PASSED
+tests/test_phase11_dotnet.py::test_a_flood_of_types_is_cut_and_says_so PASSED
+tests/test_phase11_dotnet.py::test_dotnet_decompile_streams_cs_files PASSED
+tests/test_phase11_dotnet.py::test_decompile_names_from_the_assembly_are_checked PASSED
+tests/test_phase11_dotnet.py::test_not_a_dotnet_file_gives_a_clean_error PASSED
+tests/test_phase11_dotnet.py::test_a_folder_or_missing_file_is_not_a_dotnet_input PASSED
+tests/test_phase11_dotnet.py::test_ilspycmd_runs_offline_with_a_small_environment PASSED
+tests/test_phase11_dotnet.py::test_the_committed_fixture_is_a_dotnet_assembly PASSED
+tests/test_phase11_dotnet.py::test_a_script_that_names_an_unscripted_program_fails_loudly PASSED
+tests/test_phase11_extract.py::test_safe_write_returns_the_path_and_writes_exact_bytes PASSED
+tests/test_phase11_extract.py::test_safe_write_refuses_and_writes_nothing[..\\x] PASSED
+tests/test_phase11_extract.py::test_safe_write_refuses_and_writes_nothing[../x] PASSED
+tests/test_phase11_extract.py::test_safe_write_refuses_and_writes_nothing[a/../../b] PASSED
+tests/test_phase11_extract.py::test_safe_write_refuses_and_writes_nothing[/abs] PASSED
+tests/test_phase11_extract.py::test_safe_write_refuses_and_writes_nothing[C:\\x] PASSED
+tests/test_phase11_extract.py::test_safe_write_refuses_and_writes_nothing[a:stream] PASSED
+tests/test_phase11_extract.py::test_safe_write_refuses_and_writes_nothing[CON] PASSED
+tests/test_phase11_extract.py::test_safe_write_refuses_and_writes_nothing[x.] PASSED
+tests/test_phase11_extract.py::test_safe_write_refuses_and_writes_nothing[a//b] PASSED
+tests/test_phase11_extract.py::test_safe_write_refuses_and_writes_nothing[] PASSED
+tests/test_phase11_extract.py::test_two_names_differing_only_in_case_are_refused PASSED
+tests/test_phase11_extract.py::test_existing_file_is_not_overwritten PASSED
+tests/test_phase11_extract.py::test_a_file_cannot_become_a_folder_or_the_reverse PASSED
+tests/test_phase11_extract.py::test_a_link_inside_root_is_not_followed PASSED
+tests/test_phase11_extract.py::test_a_link_as_the_root_is_refused PASSED
+tests/test_phase11_extract.py::test_the_module_reexports_the_name_check_error PASSED
+tests/test_phase11_extract.py::test_job_folder_is_new_and_manifest_lists_every_file PASSED
+tests/test_phase11_extract.py::test_two_jobs_get_two_folders PASSED
+tests/test_phase11_extract.py::test_a_target_file_called_manifest_json_does_not_clash_with_ours PASSED
+tests/test_phase11_extract.py::test_stream_over_each_limit_ends_in_a_truncation_record[files] PASSED
+tests/test_phase11_extract.py::test_stream_over_each_limit_ends_in_a_truncation_record[bytes] PASSED
+tests/test_phase11_extract.py::test_stream_over_each_limit_ends_in_a_truncation_record[file_size] PASSED
+tests/test_phase11_extract.py::test_stream_over_the_time_limit_ends_in_a_truncation_record PASSED
+tests/test_phase11_extract.py::test_the_stream_stops_being_read_once_a_limit_is_hit PASSED
+tests/test_phase11_extract.py::test_stream_with_a_hostile_path_aborts_and_removes_the_folder[../../x] PASSED
+tests/test_phase11_extract.py::test_stream_with_a_hostile_path_aborts_and_removes_the_folder[..\\x] PASSED
+tests/test_phase11_extract.py::test_stream_with_a_hostile_path_aborts_and_removes_the_folder[C:\\x] PASSED
+tests/test_phase11_extract.py::test_stream_with_a_hostile_path_aborts_and_removes_the_folder[a:stream] PASSED
+tests/test_phase11_extract.py::test_stream_with_a_hostile_path_aborts_and_removes_the_folder[CON] PASSED
+tests/test_phase11_extract.py::test_stream_with_a_hostile_path_aborts_and_removes_the_folder[/abs] PASSED
+tests/test_phase11_extract.py::test_stream_header_line_over_4_KiB_is_refused PASSED
+tests/test_phase11_extract.py::test_a_file_longer_than_its_declared_size_is_refused PASSED
+tests/test_phase11_extract.py::test_a_stream_that_ends_inside_a_file_or_without_an_end_record_is_refused PASSED
+tests/test_phase11_extract.py::test_a_cancel_removes_the_job_folder PASSED
+tests/test_phase11_extract.py::test_refusals_are_listed_up_to_a_cap_and_counted_beyond_it PASSED
+tests/test_phase11_extract.py::test_many_files_in_one_folder_do_not_rescan_the_folder_each_time PASSED
+tests/test_phase11_extract.py::test_a_file_the_host_cannot_write_is_refused_and_the_job_goes_on PASSED
+tests/test_phase11_extract.py::test_a_name_over_the_hosts_byte_limit_is_refused_and_the_job_goes_on PASSED
+tests/test_phase11_extract.py::test_a_long_multibyte_name_never_ends_the_job_on_this_host PASSED
+tests/test_phase11_extract.py::test_a_full_disk_still_ends_the_job PASSED
+tests/test_phase11_image.py::test_the_managed_tools_are_pinned_to_their_published_size_and_hash PASSED
+tests/test_phase11_image.py::test_every_managed_pin_has_its_own_label_and_containerfile_entry PASSED
+tests/test_phase11_image.py::test_build_refuses_wrong_hash[apktool_3.0.3.jar] PASSED
+tests/test_phase11_image.py::test_build_refuses_wrong_hash[dotnet-runtime-10.0.16-linux-x64.tar.gz] PASSED
+tests/test_phase11_image.py::test_build_refuses_wrong_hash[ilspycmd.any.11.3.0.10298.nupkg] PASSED
+tests/test_phase11_image.py::test_build_refuses_wrong_hash[jadx-1.5.7.zip] PASSED
+tests/test_phase11_image.py::test_build_refuses_wrong_hash[libatomic1_14.2.0-19_amd64.deb] PASSED
+tests/test_phase11_image.py::test_build_refuses_wrong_hash[node-v26.15.0-linux-x64.tar.xz] PASSED
+tests/test_phase11_image.py::test_build_refuses_wrong_hash[prettier-3.10.3.tgz] PASSED
+tests/test_phase11_image.py::test_build_refuses_wrong_hash[wabt-1.0.42-linux-x64.tar.gz] PASSED
+tests/test_phase11_image.py::test_check_image_flags_a_missing_label[apktool_3.0.3.jar] PASSED
+tests/test_phase11_image.py::test_check_image_flags_a_missing_label[dotnet-runtime-10.0.16-linux-x64.tar.gz] PASSED
+tests/test_phase11_image.py::test_check_image_flags_a_missing_label[ilspycmd.any.11.3.0.10298.nupkg] PASSED
+tests/test_phase11_image.py::test_check_image_flags_a_missing_label[jadx-1.5.7.zip] PASSED
+tests/test_phase11_image.py::test_check_image_flags_a_missing_label[libatomic1_14.2.0-19_amd64.deb] PASSED
+tests/test_phase11_image.py::test_check_image_flags_a_missing_label[node-v26.15.0-linux-x64.tar.xz] PASSED
+tests/test_phase11_image.py::test_check_image_flags_a_missing_label[prettier-3.10.3.tgz] PASSED
+tests/test_phase11_image.py::test_check_image_flags_a_missing_label[wabt-1.0.42-linux-x64.tar.gz] PASSED
+tests/test_phase11_image.py::test_the_tools_are_smoke_tested_at_build_time_as_the_sandbox_user PASSED
+tests/test_phase11_image.py::test_node_gets_its_one_missing_system_library_from_the_pinned_debian_package PASSED
+tests/test_phase11_image.py::test_dotnet_runs_without_icu_because_nothing_can_be_installed_offline PASSED
+tests/test_phase11_image.py::test_the_unpack_steps_use_the_standard_library_not_a_package_manager PASSED
+tests/test_phase11_java_disasm.py::test_a_data_address_lists_no_code PASSED
+tests/test_phase11_java_disasm.py::test_the_error_says_the_address_is_not_code PASSED
+tests/test_phase11_java_disasm.py::test_code_outside_a_function_still_lists_from_its_instruction PASSED
+tests/test_phase11_java_disasm.py::test_an_address_inside_an_instruction_starts_at_that_instruction PASSED
+tests/test_phase11_java_disasm.py::test_an_address_in_a_function_lists_the_function PASSED
+tests/test_phase11_jvm.py::test_apk_info_records PASSED
+tests/test_phase11_jvm.py::test_apk_info_reads_only_the_manifest_not_the_source PASSED
+tests/test_phase11_jvm.py::test_apk_info_hostile_manifests_are_refused PASSED
+tests/test_phase11_jvm.py::test_apk_info_text_is_capped_and_cleaned PASSED
+tests/test_phase11_jvm.py::test_a_file_that_is_not_an_apk_is_a_clean_error PASSED
+tests/test_phase11_jvm.py::test_jvm_decompile_streams_java PASSED
+tests/test_phase11_jvm.py::test_apk_resources_streams_smali_and_xml PASSED
+tests/test_phase11_jvm.py::test_apk_zip_slip_canary PASSED
+tests/test_phase11_jvm.py::test_jadx_and_apktool_run_with_no_network_and_no_config_search PASSED
+tests/test_phase11_jvm.py::test_apktool_framework_is_not_installed_from_the_network PASSED
+tests/test_phase11_jvm.py::test_the_committed_fixtures_are_what_they_say PASSED
+tests/test_phase11_jvm.py::test_the_worker_json_reply_for_apk_info_pages_as_one_line PASSED
+tests/test_phase11_jvm.py::test_a_tool_that_writes_nothing_is_an_error_that_quotes_what_it_said PASSED
+tests/test_phase11_jvm.py::test_java_programs_keep_the_containers_java_options PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[..\\x] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[../x] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a/../../b] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a/..] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[/abs] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[\\abs] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[C:\\x] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[C:x] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[\\\\srv\\share\\x] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a:stream] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a/b:c] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[CON] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[con.txt] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[NUL] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[nul.tar.gz] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[com1] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[COM9.x] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[LPT9.log] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[lpt1] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[PRN] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[aux.js] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[dir/CON/x] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[x.] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[x ] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[dir./x] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[dir /x] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a//b] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a/./b] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[.] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a\x00b] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a\x1fb] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a\x7fb] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a\nb] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[name34] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[CONIN$] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[conout$.txt] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[COM\xb9] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[lpt\xb2.x] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[CON .txt] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[nul  .js] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a\udc80b] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[dir/\udcff.js] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[name43] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a<b] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a>b] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a|b] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a?b] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a*b] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a"b] PASSED
+tests/test_phase11_names.py::test_hostile_names_are_refused[a\\b] PASSED
+tests/test_phase11_names.py::test_a_path_one_character_over_the_cap_is_refused_and_at_the_cap_passes PASSED
+tests/test_phase11_names.py::test_ordinary_names_pass PASSED
+tests/test_phase11_names.py::test_the_error_names_the_reason_without_echoing_a_huge_name PASSED
+tests/test_phase11_reader.py::test_each_new_suffix_reads_by_line_range[.xml] PASSED
+tests/test_phase11_reader.py::test_each_new_suffix_reads_by_line_range[.smali] PASSED
+tests/test_phase11_reader.py::test_each_new_suffix_reads_by_line_range[.wat] PASSED
+tests/test_phase11_reader.py::test_each_new_suffix_reads_by_line_range[.json] PASSED
+tests/test_phase11_reader.py::test_each_new_suffix_reads_by_line_range[.html] PASSED
+tests/test_phase11_reader.py::test_each_new_suffix_reads_by_line_range[.yml] PASSED
+tests/test_phase11_reader.py::test_each_new_suffix_reads_by_line_range[.csproj] PASSED
+tests/test_phase11_reader.py::test_each_new_suffix_reads_by_line_range[.htm] PASSED
+tests/test_phase11_reader.py::test_each_new_suffix_reads_by_line_range[.css] PASSED
+tests/test_phase11_reader.py::test_each_new_suffix_reads_by_line_range[.map] PASSED
+tests/test_phase11_reader.py::test_each_new_suffix_reads_by_line_range[.txt] PASSED
+tests/test_phase11_reader.py::test_each_new_suffix_reads_by_line_range[.md] PASSED
+tests/test_phase11_reader.py::test_an_unsupported_suffix_still_lists_what_is_supported PASSED
+tests/test_phase11_reader.py::test_a_3_6_MB_js_returns_lines_1_to_400 PASSED
+tests/test_phase11_reader.py::test_outline_of_a_file_over_2_MiB_says_so PASSED
+tests/test_phase11_reader.py::test_symbol_read_over_2_MiB_says_use_a_line_range PASSED
+tests/test_phase11_reader.py::test_a_file_over_32_MiB_is_refused_clearly PASSED
+tests/test_phase11_reader.py::test_a_file_of_millions_of_newlines_is_refused_not_indexed PASSED
+tests/test_phase11_reader.py::test_a_one_line_3_6_MB_file_is_cut_by_the_token_budget PASSED
+tests/test_phase11_reader.py::test_existing_languages_still_index_symbols PASSED
+tests/test_phase11_reader.py::test_a_normal_slice_is_still_one_fragment PASSED
+tests/test_phase11_reader.py::test_a_fact_citing_a_new_suffix_fragment_is_recorded PASSED
+tests/test_phase11_reader.py::test_old_ledger_journal_still_loads PASSED
+tests/test_phase11_wasm.py::test_wat_mode_writes_one_wat_file PASSED
+tests/test_phase11_wasm.py::test_the_output_name_comes_from_the_input_name PASSED
+tests/test_phase11_wasm.py::test_there_is_no_decompile_mode PASSED
+tests/test_phase11_wasm.py::test_non_wasm_input_is_a_clean_error PASSED
+tests/test_phase11_wasm.py::test_wasm_output_over_the_file_limit_is_truncated_with_a_record PASSED
+tests/test_phase11_wasm.py::test_a_folder_is_not_a_wasm_input PASSED
+tests/test_phase11_wasm.py::test_wasm2wat_runs_from_a_fixed_path_with_a_small_environment PASSED
+tests/test_phase11_wasm.py::test_the_committed_fixture_is_wasm PASSED
+tests/test_phase2.py::test_non_loopback_targets_rejected[http://localhost:13337] PASSED
+tests/test_phase2.py::test_non_loopback_targets_rejected[http://10.0.0.5:8080] PASSED
+tests/test_phase2.py::test_non_loopback_targets_rejected[http://0.0.0.0:80] PASSED
+tests/test_phase2.py::test_non_loopback_targets_rejected[http://127.1:80] PASSED
+tests/test_phase2.py::test_non_loopback_targets_rejected[http://user:pw@127.0.0.1:80] PASSED
+tests/test_phase2.py::test_non_loopback_targets_rejected[ftp://127.0.0.1] PASSED
+tests/test_phase2.py::test_non_loopback_targets_rejected[http://127.0.0.1.evil.example] PASSED
+tests/test_phase2.py::test_non_loopback_targets_rejected[http://[::2]:80] PASSED
+tests/test_phase2.py::test_literal_loopbacks_accepted_and_proxy_env_ignored PASSED
+tests/test_phase2.py::test_redirects_oversize_headers_paths_and_deadline PASSED
+tests/test_phase2.py::test_blocked_tools_cannot_be_named_by_a_profile_or_called PASSED
+tests/test_phase2.py::test_sse_framed_reply_is_parsed PASSED
+tests/test_phase2.py::test_tool_errors_and_embedded_item_errors_become_backend_errors PASSED
+tests/test_phase2.py::test_schema_gating_fails_closed_and_reports_why PASSED
+tests/test_phase2.py::test_database_id_is_injected_only_when_the_tool_takes_one PASSED
+tests/test_phase2.py::test_ghidra_spec_routes_paging_and_form_encoding PASSED
+tests/test_phase2.py::test_ghidra_404_falls_back_to_observed_route_and_is_remembered PASSED
+tests/test_phase2.py::test_ghidra_address_decompile_needs_observed_routes_and_failure_text_is_an_error PASSED
+tests/test_phase2.py::test_ghidra_rename_symbol_tries_next_route_on_logical_failure_and_variable_rename_resolves_name PASSED
+tests/test_phase2.py::test_new_model_bounds PASSED
+tests/test_phase2.py::test_structural_edits_are_mutate_safe_grant_gated_and_bump_the_epoch[define_function] PASSED
+tests/test_phase2.py::test_structural_edits_are_mutate_safe_grant_gated_and_bump_the_epoch[define_code] PASSED
+tests/test_phase2.py::test_structural_edits_are_mutate_safe_grant_gated_and_bump_the_epoch[undefine] PASSED
+tests/test_phase2.py::test_structural_edits_are_mutate_safe_grant_gated_and_bump_the_epoch[declare_stack_var] PASSED
+tests/test_phase2.py::test_structural_edits_are_mutate_safe_grant_gated_and_bump_the_epoch[delete_stack_var] PASSED
+tests/test_phase2.py::test_epoch_follows_backend_generation_changes_made_out_of_band PASSED
+tests/test_phase2.py::test_host_channel_is_scrubbed_but_binary_text_keeps_paths_and_secrets PASSED
+tests/test_phase2.py::test_backend_error_text_is_scrubbed_before_reaching_the_model PASSED
+tests/test_phase2.py::test_podman_argv_has_every_isolation_flag PASSED
+tests/test_phase2.py::test_windows_argv_mounts_the_folder_by_its_path_inside_the_podman_machine PASSED
+tests/test_phase2.py::test_only_a_podman_connection_on_this_computer_counts_as_local PASSED
+tests/test_phase2.py::test_on_windows_the_runner_insists_on_a_rootless_local_machine PASSED
+tests/test_phase2.py::test_on_windows_a_checked_machine_runs_the_script_from_a_read_only_mount PASSED
+tests/test_phase2.py::test_runner_mounts_inputs_readonly_scrubs_env_and_cleans_up PASSED
+tests/test_phase2.py::test_runner_failure_modes PASSED
+tests/test_phase2.py::test_real_podman_is_rootless_only_when_available PASSED
+tests/test_phase2.py::test_script_eval_inputs_are_fetched_by_the_router_with_read_only_calls PASSED
+tests/test_phase2.py::test_script_eval_without_override_or_runner_is_refused PASSED
+tests/test_phase2.py::test_ghidra_variable_rename_falls_back_to_decompile_signature_when_lookup_is_404 PASSED
+tests/test_phase3.py::test_no_new_top_level_tools_and_evidence_capabilities_are_tiered PASSED
+tests/test_phase3.py::test_evidence_argument_models_are_strict PASSED
+tests/test_phase3.py::test_c_outline_ranges_ignore_comments_and_slice_back_to_the_symbol PASSED
+tests/test_phase3.py::test_python_outline_and_pseudocode_outline PASSED
+tests/test_phase3.py::test_index_rejects_malformed_utf8_nul_and_oversize_instead_of_replacing SKIPPED
+tests/test_phase3.py::test_outline_read_hash_not_modified_and_known_dedup PASSED
+tests/test_phase3.py::test_source_read_limits_and_errors PASSED
+tests/test_phase3.py::test_paths_must_resolve_under_allowed_roots_including_through_symlinks PASSED
+tests/test_phase3.py::test_outline_paging_and_generation_binding PASSED
+tests/test_phase3.py::test_decompile_target_is_fetched_by_the_router_not_the_engine PASSED
+tests/test_phase3.py::test_unsafe_primitives_ignore_comments_and_strings_and_grade_memcpy PASSED
+tests/test_phase3.py::test_complexity_bitwise_crypto_and_entropy_signals PASSED
+tests/test_phase3.py::test_python_signals PASSED
+tests/test_phase3.py::test_js_safe_integer_violations_but_not_bigint_or_plain_c PASSED
+tests/test_phase3.py::test_malformed_utf8_binary_symlink_and_max_files_keep_coverage_visible PASSED
+tests/test_phase3.py::test_scan_through_the_router_reports_coverage_first_and_is_not_citable PASSED
+tests/test_phase3.py::test_fabricated_and_foreign_evidence_is_rejected_and_range_alone_is_not_proof PASSED
+tests/test_phase3.py::test_receipts_must_be_live_citable_and_fresh PASSED
+tests/test_phase3.py::test_hypothesis_lifecycle_promotion_needs_new_evidence_for_every_requirement PASSED
+tests/test_phase3.py::test_refutation_needs_verified_evidence_and_is_final PASSED
+tests/test_phase3.py::test_unanalyzed_gaps_stay_visible_until_closed_with_evidence PASSED
+tests/test_phase3.py::test_episodes_and_sessions_are_isolated_and_listing_pages PASSED
+tests/test_phase3.py::test_ledger_writes_are_auto_allowed_but_idb_mutations_still_need_the_grant PASSED
+tests/test_phase3.py::test_chain_replay_tamper_and_validator_invariants PASSED
+tests/test_phase3.py::test_durable_journal_replays_and_refuses_tampering PASSED
+tests/test_phase3.py::test_sarif_import_creates_import_backed_facts_and_rejects_hostile_locations PASSED
+tests/test_phase3.py::test_sarif_limits_version_and_paths PASSED
+tests/test_phase3.py::test_scanner_module_has_no_network_or_process_imports PASSED
+tests/test_phase4.py::test_list_tools_exposes_exactly_the_four_tools_with_strict_schemas PASSED
+tests/test_phase4.py::test_tool_schemas_partition_capabilities_by_tier PASSED
+tests/test_phase4.py::test_call_tool_round_trip_reads_source_and_dedups_by_receipt PASSED
+tests/test_phase4.py::test_protocol_level_errors_and_input_discipline PASSED
+tests/test_phase4.py::test_ledger_writes_need_no_grant_but_database_edits_ask_the_human PASSED
+tests/test_phase4.py::test_elicitation_consent_is_asked_once_and_declines_fail_closed PASSED
+tests/test_phase4.py::test_consent_prompt_text_is_fixed_and_not_influenced_by_tool_input PASSED
+tests/test_phase4.py::test_a_client_that_cannot_elicit_gets_a_plain_denial_in_both_protocol_modes PASSED
+tests/test_phase4.py::test_a_forged_input_response_cannot_be_smuggled_through_tool_arguments PASSED
+tests/test_phase4.py::test_journal_first_record_carries_the_workspace_fingerprint PASSED
+tests/test_phase4.py::test_journal_refuses_a_different_workspace_unless_overridden PASSED
+tests/test_phase4.py::test_journal_header_tampering_is_detected PASSED
+tests/test_phase4.py::test_a_journal_copied_to_another_session_is_refused PASSED
+tests/test_phase4.py::test_source_scan_stays_read_only_and_gaps_are_explicit PASSED
+tests/test_phase4.py::test_prompts_list_and_get_over_the_protocol PASSED
+tests/test_phase4.py::test_every_capability_a_playbook_names_exists_and_is_in_the_right_tier PASSED
+tests/test_phase4.py::test_prompt_arguments_cannot_restructure_a_playbook PASSED
+tests/test_phase4.py::test_get_prompt_errors_are_protocol_errors PASSED
+tests/test_phase4.py::test_resources_round_trip_without_a_knowledge_dir PASSED
+tests/test_phase4.py::test_resource_errors_are_typed PASSED
+tests/test_phase4.py::test_corpus_is_indexed_searchable_budgeted_and_hashed PASSED
+tests/test_phase4.py::test_corpus_walk_skips_symlinks_hidden_oversized_and_binary_files PASSED
+tests/test_phase4.py::test_corpus_file_changed_after_indexing_is_refused PASSED
+tests/test_phase4.py::test_corpus_swapped_for_a_symlink_after_indexing_is_refused PASSED
+tests/test_phase4.py::test_corpus_directory_swapped_for_a_symlink_with_identical_content_is_refused PASSED
+tests/test_phase4.py::test_corpus_text_passes_through_the_host_scrubber PASSED
+tests/test_phase4.py::test_knowledge_dir_must_be_inside_allowed_roots PASSED
+tests/test_phase4.py::test_startup_validation_fails_closed PASSED
+tests/test_phase4.py::test_startup_warnings_name_risky_or_mistyped_settings PASSED
+tests/test_phase4.py::test_privileged_stays_off_with_only_part_of_the_unlock PASSED
+tests/test_phase4.py::test_main_reports_configuration_errors_on_stderr_and_exits_2 PASSED
+tests/test_phase4.py::test_stdio_process_end_to_end PASSED
+tests/test_phase4.py::test_plugin_json_conforms PASSED
+tests/test_phase4.py::test_mcp_json_conforms PASSED
+tests/test_phase4.py::test_skill_conforms PASSED
+tests/test_phase4.py::test_no_any_and_no_placeholders_anywhere_in_the_repository PASSED
+tests/test_phase4.py::test_mypy_strict_passes_across_the_repository PASSED
+tests/test_phase9_contract.py::test_open_reports_the_program SKIPPED
+tests/test_phase9_contract.py::test_listings_find_the_known_names SKIPPED
+tests/test_phase9_contract.py::test_bytes_decompile_and_disassembly SKIPPED
+tests/test_phase9_contract.py::test_disassembling_a_data_address_says_it_is_not_code SKIPPED
+tests/test_phase9_contract.py::test_edits_show_up_in_later_reads SKIPPED
+tests/test_phase9_contract.py::test_patch_and_save_write_only_a_new_copy SKIPPED
+tests/test_phase9_contract.py::test_a_folder_opens_an_exe_and_its_three_dlls_in_one_call SKIPPED
+tests/test_phase9_contract.py::test_inside_the_container_there_is_no_network_and_every_mount_is_read_only SKIPPED
+tests/test_phase9_contract.py::test_the_server_process_never_opens_the_target_it_analyses SKIPPED
+tests/test_phase9_contract.py::test_close_the_fixture_database_last SKIPPED
+tests/test_phase9_headless.py::test_the_container_gets_every_sandbox_flag PASSED
+tests/test_phase9_headless.py::test_every_host_mount_is_read_only_and_nothing_else_is_shared PASSED
+tests/test_phase9_headless.py::test_windows_mounts_use_the_machine_path_without_relabelling PASSED
+tests/test_phase9_headless.py::test_headless_ghidra_is_off_unless_the_operator_turns_it_on PASSED
+tests/test_phase9_headless.py::test_a_missing_or_foreign_image_offers_nothing PASSED
+tests/test_phase9_headless.py::test_root_is_refused PASSED
+tests/test_phase9_headless.py::test_new_edit_and_patch_capabilities_are_listed_with_their_gates PASSED
+tests/test_phase9_headless.py::test_open_then_read_list_and_decompile PASSED
+tests/test_phase9_headless.py::test_edits_change_the_project_and_close_never_saves PASSED
+tests/test_phase9_headless.py::test_worker_errors_come_back_as_typed_errors PASSED
+tests/test_phase9_headless.py::test_queries_before_open_or_with_two_open_say_what_to_do PASSED
+tests/test_phase9_headless.py::test_bad_replies_from_the_container_are_refused[not json\n] PASSED
+tests/test_phase9_headless.py::test_bad_replies_from_the_container_are_refused[{"id": 999, "ok": true, "text": "x"}\n] PASSED
+tests/test_phase9_headless.py::test_bad_replies_from_the_container_are_refused[{"id": 3, "ok": true, "text": "x", "extra": 1}\n] PASSED
+tests/test_phase9_headless.py::test_bad_replies_from_the_container_are_refused[{"id": 3, "ok": "yes"}\n] PASSED
+tests/test_phase9_headless.py::test_a_request_cancelled_from_outside_stops_the_sandbox_so_no_late_reply_is_read PASSED
+tests/test_phase9_headless.py::test_the_routers_deadline_leaves_room_for_the_sandboxs_own PASSED
+tests/test_phase9_headless.py::test_a_changed_original_closes_the_database PASSED
+tests/test_phase9_headless.py::test_byte_patterns_are_parsed_strictly PASSED
+tests/test_phase9_headless.py::test_patch_bytes_is_refused_and_audited_without_the_allow_list PASSED
+tests/test_phase9_headless.py::test_allowed_patch_and_save_write_a_new_copy_and_leave_the_original PASSED
+tests/test_phase9_headless.py::test_a_folder_opens_the_exe_and_its_dlls_in_one_call PASSED
+tests/test_phase9_headless.py::test_a_linked_folder_inside_a_batch_is_skipped PASSED
+tests/test_phase9_headless.py::test_a_linked_file_inside_a_batch_is_skipped SKIPPED
+tests/test_phase9_headless.py::test_a_batch_over_a_limit_is_refused_before_any_container_starts[<lambda>-4 files, the limit is 3] PASSED
+tests/test_phase9_headless.py::test_a_batch_over_a_limit_is_refused_before_any_container_starts[<lambda>-MB, the limit is 0 MB] PASSED
+tests/test_phase9_headless.py::test_a_batch_at_the_highest_configurable_limit_opens PASSED
+tests/test_phase9_headless.py::test_batch_limits_come_from_the_config PASSED
+tests/test_phase9_headless.py::test_other_backends_still_take_only_a_file PASSED
+tests/test_phase9_headless.py::test_the_server_never_opens_a_target_file PASSED
+tests/test_phase9_headless.py::test_open_database_gets_the_backends_long_deadline PASSED
+tests/test_phase9_headless.py::test_refused_error_reaches_the_caller_with_its_category PASSED
+tests/test_phase9_image.py::test_inputs_with_the_pinned_hashes_pass PASSED
+tests/test_phase9_image.py::test_a_wrong_checksum_stops_the_build PASSED
+tests/test_phase9_image.py::test_a_missing_or_wrong_sized_input_stops_the_build PASSED
+tests/test_phase9_image.py::test_the_real_pins_are_the_published_hashes PASSED
+tests/test_phase9_image.py::test_the_build_is_refused_before_podman_runs_when_an_input_is_wrong PASSED
+tests/test_phase9_image.py::test_the_build_command_never_pulls_and_labels_the_pinned_hashes PASSED
+tests/test_phase9_image.py::test_the_containerfile_starts_from_a_digest_and_fetches_nothing PASSED
+tests/test_phase9_image.py::test_the_image_check_accepts_exactly_the_pinned_labels PASSED
+tests/test_phase9_image.py::test_the_doctor_passes_a_headless_setup_whose_image_has_the_pinned_labels PASSED
+tests/test_phase9_image.py::test_the_doctor_flags_a_missing_or_different_image PASSED
+tests/test_phase9_image.py::test_the_doctor_leaves_the_image_alone_when_headless_ghidra_is_off PASSED
+tests/test_phase9_image.py::test_the_live_check_reports_a_missing_podman_and_reads_the_image_labels PASSED
+tests/test_phase9_image.py::test_the_containerfile_rechecks_exactly_the_pinned_inputs PASSED
+=============== 464 passed, 33 skipped, 5 deselected in 31.73s ================
+== part C of 4 (run at the same time)
+tests/test_phase12_agent.py::test_hex_value_drops_the_cdb_backtick_and_leading_zeros PASSED
+tests/test_phase12_agent.py::test_registers_are_parsed_in_a_fixed_order_and_only_known_names PASSED
+tests/test_phase12_agent.py::test_stack_frames_are_parsed PASSED
+tests/test_phase12_agent.py::test_modules_are_parsed_with_their_size PASSED
+tests/test_phase12_agent.py::test_a_memory_dump_becomes_one_hex_string PASSED
+tests/test_phase12_agent.py::test_a_dump_whose_first_row_carries_cdb_s_prompt_is_read_whole PASSED
+tests/test_phase12_agent.py::test_memory_that_could_not_be_read_is_an_error PASSED
+tests/test_phase12_agent.py::test_the_registers_op_runs_the_fixed_command_and_replies_with_items PASSED
+tests/test_phase12_agent.py::test_memory_formats_the_command_from_integers_it_parsed_itself PASSED
+tests/test_phase12_agent.py::test_an_address_that_is_not_plain_hex_never_reaches_the_debugger[7ff6] PASSED
+tests/test_phase12_agent.py::test_an_address_that_is_not_plain_hex_never_reaches_the_debugger[0x] PASSED
+tests/test_phase12_agent.py::test_an_address_that_is_not_plain_hex_never_reaches_the_debugger[0xzz] PASSED
+tests/test_phase12_agent.py::test_an_address_that_is_not_plain_hex_never_reaches_the_debugger[0x1; .shell calc] PASSED
+tests/test_phase12_agent.py::test_an_address_that_is_not_plain_hex_never_reaches_the_debugger[0xfffffffffffffffff] PASSED
+tests/test_phase12_agent.py::test_an_address_that_is_not_plain_hex_never_reaches_the_debugger[4096] PASSED
+tests/test_phase12_agent.py::test_an_address_that_is_not_plain_hex_never_reaches_the_debugger[None] PASSED
+tests/test_phase12_agent.py::test_a_size_that_is_not_a_small_whole_number_is_refused[0] PASSED
+tests/test_phase12_agent.py::test_a_size_that_is_not_a_small_whole_number_is_refused[-1] PASSED
+tests/test_phase12_agent.py::test_a_size_that_is_not_a_small_whole_number_is_refused[4097] PASSED
+tests/test_phase12_agent.py::test_a_size_that_is_not_a_small_whole_number_is_refused[4] PASSED
+tests/test_phase12_agent.py::test_a_size_that_is_not_a_small_whole_number_is_refused[True] PASSED
+tests/test_phase12_agent.py::test_a_size_that_is_not_a_small_whole_number_is_refused[None] PASSED
+tests/test_phase12_agent.py::test_the_stack_is_paged_from_the_frames_cdb_printed PASSED
+tests/test_phase12_agent.py::test_a_stack_deeper_than_the_cap_is_refused PASSED
+tests/test_phase12_agent.py::test_modules_are_filtered_case_insensitively_and_paged PASSED
+tests/test_phase12_agent.py::test_reads_without_a_session_say_so PASSED
+tests/test_phase12_agent.py::test_trace_asks_the_tracer_for_one_address_and_pages_the_events PASSED
+tests/test_phase12_agent.py::test_an_unknown_operation_or_a_malformed_request_is_an_error_not_a_crash PASSED
+tests/test_phase12_agent.py::test_hello_names_the_agent PASSED
+tests/test_phase12_agent.py::test_a_bug_inside_the_agent_is_reported_by_type_only PASSED
+tests/test_phase12_agent.py::test_fetch_target_copies_from_the_labelled_disc_and_makes_the_copy_read_only PASSED
+tests/test_phase12_agent.py::test_fetch_target_replaces_an_earlier_read_only_copy PASSED
+tests/test_phase12_agent.py::test_fetch_target_never_reads_a_disc_with_another_label PASSED
+tests/test_phase12_agent.py::test_fetch_target_on_a_disc_without_the_file_says_so PASSED
+tests/test_phase12_agent.py::test_serve_answers_every_line_exactly_once_and_survives_bad_ones PASSED
+tests/test_phase12_agent.py::test_a_reply_over_the_cap_is_replaced_by_a_short_error PASSED
+tests/test_phase12_agent.py::test_cdb_is_driven_through_its_pipes_and_a_silent_debugger_is_stopped PASSED
+tests/test_phase12_agent.py::test_the_first_answer_may_take_longer_than_later_ones_because_cdb_is_starting PASSED
+tests/test_phase12_agent.py::test_launch_starts_cdb_on_the_local_copy_and_reports_where_it_stopped PASSED
+tests/test_phase12_agent.py::test_a_second_launch_is_refused PASSED
+tests/test_phase12_agent.py::test_an_unknown_engine_is_refused[gdb] PASSED
+tests/test_phase12_agent.py::test_an_unknown_engine_is_refused[None] PASSED
+tests/test_phase12_agent.py::test_an_unknown_engine_is_refused[5] PASSED
+tests/test_phase12_agent.py::test_an_unknown_engine_is_refused[cdb; calc] PASSED
+tests/test_phase12_agent.py::test_launch_with_frida_spawns_the_target_suspended_and_trace_then_has_a_process PASSED
+tests/test_phase12_agent.py::test_with_frida_only_continue_and_exit_exist PASSED
+tests/test_phase12_agent.py::test_control_before_launch_says_so PASSED
+tests/test_phase12_agent.py::test_stepping_runs_one_cdb_command_and_reads_the_pc[step_into-t] PASSED
+tests/test_phase12_agent.py::test_stepping_runs_one_cdb_command_and_reads_the_pc[step_over-p] PASSED
+tests/test_phase12_agent.py::test_continue_runs_for_a_bounded_time_and_reports_an_exit PASSED
+tests/test_phase12_agent.py::test_run_to_formats_the_address_itself PASSED
+tests/test_phase12_agent.py::test_breakpoints_get_ids_the_agent_chose_and_can_be_toggled_and_deleted PASSED
+tests/test_phase12_agent.py::test_an_unknown_action_never_reaches_the_debugger[g; .shell calc] PASSED
+tests/test_phase12_agent.py::test_an_unknown_action_never_reaches_the_debugger[kill] PASSED
+tests/test_phase12_agent.py::test_an_unknown_action_never_reaches_the_debugger[] PASSED
+tests/test_phase12_agent.py::test_an_unknown_action_never_reaches_the_debugger[None] PASSED
+tests/test_phase12_agent.py::test_an_unknown_action_never_reaches_the_debugger[5] PASSED
+tests/test_phase12_agent.py::test_exit_closes_the_debugger_and_ends_the_session PASSED
+tests/test_phase12_agent.py::test_write_memory_writes_then_reads_back_to_check PASSED
+tests/test_phase12_agent.py::test_a_write_that_does_not_read_back_is_an_error PASSED
+tests/test_phase12_agent.py::test_write_data_must_be_plain_hex[] PASSED
+tests/test_phase12_agent.py::test_write_data_must_be_plain_hex[9] PASSED
+tests/test_phase12_agent.py::test_write_data_must_be_plain_hex[zz] PASSED
+tests/test_phase12_agent.py::test_write_data_must_be_plain_hex[90 90] PASSED
+tests/test_phase12_agent.py::test_write_data_must_be_plain_hex[90;q] PASSED
+tests/test_phase12_agent.py::test_write_data_must_be_plain_hex[data5] PASSED
+tests/test_phase12_agent.py::test_write_data_must_be_plain_hex[90] PASSED
+tests/test_phase12_agent.py::test_write_data_must_be_plain_hex[None] PASSED
+tests/test_phase12_agent.py::test_write_memory_needs_a_cdb_session PASSED
+tests/test_phase12_agent.py::test_the_largest_write_is_split_into_short_cdb_commands PASSED
+tests/test_phase12_agent.py::test_selftest_reports_no_network_and_the_adapters PASSED
+tests/test_phase12_agent.py::test_selftest_says_when_a_probe_connects PASSED
+tests/test_phase12_agent.py::test_selftest_hashes_a_target_copy_left_in_the_guest PASSED
+tests/test_phase12_agent.py::test_selftest_refuses_hosts_that_are_not_ipv4_addresses[1.2.3.4] PASSED
+tests/test_phase12_agent.py::test_selftest_refuses_hosts_that_are_not_ipv4_addresses[hosts1] PASSED
+tests/test_phase12_agent.py::test_selftest_refuses_hosts_that_are_not_ipv4_addresses[hosts2] PASSED
+tests/test_phase12_agent.py::test_selftest_refuses_hosts_that_are_not_ipv4_addresses[hosts3] PASSED
+tests/test_phase12_agent.py::test_selftest_refuses_hosts_that_are_not_ipv4_addresses[hosts4] PASSED
+tests/test_phase12_agent.py::test_selftest_refuses_hosts_that_are_not_ipv4_addresses[hosts5] PASSED
+tests/test_phase12_contract.py::test_offline_from_inside_the_vm SKIPPED
+tests/test_phase12_contract.py::test_guest_python_and_frida_import_offline SKIPPED
+tests/test_phase12_contract.py::test_the_target_reaches_the_guest_unchanged SKIPPED
+tests/test_phase12_contract.py::test_the_host_process_list_never_shows_the_target SKIPPED
+tests/test_phase12_contract.py::test_the_server_never_opens_the_target_in_a_live_session SKIPPED
+tests/test_phase12_contract.py::test_a_marker_file_from_session_1_is_gone_in_session_2 SKIPPED
+tests/test_phase12_contract.py::test_write_or_resume_without_the_allow_list_is_refused_and_audited SKIPPED
+tests/test_phase12_contract.py::test_doctor_refuses_when_an_adapter_is_attached SKIPPED
+tests/test_phase12_contract.py::test_doctor_refuses_when_the_serial_port_is_not_in_server_mode SKIPPED
+tests/test_phase12_contract.py::test_the_saved_vm_info_shows_no_network_and_no_shared_folder SKIPPED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[..\\x] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[../x] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[C:\\x] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[CON] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[con.txt] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[NUL] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[COM1.exe] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[lpt9] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[a:stream] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[name9] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[\udcff.exe] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[ lead.exe] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[trail.] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[-opt] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[a b.exe] PASSED
+tests/test_phase12_disc.py::test_target_names_with_tricks_are_refused_before_the_helper_runs[a/b] PASSED
+tests/test_phase12_disc.py::test_plain_names_are_kept_as_they_are[sample.exe] PASSED
+tests/test_phase12_disc.py::test_plain_names_are_kept_as_they_are[my-tool_2.dll] PASSED
+tests/test_phase12_disc.py::test_plain_names_are_kept_as_they_are[a] PASSED
+tests/test_phase12_disc.py::test_plain_names_are_kept_as_they_are[Setup.1.0.msi] PASSED
+tests/test_phase12_disc.py::test_plain_names_are_kept_as_they_are[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx] PASSED
+tests/test_phase12_disc.py::test_the_helper_script_matches_its_pinned_hash PASSED
+tests/test_phase12_disc.py::test_the_helper_is_package_data_and_kept_byte_exact PASSED
+tests/test_phase12_disc.py::test_a_changed_helper_is_refused_before_running PASSED
+tests/test_phase12_disc.py::test_the_helper_that_runs_is_the_copy_that_was_hashed PASSED
+tests/test_phase12_disc.py::test_the_helper_gets_the_target_only_as_an_argument PASSED
+tests/test_phase12_disc.py::test_the_server_process_never_opens_the_target_or_the_disc PASSED
+tests/test_phase12_disc.py::test_the_original_is_unchanged PASSED
+tests/test_phase12_disc.py::test_a_target_through_a_file_symlink_is_refused SKIPPED
+tests/test_phase12_disc.py::test_a_target_below_a_junction_or_directory_link_is_refused PASSED
+tests/test_phase12_disc.py::test_a_link_in_the_middle_of_the_path_is_refused PASSED
+tests/test_phase12_disc.py::test_a_target_outside_the_allowed_roots_or_with_dotdot_is_refused PASSED
+tests/test_phase12_disc.py::test_a_missing_target_or_a_folder_is_refused PASSED
+tests/test_phase12_disc.py::test_a_target_over_the_size_cap_is_refused_from_its_size_alone PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[reply0] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[reply1] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[\n] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[not json\n] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[[{"sha256": "640ec8650c7a1501c2ac7751634f06e82c84f29160d46e8bbbb1533d8deaf8c1", "size": 94}]\n] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[{"sha256": "640ec8650c7a1501c2ac7751634f06e82c84f29160d46e8bbbb1533d8deaf8c1"}\n] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[reply7] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[{"hash": "640ec8650c7a1501c2ac7751634f06e82c84f29160d46e8bbbb1533d8deaf8c1", "size": 94}\n] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[{"sha256": "640ec8650c7a1501c2ac7751634f06e82c84f29160d46e8bbbb1533d8deaf8c", "size": 94}\n] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[{"sha256": "640EC8650C7A1501C2AC7751634F06E82C84F29160D46E8BBBB1533D8DEAF8C1", "size": 94}\n] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[{"sha256": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg", "size": 94}\n] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[{"sha256": "640ec8650c7a1501c2ac7751634f06e82c84f29160d46e8bbbb1533d8deaf8c1", "size": -1}\n] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[{"sha256": "640ec8650c7a1501c2ac7751634f06e82c84f29160d46e8bbbb1533d8deaf8c1", "size": "94"}\n] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[{"sha256": "640ec8650c7a1501c2ac7751634f06e82c84f29160d46e8bbbb1533d8deaf8c1", "size": true}\n] PASSED
+tests/test_phase12_disc.py::test_helper_output_must_be_one_json_line_with_a_64_hex_hash[{"sha256": "640ec8650c7a1501c2ac7751634f06e82c84f29160d46e8bbbb1533d8deaf8c1", "size": 95}\n] PASSED
+tests/test_phase12_disc.py::test_a_helper_that_fails_or_times_out_is_reported_with_its_first_line PASSED
+tests/test_phase12_disc.py::test_a_missing_or_short_image_is_refused_and_removed PASSED
+tests/test_phase12_disc.py::test_the_folder_mode_lists_every_file_with_its_hash PASSED
+tests/test_phase12_disc.py::test_the_folder_mode_refuses_links_before_the_helper_runs PASSED
+tests/test_phase12_disc.py::test_the_folder_listing_must_match_the_folder PASSED
+tests/test_phase12_disc.py::test_the_scratch_folder_is_private_and_removed_after_the_session PASSED
+tests/test_phase12_disc.py::test_a_scratch_folder_that_is_not_private_is_refused PASSED
+tests/test_phase12_disc.py::test_the_real_helper_builds_a_disc_with_one_file_and_the_right_label SKIPPED
+tests/test_phase12_disc.py::test_the_real_helper_refuses_to_overwrite_and_refuses_a_link_in_a_folder SKIPPED
+tests/test_phase12_disc.py::test_the_real_helper_refuses_a_link_anywhere_on_the_path_of_a_single_file SKIPPED
+tests/test_phase12_disc.py::test_the_real_helper_builds_the_tools_disc_listing SKIPPED
+tests/test_phase12_inputs.py::test_verify_accepts_the_pinned_file PASSED
+tests/test_phase12_inputs.py::test_verify_refuses_a_wrong_hash PASSED
+tests/test_phase12_inputs.py::test_verify_refuses_a_wrong_size PASSED
+tests/test_phase12_inputs.py::test_verify_refuses_a_missing_file_and_a_folder PASSED
+tests/test_phase12_inputs.py::test_verify_reads_in_chunks_and_still_hashes_a_large_file PASSED
+tests/test_phase12_inputs.py::test_every_pinned_input_has_a_64_hex_sha256 PASSED
+tests/test_phase12_inputs.py::test_the_pins_are_unique_by_name PASSED
+tests/test_phase12_inputs.py::test_the_pins_include_the_evaluation_iso_the_installer_and_the_debugger PASSED
+tests/test_phase12_inputs.py::test_the_pins_include_the_full_python_installer_and_no_embeddable_zip PASSED
+tests/test_phase12_inputs.py::test_the_pins_include_the_frida_wheel_and_every_wheel_it_depends_on PASSED
+tests/test_phase12_inputs.py::test_every_wheel_is_for_windows_x64_python_312_or_pure_python PASSED
+tests/test_phase12_inputs.py::test_every_pinned_wheel_records_its_pypi_digest_source PASSED
+tests/test_phase12_inputs.py::test_the_requirements_text_lists_every_wheel_with_its_hash PASSED
+tests/test_phase12_inputs.py::test_the_requirements_text_is_the_set_that_installed_in_the_guest PASSED
+tests/test_phase12_privileged.py::test_start_without_a_target_is_invalid PASSED
+tests/test_phase12_privileged.py::test_the_fields_must_match_the_action[fields0-only start takes a target] PASSED
+tests/test_phase12_privileged.py::test_the_fields_must_match_the_action[fields1-only start takes an engine] PASSED
+tests/test_phase12_privileged.py::test_the_fields_must_match_the_action[fields2-needs an address] PASSED
+tests/test_phase12_privileged.py::test_the_fields_must_match_the_action[fields3-needs an address] PASSED
+tests/test_phase12_privileged.py::test_the_fields_must_match_the_action[fields4-takes no address] PASSED
+tests/test_phase12_privileged.py::test_the_fields_must_match_the_action[fields5-takes no address] PASSED
+tests/test_phase12_privileged.py::test_the_engine_is_cdb_or_frida_and_defaults_to_cdb PASSED
+tests/test_phase12_privileged.py::test_start_follows_the_fixed_order PASSED
+tests/test_phase12_privileged.py::test_a_failed_start_leaves_the_drive_empty_and_the_next_start_works PASSED
+tests/test_phase12_privileged.py::test_a_disc_left_by_a_crashed_server_does_not_block_the_next_start PASSED
+tests/test_phase12_privileged.py::test_a_disc_in_the_drive_while_a_session_is_open_ends_the_session PASSED
+tests/test_phase12_privileged.py::test_the_scratch_folder_is_gone_before_the_target_is_launched PASSED
+tests/test_phase12_privileged.py::test_an_adapter_added_after_the_backend_was_ready_stops_start_before_the_disc_is_built PASSED
+tests/test_phase12_privileged.py::test_the_server_process_never_opens_the_target_or_the_disc_through_a_whole_session PASSED
+tests/test_phase12_privileged.py::test_start_with_an_open_session_is_refused_and_changes_nothing PASSED
+tests/test_phase12_privileged.py::test_a_session_started_is_one_the_reads_can_use PASSED
+tests/test_phase12_privileged.py::test_start_refuses_a_vm_that_is_not_sealed_before_anything_else_happens PASSED
+tests/test_phase12_privileged.py::test_a_vm_that_is_not_sealed_after_the_restore_is_never_started_and_the_disc_is_removed PASSED
+tests/test_phase12_privileged.py::test_a_hash_mismatch_between_the_helper_and_the_guest_aborts_and_powers_off PASSED
+tests/test_phase12_privileged.py::test_a_size_mismatch_aborts_too PASSED
+tests/test_phase12_privileged.py::test_the_disc_is_detached_and_deleted_after_the_copy PASSED
+tests/test_phase12_privileged.py::test_the_disc_is_deleted_even_when_the_copy_fails PASSED
+tests/test_phase12_privileged.py::test_a_disc_that_cannot_be_built_stops_before_the_vm_is_touched PASSED
+tests/test_phase12_privileged.py::test_a_guest_that_never_says_hello_leaves_the_vm_off PASSED
+tests/test_phase12_privileged.py::test_a_launch_that_fails_powers_the_vm_off PASSED
+tests/test_phase12_privileged.py::test_the_engine_is_passed_to_the_guest PASSED
+tests/test_phase12_privileged.py::test_the_target_reaches_the_disc_builder_as_the_resolved_path_and_never_goes_to_the_guest PASSED
+tests/test_phase12_privileged.py::test_start_without_a_resolved_target_is_refused PASSED
+tests/test_phase12_privileged.py::test_each_action_is_one_control_request_with_the_address_as_hex[fields0-sent0] PASSED
+tests/test_phase12_privileged.py::test_each_action_is_one_control_request_with_the_address_as_hex[fields1-sent1] PASSED
+tests/test_phase12_privileged.py::test_each_action_is_one_control_request_with_the_address_as_hex[fields2-sent2] PASSED
+tests/test_phase12_privileged.py::test_each_action_is_one_control_request_with_the_address_as_hex[fields3-sent3] PASSED
+tests/test_phase12_privileged.py::test_each_action_is_one_control_request_with_the_address_as_hex[fields4-sent4] PASSED
+tests/test_phase12_privileged.py::test_each_action_is_one_control_request_with_the_address_as_hex[fields5-sent5] PASSED
+tests/test_phase12_privileged.py::test_each_action_is_one_control_request_with_the_address_as_hex[fields6-sent6] PASSED
+tests/test_phase12_privileged.py::test_actions_without_a_session_say_to_start_one[continue] PASSED
+tests/test_phase12_privileged.py::test_actions_without_a_session_say_to_start_one[step_into] PASSED
+tests/test_phase12_privileged.py::test_actions_without_a_session_say_to_start_one[step_over] PASSED
+tests/test_phase12_privileged.py::test_every_action_checks_the_vm_first_and_a_vm_that_stopped_being_sealed_ends_the_session PASSED
+tests/test_phase12_privileged.py::test_a_state_the_guest_invents_is_refused PASSED
+tests/test_phase12_privileged.py::test_a_lost_link_during_an_action_powers_the_vm_off PASSED
+tests/test_phase12_privileged.py::test_exit_powers_the_vm_off_even_if_the_agent_does_not_answer PASSED
+tests/test_phase12_privileged.py::test_exit_with_no_session_still_powers_a_running_vm_off PASSED
+tests/test_phase12_privileged.py::test_the_session_can_be_started_again_after_exit PASSED
+tests/test_phase12_privileged.py::test_write_memory_with_space_idb_is_refused_by_the_debugger_backend PASSED
+tests/test_phase12_privileged.py::test_write_memory_needs_a_session_and_a_running_vm PASSED
+tests/test_phase12_privileged.py::test_write_memory_sends_the_address_and_the_bytes_and_reports_how_many_were_written PASSED
+tests/test_phase12_privileged.py::test_a_short_write_is_an_error PASSED
+tests/test_phase12_privileged.py::test_write_memory_checks_the_vm_first PASSED
+tests/test_phase12_privileged.py::test_the_largest_write_fits_in_one_request PASSED
+tests/test_phase12_privileged.py::test_both_capabilities_are_supported_only_when_the_vm_checks_out PASSED
+tests/test_phase12_privileged.py::test_start_is_given_long_enough_to_boot_and_copy PASSED
+tests/test_phase12_privileged.py::test_without_the_allow_list_start_continue_and_write_are_refused_and_audited PASSED
+tests/test_phase12_privileged.py::test_the_audit_log_never_holds_the_target_path PASSED
+tests/test_phase12_privileged.py::test_with_the_allow_list_start_runs_through_the_router PASSED
+tests/test_phase12_privileged.py::test_start_with_a_target_outside_allowed_roots_is_refused PASSED
+tests/test_phase12_privileged.py::test_start_with_a_target_that_is_not_a_file_is_refused PASSED
+tests/test_phase12_privileged.py::test_start_without_a_target_is_invalid_at_the_router PASSED
+tests/test_phase12_protocol.py::test_a_request_is_one_json_line_with_an_id_and_the_reply_is_returned PASSED
+tests/test_phase12_protocol.py::test_fields_go_in_args_and_ids_increase PASSED
+tests/test_phase12_protocol.py::test_a_field_cannot_be_named_id_or_op PASSED
+tests/test_phase12_protocol.py::test_a_reply_that_arrives_one_byte_at_a_time_is_assembled PASSED
+tests/test_phase12_protocol.py::test_requests_are_sent_one_at_a_time PASSED
+tests/test_phase12_protocol.py::test_the_limits_are_the_documented_ones PASSED
+tests/test_phase12_protocol.py::test_a_request_over_one_kib_is_refused_before_anything_is_written PASSED
+tests/test_phase12_protocol.py::test_a_request_at_the_limit_is_sent PASSED
+tests/test_phase12_protocol.py::test_a_line_over_the_cap_is_rejected_and_the_session_survives PASSED
+tests/test_phase12_protocol.py::test_a_long_line_that_arrives_in_pieces_is_rejected_and_skipped_to_its_end PASSED
+tests/test_phase12_protocol.py::test_a_line_exactly_at_the_cap_is_accepted PASSED
+tests/test_phase12_protocol.py::test_invalid_json_and_malformed_replies_are_rejected_and_the_session_survives[this is not json\n] PASSED
+tests/test_phase12_protocol.py::test_invalid_json_and_malformed_replies_are_rejected_and_the_session_survives[\xff\xfe\x00\x01 binary junk \x80\x81\n] PASSED
+tests/test_phase12_protocol.py::test_invalid_json_and_malformed_replies_are_rejected_and_the_session_survives[[1, 2, 3]\n] PASSED
+tests/test_phase12_protocol.py::test_invalid_json_and_malformed_replies_are_rejected_and_the_session_survives[null\n] PASSED
+tests/test_phase12_protocol.py::test_invalid_json_and_malformed_replies_are_rejected_and_the_session_survives[{"ok": true}\n] PASSED
+tests/test_phase12_protocol.py::test_invalid_json_and_malformed_replies_are_rejected_and_the_session_survives[{"id": 1}\n] PASSED
+tests/test_phase12_protocol.py::test_invalid_json_and_malformed_replies_are_rejected_and_the_session_survives[{"id": "1", "ok": true}\n] PASSED
+tests/test_phase12_protocol.py::test_invalid_json_and_malformed_replies_are_rejected_and_the_session_survives[{"id": true, "ok": true}\n] PASSED
+tests/test_phase12_protocol.py::test_invalid_json_and_malformed_replies_are_rejected_and_the_session_survives[{"id": 1, "ok": "yes"}\n] PASSED
+tests/test_phase12_protocol.py::test_invalid_json_and_malformed_replies_are_rejected_and_the_session_survives[{"id": 1, "ok": true, "items": "no"}\n] PASSED
+tests/test_phase12_protocol.py::test_invalid_json_and_malformed_replies_are_rejected_and_the_session_survives[{"id": 1, "ok": true, "value": [1]}\n] PASSED
+tests/test_phase12_protocol.py::test_invalid_json_and_malformed_replies_are_rejected_and_the_session_survives[{"id": 1, "ok": true, "error": 5}\n] PASSED
+tests/test_phase12_protocol.py::test_invalid_json_and_malformed_replies_are_rejected_and_the_session_survives[\n] PASSED
+tests/test_phase12_protocol.py::test_an_unknown_reply_field_is_refused PASSED
+tests/test_phase12_protocol.py::test_the_error_message_never_repeats_what_the_guest_sent PASSED
+tests/test_phase12_protocol.py::test_a_reply_for_a_request_that_was_never_made_ends_the_session PASSED
+tests/test_phase12_protocol.py::test_a_late_reply_to_an_earlier_request_is_skipped PASSED
+tests/test_phase12_protocol.py::test_endless_late_replies_end_the_session PASSED
+tests/test_phase12_protocol.py::test_a_reply_that_never_comes_times_out_and_closes_the_channel PASSED
+tests/test_phase12_protocol.py::test_a_reply_that_never_ends_is_cut_off_and_closes_the_channel PASSED
+tests/test_phase12_protocol.py::test_a_reply_that_trickles_forever_hits_the_timeout PASSED
+tests/test_phase12_protocol.py::test_a_guest_that_closes_the_pipe_ends_the_session PASSED
+tests/test_phase12_protocol.py::test_a_guest_that_says_it_failed_is_quoted_capped_and_marked_untrusted PASSED
+tests/test_phase12_protocol.py::test_every_channel_error_says_whether_the_session_survives PASSED
+tests/test_phase12_protocol.py::test_a_reply_with_more_items_than_the_cap_is_cut_and_says_so PASSED
+tests/test_phase12_protocol.py::test_a_reply_at_the_item_cap_is_not_marked_cut PASSED
+tests/test_phase12_protocol.py::test_the_per_request_timeout_can_be_longer_for_a_slow_operation PASSED
+tests/test_phase12_protocol.py::test_the_fd_transport_round_trips_through_a_real_pipe PASSED
+tests/test_phase12_protocol.py::test_the_fd_transport_reports_the_end_of_the_pipe PASSED
+tests/test_phase12_protocol.py::test_a_timeout_on_the_fd_transport_does_not_hang_the_loop PASSED
+tests/test_phase12_protocol.py::test_hello_is_sent_again_until_the_guest_answers PASSED
+tests/test_phase12_protocol.py::test_answers_to_resent_hellos_that_arrive_after_the_first_are_skipped PASSED
+tests/test_phase12_protocol.py::test_hello_gives_up_at_its_own_timeout_and_the_link_is_closed PASSED
+tests/test_phase12_protocol.py::test_only_the_named_ops_are_sent_again PASSED
+tests/test_phase12_protocol.py::test_noise_the_firmware_writes_before_the_agent_answers_is_skipped PASSED
+tests/test_phase12_protocol.py::test_after_the_agent_has_answered_a_line_that_is_not_a_reply_still_ends_the_exchange PASSED
+tests/test_phase12_protocol.py::test_a_read_that_timed_out_does_not_swallow_the_bytes_that_come_later PASSED
+tests/test_phase12_read.py::test_the_five_read_capabilities_are_read_tier_and_belong_to_the_debugger PASSED
+tests/test_phase12_read.py::test_registers_come_back_one_item_each PASSED
+tests/test_phase12_read.py::test_memory_comes_back_as_hex_dump_rows_with_the_address_and_ascii PASSED
+tests/test_phase12_read.py::test_memory_of_more_than_one_row_is_one_item_per_sixteen_bytes PASSED
+tests/test_phase12_read.py::test_the_largest_memory_read_is_bounded PASSED
+tests/test_phase12_read.py::test_memory_past_the_end_of_the_address_space_is_refused_before_the_guest_is_asked PASSED
+tests/test_phase12_read.py::test_memory_of_the_wrong_length_or_not_hex_is_refused[] PASSED
+tests/test_phase12_read.py::test_memory_of_the_wrong_length_or_not_hex_is_refused[zz] PASSED
+tests/test_phase12_read.py::test_memory_of_the_wrong_length_or_not_hex_is_refused[4d5a] PASSED
+tests/test_phase12_read.py::test_memory_of_the_wrong_length_or_not_hex_is_refused[4D5A90004D5A90004D5A90004D5A90004D5A90004D5A90004D5A90004D5A9000] PASSED
+tests/test_phase12_read.py::test_memory_of_the_wrong_length_or_not_hex_is_refused[4d5] PASSED
+tests/test_phase12_read.py::test_the_stack_is_paged_and_the_second_page_continues_where_the_first_ended PASSED
+tests/test_phase12_read.py::test_the_last_page_has_no_next_offset PASSED
+tests/test_phase12_read.py::test_a_page_is_never_larger_than_the_page_cap_whatever_limit_is_asked PASSED
+tests/test_phase12_read.py::test_modules_can_be_filtered_by_name PASSED
+tests/test_phase12_read.py::test_modules_without_a_filter_send_none PASSED
+tests/test_phase12_read.py::test_trace_asks_for_the_function_by_address_and_pages_what_was_recorded PASSED
+tests/test_phase12_read.py::test_a_record_that_is_not_what_the_protocol_allows_is_refused[debug_registers-args0-registers-records0] PASSED
+tests/test_phase12_read.py::test_a_record_that_is_not_what_the_protocol_allows_is_refused[debug_registers-args1-registers-records1] PASSED
+tests/test_phase12_read.py::test_a_record_that_is_not_what_the_protocol_allows_is_refused[debug_registers-args2-registers-records2] PASSED
+tests/test_phase12_read.py::test_a_record_that_is_not_what_the_protocol_allows_is_refused[debug_stack-args3-stack-records3] PASSED
+tests/test_phase12_read.py::test_a_record_that_is_not_what_the_protocol_allows_is_refused[debug_stack-args4-stack-records4] PASSED
+tests/test_phase12_read.py::test_a_record_that_is_not_what_the_protocol_allows_is_refused[debug_stack-args5-stack-records5] PASSED
+tests/test_phase12_read.py::test_a_record_that_is_not_what_the_protocol_allows_is_refused[debug_modules-args6-modules-records6] PASSED
+tests/test_phase12_read.py::test_a_record_that_is_not_what_the_protocol_allows_is_refused[debug_modules-args7-modules-records7] PASSED
+tests/test_phase12_read.py::test_a_record_that_is_not_what_the_protocol_allows_is_refused[debug_trace-args8-trace-records8] PASSED
+tests/test_phase12_read.py::test_a_record_that_is_not_what_the_protocol_allows_is_refused[debug_trace-args9-trace-records9] PASSED
+tests/test_phase12_read.py::test_a_guest_that_sends_more_records_than_asked_is_refused PASSED
+tests/test_phase12_read.py::test_a_reply_the_channel_had_to_cut_is_refused PASSED
+tests/test_phase12_read.py::test_text_from_the_target_is_kept_as_evidence_not_trusted PASSED
+tests/test_phase12_read.py::test_every_read_says_to_start_a_session_before_one_exists[debug_registers-args0] PASSED
+tests/test_phase12_read.py::test_every_read_says_to_start_a_session_before_one_exists[debug_memory-args1] PASSED
+tests/test_phase12_read.py::test_every_read_says_to_start_a_session_before_one_exists[debug_stack-args2] PASSED
+tests/test_phase12_read.py::test_every_read_says_to_start_a_session_before_one_exists[debug_modules-args3] PASSED
+tests/test_phase12_read.py::test_every_read_says_to_start_a_session_before_one_exists[debug_trace-args4] PASSED
+tests/test_phase12_read.py::test_a_guest_that_refuses_keeps_the_session PASSED
+tests/test_phase12_read.py::test_a_bad_reply_keeps_the_session PASSED
+tests/test_phase12_read.py::test_a_lost_link_powers_the_vm_off_and_ends_the_session PASSED
+tests/test_phase12_read.py::test_the_session_is_still_dropped_when_powering_off_fails PASSED
+tests/test_phase12_read.py::test_the_generation_changes_when_a_session_starts_and_ends_so_old_cursors_die PASSED
+tests/test_phase12_read.py::test_ending_a_session_closes_the_link PASSED
+tests/test_phase12_read.py::test_read_capabilities_are_unsupported_until_the_vm_is_configured_and_clean PASSED
+tests/test_phase12_read.py::test_a_vm_with_a_network_adapter_supports_nothing_and_says_why PASSED
+tests/test_phase12_read.py::test_a_vm_that_is_not_registered_supports_nothing PASSED
+tests/test_phase12_read.py::test_other_capabilities_are_never_supported PASSED
+tests/test_phase12_read.py::test_an_adapter_added_later_is_noticed_at_the_next_check_and_supports_flips_off PASSED
+tests/test_phase12_read.py::test_a_failed_check_is_retried_at_the_next_call_not_after_the_interval PASSED
+tests/test_phase12_read.py::test_an_unready_backend_refuses_to_execute PASSED
+tests/test_phase12_read.py::test_a_session_does_not_survive_a_vm_that_stopped_being_clean PASSED
+tests/test_phase12_read.py::test_rea_query_serves_the_stack_with_a_cursor_for_the_next_page PASSED
+tests/test_phase12_read.py::test_rea_query_says_to_start_a_session_when_there_is_none PASSED
+tests/test_phase12_read.py::test_rea_query_refuses_a_field_the_schema_does_not_know PASSED
+tests/test_phase12_read.py::test_rea_capabilities_lists_the_five_as_read_only_and_enabled_with_a_clean_vm PASSED
+tests/test_phase12_read.py::test_the_settings_are_known_to_the_server PASSED
+tests/test_phase12_runtime.py::test_the_fixture_file_is_the_one_the_card_names PASSED
+tests/test_phase12_runtime.py::test_the_fixture_prints_only_the_verdict_and_holds_no_source_names PASSED
+tests/test_phase12_runtime.py::test_the_value_is_not_in_the_binary_as_plain_text PASSED
+tests/test_phase12_runtime.py::test_the_card_does_not_give_the_answer_away PASSED
+tests/test_phase12_runtime.py::test_other_tasks_get_no_debugger_settings PASSED
+tests/test_phase12_runtime.py::test_the_dynamic_task_gets_exactly_the_two_debugger_capabilities_and_the_vm PASSED
+tests/test_phase12_runtime.py::test_the_runtime_value_is_recovered_through_the_tools SKIPPED
+tests/test_phase12_vm.py::test_the_vm_is_off_unless_a_name_is_set PASSED
+tests/test_phase12_vm.py::test_the_snapshot_defaults_to_rea_clean_and_both_can_be_set PASSED
+tests/test_phase12_vm.py::test_a_name_that_could_be_read_as_an_option_or_a_path_is_refused[] PASSED
+tests/test_phase12_vm.py::test_a_name_that_could_be_read_as_an_option_or_a_path_is_refused[-vm] PASSED
+tests/test_phase12_vm.py::test_a_name_that_could_be_read_as_an_option_or_a_path_is_refused[a b] PASSED
+tests/test_phase12_vm.py::test_a_name_that_could_be_read_as_an_option_or_a_path_is_refused[a;b] PASSED
+tests/test_phase12_vm.py::test_a_name_that_could_be_read_as_an_option_or_a_path_is_refused[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa] PASSED
+tests/test_phase12_vm.py::test_a_name_that_could_be_read_as_an_option_or_a_path_is_refused[../x] PASSED
+tests/test_phase12_vm.py::test_a_name_that_could_be_read_as_an_option_or_a_path_is_refused[vm\n] PASSED
+tests/test_phase12_vm.py::test_a_relative_vboxmanage_path_is_refused PASSED
+tests/test_phase12_vm.py::test_vboxmanage_is_found_in_the_installers_folder_whatever_the_case_of_the_variable[ProgramFiles] PASSED
+tests/test_phase12_vm.py::test_vboxmanage_is_found_in_the_installers_folder_whatever_the_case_of_the_variable[PROGRAMFILES] PASSED
+tests/test_phase12_vm.py::test_a_configured_vboxmanage_path_that_does_not_exist_is_not_replaced_by_another PASSED
+tests/test_phase12_vm.py::test_the_settings_are_known_to_the_server_and_the_pipe_name_is_fixed PASSED
+tests/test_phase12_vm.py::test_machine_readable_output_is_read_as_key_value_lines PASSED
+tests/test_phase12_vm.py::test_a_clean_vm_has_no_problems PASSED
+tests/test_phase12_vm.py::test_a_vm_that_is_not_registered_is_a_problem PASSED
+tests/test_phase12_vm.py::test_any_network_adapter_is_a_problem[1] PASSED
+tests/test_phase12_vm.py::test_any_network_adapter_is_a_problem[2] PASSED
+tests/test_phase12_vm.py::test_any_network_adapter_is_a_problem[3] PASSED
+tests/test_phase12_vm.py::test_any_network_adapter_is_a_problem[4] PASSED
+tests/test_phase12_vm.py::test_any_network_adapter_is_a_problem[5] PASSED
+tests/test_phase12_vm.py::test_any_network_adapter_is_a_problem[6] PASSED
+tests/test_phase12_vm.py::test_any_network_adapter_is_a_problem[7] PASSED
+tests/test_phase12_vm.py::test_any_network_adapter_is_a_problem[8] PASSED
+tests/test_phase12_vm.py::test_a_shared_folder_is_a_problem PASSED
+tests/test_phase12_vm.py::test_clipboard_drag_and_drop_usb_and_remote_display_must_be_off[clipboard-bidirectional-clipboard] PASSED
+tests/test_phase12_vm.py::test_clipboard_drag_and_drop_usb_and_remote_display_must_be_off[draganddrop-hosttoguest-drag and drop] PASSED
+tests/test_phase12_vm.py::test_clipboard_drag_and_drop_usb_and_remote_display_must_be_off[usb-on-USB] PASSED
+tests/test_phase12_vm.py::test_clipboard_drag_and_drop_usb_and_remote_display_must_be_off[ehci-on-USB] PASSED
+tests/test_phase12_vm.py::test_clipboard_drag_and_drop_usb_and_remote_display_must_be_off[xhci-on-USB] PASSED
+tests/test_phase12_vm.py::test_clipboard_drag_and_drop_usb_and_remote_display_must_be_off[vrde-on-remote display] PASSED
+tests/test_phase12_vm.py::test_a_setting_that_the_report_does_not_show_cannot_be_confirmed[nic5] PASSED
+tests/test_phase12_vm.py::test_a_setting_that_the_report_does_not_show_cannot_be_confirmed[clipboard] PASSED
+tests/test_phase12_vm.py::test_a_setting_that_the_report_does_not_show_cannot_be_confirmed[draganddrop] PASSED
+tests/test_phase12_vm.py::test_a_setting_that_the_report_does_not_show_cannot_be_confirmed[usb] PASSED
+tests/test_phase12_vm.py::test_a_setting_that_the_report_does_not_show_cannot_be_confirmed[vrde] PASSED
+tests/test_phase12_vm.py::test_a_setting_that_the_report_does_not_show_cannot_be_confirmed[uart1] PASSED
+tests/test_phase12_vm.py::test_a_setting_that_the_report_does_not_show_cannot_be_confirmed[uart3] PASSED
+tests/test_phase12_vm.py::test_the_correct_serial_port_passes PASSED
+tests/test_phase12_vm.py::test_exactly_one_serial_port_is_enabled PASSED
+tests/test_phase12_vm.py::test_the_one_serial_port_must_be_uart1_in_server_mode_on_the_rea_vm_pipe[changes0-off] PASSED
+tests/test_phase12_vm.py::test_the_one_serial_port_must_be_uart1_in_server_mode_on_the_rea_vm_pipe[changes1-client] PASSED
+tests/test_phase12_vm.py::test_the_one_serial_port_must_be_uart1_in_server_mode_on_the_rea_vm_pipe[changes2-disconnected] PASSED
+tests/test_phase12_vm.py::test_the_one_serial_port_must_be_uart1_in_server_mode_on_the_rea_vm_pipe[changes3-hostdevice,COM1] PASSED
+tests/test_phase12_vm.py::test_the_one_serial_port_must_be_uart1_in_server_mode_on_the_rea_vm_pipe[changes4-other] PASSED
+tests/test_phase12_vm.py::test_the_one_serial_port_must_be_uart1_in_server_mode_on_the_rea_vm_pipe[changes5-file] PASSED
+tests/test_phase12_vm.py::test_the_one_serial_port_must_be_uart1_in_server_mode_on_the_rea_vm_pipe[changes6-0x02f8,3] PASSED
+tests/test_phase12_vm.py::test_the_one_serial_port_must_be_uart1_in_server_mode_on_the_rea_vm_pipe[changes7-0x03f8,3] PASSED
+tests/test_phase12_vm.py::test_a_disc_left_in_the_drive_is_a_problem PASSED
+tests/test_phase12_vm.py::test_a_missing_dvd_drive_or_an_extra_disk_is_a_problem PASSED
+tests/test_phase12_vm.py::test_a_missing_snapshot_is_a_problem PASSED
+tests/test_phase12_vm.py::test_every_problem_is_reported_not_only_the_first PASSED
+tests/test_phase12_vm.py::test_revert_and_start_restores_the_snapshot_before_starting PASSED
+tests/test_phase12_vm.py::test_a_vm_that_is_already_off_is_not_powered_off_again PASSED
+tests/test_phase12_vm.py::test_a_session_after_a_crash_still_reverts_first PASSED
+tests/test_phase12_vm.py::test_every_state_other_than_a_clean_poweroff_ends_with_the_restore[aborted] PASSED
+tests/test_phase12_vm.py::test_every_state_other_than_a_clean_poweroff_ends_with_the_restore[saved] PASSED
+tests/test_phase12_vm.py::test_every_state_other_than_a_clean_poweroff_ends_with_the_restore[paused] PASSED
+tests/test_phase12_vm.py::test_every_state_other_than_a_clean_poweroff_ends_with_the_restore[stuck] PASSED
+tests/test_phase12_vm.py::test_every_state_other_than_a_clean_poweroff_ends_with_the_restore[gurumeditation] PASSED
+tests/test_phase12_vm.py::test_problems_run_before_every_session PASSED
+tests/test_phase12_vm.py::test_problems_run_again_after_the_restore_and_before_startvm PASSED
+tests/test_phase12_vm.py::test_a_failed_restore_stops_the_session_with_the_reason PASSED
+tests/test_phase12_vm.py::test_a_start_that_never_reaches_the_agent_powers_off_and_raises PASSED
+tests/test_phase12_vm.py::test_a_start_where_the_wait_fails_powers_off_and_raises PASSED
+tests/test_phase12_vm.py::test_a_start_that_reaches_the_agent_leaves_the_vm_running PASSED
+tests/test_phase12_vm.py::test_stop_powers_a_running_vm_off_and_leaves_an_off_vm_alone PASSED
+tests/test_phase12_vm.py::test_a_guest_that_powered_itself_off_is_reported_as_off PASSED
+tests/test_phase12_vm.py::test_attach_disc_uses_storageattach_with_the_iso_and_detach_empties_the_drive PASSED
+tests/test_phase12_vm.py::test_attach_disc_refuses_anything_that_is_not_an_existing_absolute_iso PASSED
+tests/test_phase12_vm.py::test_a_vboxmanage_failure_becomes_a_vm_error_with_its_first_line PASSED
+tests/test_phase12_vm.py::test_the_runner_runs_vboxmanage_directly_with_only_the_few_variables_it_needs PASSED
+tests/test_phase12_vm.py::test_a_vboxmanage_that_cannot_start_or_times_out_is_a_vm_error PASSED
+tests/test_phase12_vm.py::test_a_windows_hypervisor_that_is_on_is_named_as_a_problem PASSED
+tests/test_phase12_vm.py::test_a_windows_hypervisor_that_is_off_is_no_problem_and_other_systems_are_not_asked PASSED
+tests/test_phase12_vm.py::test_an_answer_that_is_neither_true_nor_false_is_reported_not_guessed PASSED
+tests/test_phase12_vm.py::test_the_vm_check_runs_only_with_the_vm_flag PASSED
+tests/test_phase12_vm.py::test_doctor_vm_passes_a_sealed_vm PASSED
+tests/test_phase12_vm.py::test_doctor_vm_fails_with_an_adapter_and_names_it PASSED
+tests/test_phase12_vm.py::test_doctor_vm_reports_a_sealed_vm_with_its_state_and_snapshot PASSED
+tests/test_phase12_vm.py::test_doctor_vm_lists_the_debugger_tools_as_on_only_when_the_vm_is_sealed PASSED
+tests/test_phase12_vm.py::test_doctor_vm_fails_when_the_windows_hypervisor_is_on PASSED
+tests/test_phase12_vm.py::test_doctor_vm_without_a_configured_vm_fails_and_says_what_to_set PASSED
+tests/test_phase12_vm.py::test_doctor_vm_with_an_unusable_setting_fails_with_the_reason PASSED
+tests/test_phase13_bench_knowledge.py::test_without_a_knowledge_folder_the_server_environment_is_what_it_was PASSED
+tests/test_phase13_bench_knowledge.py::test_with_one_the_server_gets_it_and_may_read_inside_it PASSED
+tests/test_phase13_bench_knowledge.py::test_the_flag_wins_over_the_variable_and_the_variable_is_the_fallback PASSED
+tests/test_phase13_binaries.py::test_a_fact_may_name_an_exe_and_a_dll PASSED
+tests/test_phase13_binaries.py::test_bad_binaries_are_refused_before_anything_runs[bad0] PASSED
+tests/test_phase13_binaries.py::test_bad_binaries_are_refused_before_anything_runs[bad1] PASSED
+tests/test_phase13_binaries.py::test_bad_binaries_are_refused_before_anything_runs[bad2] PASSED
+tests/test_phase13_binaries.py::test_bad_binaries_are_refused_before_anything_runs[bad3] PASSED
+tests/test_phase13_binaries.py::test_bad_binaries_are_refused_before_anything_runs[bad4] PASSED
+tests/test_phase13_binaries.py::test_bad_binaries_are_refused_before_anything_runs[bad5] PASSED
+tests/test_phase13_binaries.py::test_bad_binaries_are_refused_before_anything_runs[bad6] PASSED
+tests/test_phase13_binaries.py::test_bad_binaries_are_refused_before_anything_runs[bad7] PASSED
+tests/test_phase13_binaries.py::test_bad_binaries_are_refused_before_anything_runs[bad8] PASSED
+tests/test_phase13_binaries.py::test_bad_binaries_are_refused_before_anything_runs[app.exe] PASSED
+tests/test_phase13_binaries.py::test_binaries_default_to_none_and_the_model_is_exported PASSED
+tests/test_phase13_binaries.py::test_one_fact_names_an_exe_and_a_dll_and_survives_a_restart PASSED
+tests/test_phase13_binaries.py::test_a_fact_without_binaries_is_stored_exactly_as_before PASSED
+tests/test_phase13_binaries.py::test_a_fact_that_names_a_binary_cannot_be_backed_by_a_range_alone PASSED
+tests/test_phase13_binaries.py::test_a_pre_phase_13_journal_still_loads_and_verifies PASSED
+tests/test_phase13_binaries.py::test_every_line_of_the_old_journal_dumps_to_the_bytes_it_was_hashed_from PASSED
+tests/test_phase13_binaries.py::test_the_old_journal_can_be_appended_to_with_the_new_code PASSED
+tests/test_phase13_binaries.py::test_a_changed_old_line_is_still_refused PASSED
+tests/test_phase13_binaries.py::test_a_source_read_proof_keeps_the_relative_path_the_full_hash_and_the_lines PASSED
+tests/test_phase13_binaries.py::test_a_proof_from_decompiled_text_has_no_source PASSED
+tests/test_phase13_binaries.py::test_text_that_was_read_from_two_files_names_neither PASSED
+tests/test_phase13_binaries.py::test_the_same_place_read_again_keeps_the_newest_file_hash PASSED
+tests/test_phase13_corpus.py::test_every_repository_is_pinned_by_a_full_lowercase_commit_sha PASSED
+tests/test_phase13_corpus.py::test_a_repository_without_a_full_commit_sha_cannot_be_described[] PASSED
+tests/test_phase13_corpus.py::test_a_repository_without_a_full_commit_sha_cannot_be_described[main] PASSED
+tests/test_phase13_corpus.py::test_a_repository_without_a_full_commit_sha_cannot_be_described[HEAD] PASSED
+tests/test_phase13_corpus.py::test_a_repository_without_a_full_commit_sha_cannot_be_described[0123abc] PASSED
+tests/test_phase13_corpus.py::test_a_repository_without_a_full_commit_sha_cannot_be_described[0123456789ABCDEF0123456789ABCDEF01234567] PASSED
+tests/test_phase13_corpus.py::test_a_repository_without_a_full_commit_sha_cannot_be_described[0123456789abcdef0123456789abcdef012345670] PASSED
+tests/test_phase13_corpus.py::test_a_repository_without_a_full_commit_sha_cannot_be_described[refs/heads/main] PASSED
+tests/test_phase13_corpus.py::test_the_fetch_commands_ask_for_the_pinned_commit_and_nothing_else PASSED
+tests/test_phase13_corpus.py::test_a_head_that_is_not_the_pinned_commit_is_refused_and_installs_nothing PASSED
+tests/test_phase13_corpus.py::test_a_refused_fetch_installs_nothing_and_leaves_no_staging_folder PASSED
+tests/test_phase13_corpus.py::test_the_pinned_commit_is_what_gets_recorded PASSED
+tests/test_phase13_corpus.py::test_a_moved_branch_head_does_not_change_what_is_installed PASSED
+tests/test_phase13_knowledge_search.py::test_a_search_returns_ranked_playbooks_notes_and_documents_with_their_uris PASSED
+tests/test_phase13_knowledge_search.py::test_limit_caps_the_number_of_results_and_the_default_is_five PASSED
+tests/test_phase13_knowledge_search.py::test_works_with_no_corpus_mounted_because_the_playbooks_are_always_there PASSED
+tests/test_phase13_knowledge_search.py::test_invalid_arguments_are_refused_before_anything_runs[bad0] PASSED
+tests/test_phase13_knowledge_search.py::test_invalid_arguments_are_refused_before_anything_runs[bad1] PASSED
+tests/test_phase13_knowledge_search.py::test_invalid_arguments_are_refused_before_anything_runs[bad2] PASSED
+tests/test_phase13_knowledge_search.py::test_invalid_arguments_are_refused_before_anything_runs[bad3] PASSED
+tests/test_phase13_knowledge_search.py::test_invalid_arguments_are_refused_before_anything_runs[bad4] PASSED
+tests/test_phase13_knowledge_search.py::test_invalid_arguments_are_refused_before_anything_runs[bad5] PASSED
+tests/test_phase13_knowledge_search.py::test_invalid_arguments_are_refused_before_anything_runs[bad6] PASSED
+tests/test_phase13_knowledge_search.py::test_a_query_of_only_punctuation_is_refused_cleanly PASSED
+tests/test_phase13_knowledge_search.py::test_search_operators_in_the_query_do_not_error_through_the_tool PASSED
+tests/test_phase13_knowledge_search.py::test_a_search_result_is_not_evidence_and_cannot_be_cited_in_a_fact PASSED
+tests/test_phase13_knowledge_search.py::test_the_engine_does_not_claim_the_capability_without_a_catalog PASSED
+tests/test_phase13_knowledge_search.py::test_the_fixture_corpus_is_what_the_tests_think_it_is PASSED
+tests/test_phase13_knowledge_search.py::test_the_doctor_checks_that_knowledge_search_answers PASSED
+tests/test_phase13_queries.py::test_there_are_exactly_twenty_queries_with_unique_ids_and_texts PASSED
+tests/test_phase13_queries.py::test_every_expected_document_is_a_built_in_playbook PASSED
+tests/test_phase13_queries.py::test_every_playbook_is_asked_about_at_least_three_times PASSED
+tests/test_phase13_queries.py::test_no_query_is_a_playbook_title_or_description_and_none_uses_search_operators PASSED
+tests/test_phase13_report.py::test_the_report_has_one_section_per_kind_and_never_mixes_them PASSED
+tests/test_phase13_report.py::test_every_link_resolves_and_no_path_leaves_the_report_folder PASSED
+tests/test_phase13_report.py::test_the_evidence_file_holds_the_cited_lines_and_says_the_file_is_unchanged PASSED
+tests/test_phase13_report.py::test_a_source_file_that_changed_is_marked_in_the_report_and_the_slice PASSED
+tests/test_phase13_report.py::test_a_source_file_that_is_gone_is_said_so_and_has_no_link PASSED
+tests/test_phase13_report.py::test_the_binaries_a_fact_names_are_listed_with_their_full_hashes PASSED
+tests/test_phase13_report.py::test_a_slice_with_code_fences_cannot_break_out_of_its_block PASSED
+tests/test_phase13_report.py::test_secrets_in_a_slice_are_masked_only_when_the_operator_asked_for_redaction PASSED
+tests/test_phase13_report.py::test_an_output_folder_that_has_anything_in_it_is_refused_and_nothing_is_overwritten PASSED
+tests/test_phase13_report.py::test_a_tampered_journal_is_refused_and_writes_nothing PASSED
+tests/test_phase13_report.py::test_an_unknown_episode_or_a_missing_ledger_folder_is_an_error_not_an_empty_report PASSED
+tests/test_phase13_report.py::test_two_sessions_for_one_episode_need_a_choice PASSED
+tests/test_phase13_report.py::test_a_fact_from_a_receipt_or_a_decompiler_has_no_slice_and_says_why PASSED
+tests/test_phase13_report.py::test_the_report_names_the_journal_head_so_it_can_be_matched_to_the_ledger PASSED
+tests/test_phase13_report.py::test_the_command_is_installed_as_rea_mcp_report PASSED
+tests/test_phase13_report.py::test_a_bad_episode_name_is_refused[../x] PASSED
+tests/test_phase13_report.py::test_a_bad_episode_name_is_refused[a b] PASSED
+tests/test_phase13_report.py::test_a_bad_episode_name_is_refused[] PASSED
+tests/test_phase13_report.py::test_a_bad_episode_name_is_refused[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx] PASSED
+tests/test_phase13_report.py::test_analyst_text_keeps_plain_punctuation_and_cannot_make_links_or_html PASSED
+tests/test_phase13_report.py::test_the_report_folder_and_every_file_in_it_are_private_to_the_owner PASSED
+tests/test_phase13_report.py::test_a_link_as_the_output_folder_is_refused_and_its_target_is_left_alone PASSED
+tests/test_phase13_report.py::test_a_backtick_in_a_binary_name_or_a_path_cannot_end_the_code_span PASSED
+tests/test_phase13_report.py::test_the_same_text_cited_from_two_places_gets_two_evidence_files PASSED
+tests/test_phase13_report.py::test_a_failed_write_leaves_nothing_behind PASSED
+tests/test_phase13_search.py::test_fts5_is_present_in_this_pythons_sqlite PASSED
+tests/test_phase13_search.py::test_a_shorter_document_that_repeats_the_term_ranks_above_a_long_one_that_mentions_it_once PASSED
+tests/test_phase13_search.py::test_a_boosted_document_outranks_an_equal_one_and_a_boost_never_adds_a_match PASSED
+tests/test_phase13_search.py::test_a_title_match_counts_for_more_than_a_body_match PASSED
+tests/test_phase13_search.py::test_more_matching_words_beat_fewer_and_ties_break_by_uri PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[AES AND OR NOT NEAR] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error["unbalanced] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[it's] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[*] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[a*] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[(] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[)] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[()] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[^key] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[title:aes] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[aes -rsa] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[aes + rsa] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[NEAR(aes rsa, 5)] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[- - -] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[\\] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[query15] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[\xfcn\xefc\xf6d\xe9 w\xf6rds] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[aes\nrsa] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[OR] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[NOT] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error['; DROP TABLE x; --] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[{}[]] PASSED
+tests/test_phase13_search.py::test_queries_with_operators_quotes_and_punctuation_never_error[rea://search/x] PASSED
+tests/test_phase13_search.py::test_operator_words_are_searched_as_words_not_as_operators PASSED
+tests/test_phase13_search.py::test_a_search_index_without_fts5_says_so PASSED
+tests/test_phase13_search.py::test_all_twenty_queries_find_a_relevant_playbook_in_the_top_three_on_the_fixture_corpus PASSED
+tests/test_phase13_search.py::test_all_twenty_queries_also_pass_with_no_corpus_mounted PASSED
+tests/test_phase13_search.py::test_all_twenty_queries_pass_on_the_real_pinned_corpus PASSED
+tests/test_phase13_search.py::test_the_lock_file_gained_no_search_or_embedding_library PASSED
+====================== 520 passed, 16 skipped in 30.90s =======================
+== part D of 4 (run at the same time)
+tests/test_arg_coercion.py::test_args_sent_as_a_json_string_are_repaired PASSED
+tests/test_arg_coercion.py::test_control_as_null_or_a_json_string_is_repaired PASSED
+tests/test_arg_coercion.py::test_repair_does_not_weaken_validation_or_tiers PASSED
+tests/test_arg_coercion.py::test_coerce_arguments_is_syntax_only PASSED
+tests/test_arg_coercion.py::test_the_advertised_example_matches_what_the_server_accepts PASSED
+tests/test_arg_coercion.py::test_non_string_non_object_values_are_left_for_validation[1] PASSED
+tests/test_arg_coercion.py::test_non_string_non_object_values_are_left_for_validation[True] PASSED
+tests/test_arg_coercion.py::test_non_string_non_object_values_are_left_for_validation[value2] PASSED
+tests/test_arg_coercion.py::test_non_string_non_object_values_are_left_for_validation[3.5] PASSED
+tests/test_capability_table.py::test_every_capability_has_one_row_with_its_real_tier PASSED
+tests/test_capability_table.py::test_enabled_in_the_readme_means_enabled_in_rea_capabilities PASSED
+tests/test_capability_table.py::test_headless_ghidra_alone_with_the_gui_closed_enables_the_same_set PASSED
+tests/test_capability_table.py::test_nothing_is_ida_only_any_more PASSED
+tests/test_capability_table.py::test_patching_and_saving_stay_off_until_the_operator_allows_them PASSED
+tests/test_capability_table.py::test_yara_scan_stays_off_until_the_operator_names_a_rules_folder PASSED
+tests/test_capability_table.py::test_the_managed_writers_stay_off_until_the_operator_names_an_extract_folder PASSED
+tests/test_capability_table.py::test_dynamic_analysis_stays_off_until_the_operator_names_a_vm PASSED
+tests/test_capability_table.py::test_script_eval_is_off_by_default_and_only_the_operator_turns_it_on PASSED
+tests/test_capability_table.py::test_the_readme_totals_match_the_table PASSED
+tests/test_ghidra_v2.py::test_health_selects_the_v2_dialect_and_describes_the_program PASSED
+tests/test_ghidra_v2.py::test_a_server_without_health_stays_on_the_legacy_dialect PASSED
+tests/test_ghidra_v2.py::test_a_health_reply_that_is_not_a_2x_envelope_is_not_v2[reply0] PASSED
+tests/test_ghidra_v2.py::test_a_health_reply_that_is_not_a_2x_envelope_is_not_v2[reply1] PASSED
+tests/test_ghidra_v2.py::test_a_health_reply_that_is_not_a_2x_envelope_is_not_v2[reply2] PASSED
+tests/test_ghidra_v2.py::test_a_health_reply_that_is_not_a_2x_envelope_is_not_v2[reply3] PASSED
+tests/test_ghidra_v2.py::test_a_health_reply_that_is_not_a_2x_envelope_is_not_v2[reply4] PASSED
+tests/test_ghidra_v2.py::test_an_unknown_major_version_is_refused_not_guessed PASSED
+tests/test_ghidra_v2.py::test_a_failed_health_round_trip_is_not_cached PASSED
+tests/test_ghidra_v2.py::test_list_functions_uses_functions_not_methods_and_pages_with_the_extra_item PASSED
+tests/test_ghidra_v2.py::test_imports_and_strings_are_snake_case_lowercase_routes PASSED
+tests/test_ghidra_v2.py::test_decompile_by_name_and_address_returns_the_code_not_the_envelope PASSED
+tests/test_ghidra_v2.py::test_disassembly_lines_are_readable_and_a_cut_off_page_says_so PASSED
+tests/test_ghidra_v2.py::test_xrefs_page_and_function_info_object PASSED
+tests/test_ghidra_v2.py::test_search_functions_maps_the_pattern_to_the_functions_filter PASSED
+tests/test_ghidra_v2.py::test_error_envelopes_become_backend_errors_with_their_code PASSED
+tests/test_ghidra_v2.py::test_a_non_envelope_reply_after_a_2x_health_is_a_fault_not_an_answer PASSED
+tests/test_ghidra_v2.py::test_rename_symbol_tries_the_function_then_the_data_label_and_bumps_the_generation PASSED
+tests/test_ghidra_v2.py::test_rename_variable_is_address_based_with_no_name_lookup PASSED
+tests/test_ghidra_v2.py::test_comments_prototypes_and_variable_types_use_the_2x_snake_case_params PASSED
+tests/test_ghidra_v2.py::test_doctor_reports_a_live_2x_bridge_and_probes_functions_not_methods PASSED
+tests/test_ghidra_v2.py::test_doctor_does_not_call_a_2x_plugin_with_no_open_program_healthy PASSED
+tests/test_ghidra_v2.py::test_doctor_does_not_trust_text_replies_from_a_server_that_claims_2x PASSED
+tests/test_ghidra_v2.py::test_doctor_names_an_unsupported_2x_version PASSED
+tests/test_ghidra_v2.py::test_doctor_marks_functions_unsupported_nowhere_on_2x_and_callees_unsupported PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[podman is starting-open_database] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[podman is starting-capa_scan] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[podman is starting-dotnet_types] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[podman is starting-app_extract] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[podman is starting-script_eval] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[the container is being made-open_database] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[the container is being made-capa_scan] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[the container is being made-dotnet_types] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[the container is being made-app_extract] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[the container is being made-script_eval] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[the job is running-open_database] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[the job is running-capa_scan] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[the job is running-dotnet_types] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[the job is running-app_extract] PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_job_leaves_no_container[the job is running-script_eval] PASSED
+tests/test_phase14_cancel.py::test_cancelling_a_call_on_an_open_database_stops_its_container_and_closes_it PASSED
+tests/test_phase14_cancel.py::test_closing_a_database_removes_its_container PASSED
+tests/test_phase14_cancel.py::test_when_the_client_goes_away_nothing_is_left[False] PASSED
+tests/test_phase14_cancel.py::test_when_the_client_goes_away_nothing_is_left[True] PASSED
+tests/test_phase14_cancel.py::test_when_the_client_goes_away_while_a_container_starts_nothing_is_left[open_database] PASSED
+tests/test_phase14_cancel.py::test_when_the_client_goes_away_while_a_container_starts_nothing_is_left[capa_scan] PASSED
+tests/test_phase14_cancel.py::test_when_the_client_goes_away_while_a_container_starts_nothing_is_left[dotnet_types] PASSED
+tests/test_phase14_cancel.py::test_when_the_client_goes_away_while_a_container_starts_nothing_is_left[app_extract] PASSED
+tests/test_phase14_cancel.py::test_when_the_client_goes_away_while_a_container_starts_nothing_is_left[script_eval] PASSED
+tests/test_phase14_cancel.py::test_a_second_cancel_does_not_cut_the_clean_up_off[open_database] PASSED
+tests/test_phase14_cancel.py::test_a_second_cancel_does_not_cut_the_clean_up_off[capa_scan] PASSED
+tests/test_phase14_cancel.py::test_a_second_cancel_does_not_cut_the_clean_up_off[dotnet_types] PASSED
+tests/test_phase14_cancel.py::test_a_second_cancel_does_not_cut_the_clean_up_off[app_extract] PASSED
+tests/test_phase14_cancel.py::test_a_second_cancel_does_not_cut_the_clean_up_off[script_eval] PASSED
+tests/test_phase14_cancel.py::test_a_container_with_unread_output_is_stopped_and_removed PASSED
+tests/test_phase14_cancel.py::test_a_backend_that_fails_to_close_does_not_keep_the_others_open PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_edit_is_closed_in_the_audit_log PASSED
+tests/test_phase14_cancel.py::test_a_cancelled_command_does_not_keep_running PASSED
+tests/test_phase14_cancel.py::test_podman_itself_ends_a_one_shot_container_if_the_server_is_killed[capa_scan] PASSED
+tests/test_phase14_cancel.py::test_podman_itself_ends_a_one_shot_container_if_the_server_is_killed[dotnet_types] PASSED
+tests/test_phase14_cancel.py::test_podman_itself_ends_a_one_shot_container_if_the_server_is_killed[app_extract] PASSED
+tests/test_phase14_cancel.py::test_podman_itself_ends_a_one_shot_container_if_the_server_is_killed[script_eval] PASSED
+tests/test_phase14_cancel.py::test_a_cancel_while_the_vm_starts_powers_it_off_with_an_empty_drive[snapshot] PASSED
+tests/test_phase14_cancel.py::test_a_cancel_while_the_vm_starts_powers_it_off_with_an_empty_drive[startvm] PASSED
+tests/test_phase14_cancel.py::test_a_cancel_while_the_vm_starts_powers_it_off_with_an_empty_drive[storageattach] PASSED
+tests/test_phase14_cancel.py::test_a_cancel_while_the_session_ends_still_powers_the_vm_off PASSED
+tests/test_phase14_cancel.py::test_opening_a_database_reports_each_stage_and_keeps_reporting PASSED
+tests/test_phase14_cancel.py::test_a_triage_run_reports_and_a_cached_one_does_not PASSED
+tests/test_phase14_cancel.py::test_an_extraction_reports_how_many_files_it_has_written PASSED
+tests/test_phase14_cancel.py::test_starting_the_vm_reports_each_stage PASSED
+tests/test_phase14_cancel.py::test_a_client_that_did_not_ask_gets_no_progress_and_the_same_answer PASSED
+tests/test_phase14_cancel.py::test_a_report_that_cannot_be_sent_never_fails_the_job PASSED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[at once-open_database] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[at once-capa_scan] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[at once-dotnet_types] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[at once-dotnet_decompile] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.1 s-open_database] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.1 s-capa_scan] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.1 s-dotnet_types] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.1 s-dotnet_decompile] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.3 s-open_database] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.3 s-capa_scan] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.3 s-dotnet_types] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.3 s-dotnet_decompile] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.6 s-open_database] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.6 s-capa_scan] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.6 s-dotnet_types] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.6 s-dotnet_decompile] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[running-open_database] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[running-capa_scan] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[running-dotnet_types] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[running-dotnet_decompile] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_in_the_middle_of_large_files_leaves_no_container SKIPPED
+tests/test_phase14_contract.py::test_an_open_database_keeps_its_container_until_it_is_closed SKIPPED
+tests/test_phase14_contract.py::test_nothing_is_left_after_the_client_goes_away[a database is open] SKIPPED
+tests/test_phase14_contract.py::test_nothing_is_left_after_the_client_goes_away[a job is running] SKIPPED
+tests/test_phase14_contract.py::test_nothing_is_left_after_the_client_goes_away[a container is starting] SKIPPED
+tests/test_phase14_contract.py::test_nothing_is_left_after_the_server_is_killed_with_a_database_open SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[starting the VM] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[the VM is booting] SKIPPED
+tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[copying the target into the VM] SKIPPED
+tests/test_phase14_contract.py::test_a_vm_start_reports_its_stages_and_ends_with_the_client SKIPPED
+tests/test_phase14_measure.py::test_the_total_is_the_size_of_what_a_client_receives PASSED
+tests/test_phase14_measure.py::test_every_tool_has_its_own_line_and_no_tool_is_missing PASSED
+tests/test_phase14_measure.py::test_the_invalid_argument_tests_are_listed_by_file_and_name PASSED
+tests/test_phase14_measure.py::test_only_tests_that_name_an_input_refusal_count PASSED
+tests/test_phase14_schemas.py::test_the_published_tools_fit_the_token_limit PASSED
+tests/test_phase14_schemas.py::test_a_tool_description_names_the_arguments_of_its_capabilities PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[list_databases] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[disasm] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[xrefs_to] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[xrefs_from] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[callees] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[basic_blocks] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[stack_frame] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[function_info] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[decompile] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[list_functions] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[list_globals] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[list_segments] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[list_imports] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[list_exports] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[list_strings] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[list_namespaces] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[search_functions] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[find_regex] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[find_bytes] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[get_bytes] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[callgraph] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[read_struct] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[source_outline] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[source_read] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[scan_hotspots] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[knowledge_search] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[ledger_list] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[ledger_get] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[ledger_summary] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[signature_match] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[file_identify] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[pe_elf_info] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[entropy_map] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[capa_scan] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[floss_strings] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[yara_scan] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[dotnet_types] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[apk_info] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[debug_registers] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[debug_memory] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[debug_stack] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[debug_modules] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[debug_trace] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[open_database] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[close_database] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[rename_symbol] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[rename_variable] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[set_comment] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[set_type] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[set_function_prototype] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[set_variable_type] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[declare_type] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[add_bookmark] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[define_function] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[define_code] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[undefine] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[declare_stack_var] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[delete_stack_var] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[ledger_record_fact] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[ledger_record_hypothesis] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[ledger_promote] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[ledger_refute] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[ledger_declare_gap] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[ledger_close_gap] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[import_sarif] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[app_extract] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[dotnet_decompile] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[jvm_decompile] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[apk_resources] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[wasm_text] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[patch_bytes] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[patch_asm] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[write_memory] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[save_database] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[script_eval] PASSED
+tests/test_phase14_schemas.py::test_the_small_schema_accepts_every_valid_call[debugger_control] PASSED
+tests/test_phase14_schemas.py::test_every_capability_has_an_example PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[list_databases] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[disasm] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[xrefs_to] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[xrefs_from] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[callees] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[basic_blocks] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[stack_frame] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[function_info] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[decompile] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[list_functions] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[list_globals] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[list_segments] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[list_imports] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[list_exports] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[list_strings] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[list_namespaces] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[search_functions] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[find_regex] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[find_bytes] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[get_bytes] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[callgraph] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[read_struct] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[source_outline] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[source_read] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[scan_hotspots] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[knowledge_search] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[ledger_list] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[ledger_get] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[ledger_summary] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[signature_match] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[file_identify] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[pe_elf_info] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[entropy_map] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[capa_scan] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[floss_strings] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[yara_scan] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[dotnet_types] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[apk_info] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[debug_registers] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[debug_memory] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[debug_stack] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[debug_modules] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[debug_trace] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[open_database] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[close_database] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[rename_symbol] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[rename_variable] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[set_comment] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[set_type] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[set_function_prototype] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[set_variable_type] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[declare_type] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[add_bookmark] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[define_function] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[define_code] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[undefine] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[declare_stack_var] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[delete_stack_var] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[ledger_record_fact] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[ledger_record_hypothesis] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[ledger_promote] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[ledger_refute] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[ledger_declare_gap] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[ledger_close_gap] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[import_sarif] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[app_extract] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[dotnet_decompile] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[jvm_decompile] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[apk_resources] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[wasm_text] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[patch_bytes] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[patch_asm] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[write_memory] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[save_database] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[script_eval] PASSED
+tests/test_phase14_schemas.py::test_the_schema_of_a_capability_accepts_its_example_and_so_does_the_server[debugger_control] PASSED
+tests/test_phase14_schemas.py::test_rea_capabilities_returns_the_schema_of_one_capability PASSED
+tests/test_phase14_schemas.py::test_the_full_listing_carries_no_schemas PASSED
+tests/test_phase14_schemas.py::test_rea_capabilities_refuses_what_it_does_not_know[arguments0] PASSED
+tests/test_phase14_schemas.py::test_rea_capabilities_refuses_what_it_does_not_know[arguments1] PASSED
+tests/test_phase14_schemas.py::test_rea_capabilities_refuses_what_it_does_not_know[arguments2] PASSED
+tests/test_phase14_schemas.py::test_an_address_may_be_hex_or_a_number_in_the_schema PASSED
+tests/test_phase14_schemas.py::test_a_validation_error_carries_the_schema_of_the_capability PASSED
+tests/test_phase14_schemas.py::test_a_broken_rule_between_fields_is_named[debugger_control-arguments0-run_to needs an address] PASSED
+tests/test_phase14_schemas.py::test_a_broken_rule_between_fields_is_named[debugger_control-arguments1-start needs a target] PASSED
+tests/test_phase14_schemas.py::test_a_broken_rule_between_fields_is_named[debugger_control-arguments2-only start takes a target] PASSED
+tests/test_phase14_schemas.py::test_a_broken_rule_between_fields_is_named[source_read-arguments3-start_line and end_line are both required] PASSED
+tests/test_phase14_schemas.py::test_a_broken_rule_between_fields_is_named[decompile-arguments4-exactly one of address or name] PASSED
+tests/test_phase14_schemas.py::test_a_broken_rule_between_fields_is_named[define_function-arguments5-end must be greater than start] PASSED
+tests/test_phase14_schemas.py::test_a_broken_rule_between_fields_is_named[set_variable_type-arguments6-requires variable_name] PASSED
+tests/test_phase14_schemas.py::test_a_broken_rule_between_fields_is_named[ledger_declare_gap-arguments7-give both start and end] PASSED
+tests/test_phase14_schemas.py::test_the_name_of_an_unknown_field_is_not_repeated[rea_capabilities-arguments0] PASSED
+tests/test_phase14_schemas.py::test_the_name_of_an_unknown_field_is_not_repeated[rea_query-arguments1] PASSED
+tests/test_phase14_schemas.py::test_the_name_of_an_unknown_field_is_not_repeated[rea_query-arguments2] PASSED
+tests/test_phase14_schemas.py::test_the_name_of_an_unknown_field_is_not_repeated[rea_query-arguments3] PASSED
+tests/test_phase14_schemas.py::test_arguments_sent_without_the_args_wrapper_bring_the_schema_too PASSED
+tests/test_phase14_schemas.py::test_a_capability_sent_to_the_wrong_tool_is_told_the_right_one PASSED
+tests/test_phase14_schemas.py::test_an_unknown_capability_is_pointed_to_the_list PASSED
+tests/test_phase14_schemas.py::test_a_mistake_outside_args_brings_no_schema PASSED
+tests/test_phase14_structured.py::test_every_tool_publishes_a_small_output_schema PASSED
+tests/test_phase14_structured.py::test_results_of_every_kind_carry_their_whole_text_as_structured_content PASSED
+tests/test_phase14_structured.py::test_an_error_is_structured_too[rea_query-arguments0] PASSED
+tests/test_phase14_structured.py::test_an_error_is_structured_too[rea_query-arguments1] PASSED
+tests/test_phase14_structured.py::test_an_error_is_structured_too[rea_privileged-arguments2] PASSED
+tests/test_phase14_structured.py::test_an_error_is_structured_too[rea_capabilities-arguments3] PASSED
+tests/test_phase14_structured.py::test_an_internal_error_is_structured_and_says_nothing_about_the_cause PASSED
+tests/test_phase5.py::test_fifteen_repositories_with_unique_directories PASSED
+tests/test_phase5.py::test_layout_is_created_private_and_tightens_loose_directories PASSED
+tests/test_phase5.py::test_layout_refuses_filesystem_root_home_files_and_symlinks PASSED
+tests/test_phase5.py::test_sanitize_keeps_only_regular_markdown_and_text PASSED
+tests/test_phase5.py::test_git_environment_has_no_secrets PASSED
+tests/test_phase5.py::test_bootstrap_end_to_end_then_idempotent_rerun PASSED
+tests/test_phase5.py::test_clone_env_and_git_discovery PASSED
+tests/test_phase5.py::test_clone_failure_is_reported_and_does_not_stop_the_rest PASSED
+tests/test_phase5.py::test_stale_staging_directories_are_removed PASSED
+tests/test_phase5.py::test_repository_without_text_files_fails_closed PASSED
+tests/test_phase5.py::test_skip_clone_and_skip_podman PASSED
+tests/test_phase5.py::test_podman_absent_is_a_note_not_a_failure PASSED
+tests/test_phase5.py::test_rootless_podman_pulls_image_and_runs_verification PASSED
+tests/test_phase5.py::test_present_image_is_not_pulled PASSED
+tests/test_phase5.py::test_podman_problems_fail_the_bootstrap[fake0-not running rootless] PASSED
+tests/test_phase5.py::test_podman_problems_fail_the_bootstrap[fake1-not usable] PASSED
+tests/test_phase5.py::test_podman_problems_fail_the_bootstrap[fake2-could not pull] PASSED
+tests/test_phase5.py::test_failed_sandbox_verification_fails_the_bootstrap PASSED
+tests/test_phase5.py::test_custom_image_is_used PASSED
+tests/test_phase5.py::test_host_config_has_exact_absolute_paths_and_round_trips PASSED
+tests/test_phase5.py::test_host_config_url_options PASSED
+tests/test_phase5.py::test_non_loopback_backend_urls_are_rejected[http://example.com:8080] PASSED
+tests/test_phase5.py::test_non_loopback_backend_urls_are_rejected[http://192.168.1.10:13337] PASSED
+tests/test_phase5.py::test_non_loopback_backend_urls_are_rejected[file:///etc/passwd] PASSED
+tests/test_phase5.py::test_non_loopback_backend_urls_are_rejected[ftp://127.0.0.1] PASSED
+tests/test_phase5.py::test_pythonpath_only_when_not_installed PASSED
+tests/test_phase5.py::test_host_config_loader_is_strict PASSED
+tests/test_phase5.py::test_script_shim_runs_the_same_entry_point PASSED
+tests/test_phase5.py::test_sandbox_facts_evaluation PASSED
+tests/test_phase5.py::test_verify_sandbox_paths PASSED
+tests/test_phase5.py::test_doctor_only_issues_a_single_paged_read_call PASSED
+tests/test_phase5.py::test_role_mismatch_warns PASSED
+tests/test_phase5.py::test_verbose_lists_tools PASSED
+tests/test_phase5.py::test_unreachable_configured_backend_is_unhealthy PASSED
+tests/test_phase5.py::test_ghidra_probe_reports_routes_and_failures PASSED
+tests/test_phase5.py::test_capabilities_are_labelled_probed_live_or_static PASSED
+tests/test_phase5.py::test_a_web_app_that_serves_html_everywhere_is_not_reported_as_ghidra PASSED
+tests/test_phase5.py::test_a_json_catch_all_is_caught_by_the_nonexistent_route_control PASSED
+tests/test_phase5.py::test_a_real_looking_ghidra_still_passes_with_the_real_control PASSED
+tests/test_phase5.py::test_a_port_where_every_probe_times_out_is_not_live_and_not_healthy PASSED
+tests/test_phase5.py::test_something_listening_that_answers_no_ghidra_route_is_not_usable PASSED
+tests/test_phase5.py::test_one_timed_out_route_does_not_hide_a_working_ghidra PASSED
+tests/test_phase5.py::test_connect_limit_outlasts_the_windows_refusal_delay PASSED
+tests/test_phase5.py::test_catch_all_control_semantics PASSED
+tests/test_phase5.py::test_require_all_demands_every_configured_backend PASSED
+tests/test_phase5.py::test_no_backend_configured_probes_defaults_informationally PASSED
+tests/test_phase5.py::test_smoke_test_failures_make_the_doctor_unhealthy PASSED
+tests/test_phase5.py::test_configuration_errors_exit_2 PASSED
+tests/test_phase5.py::test_host_config_feeds_the_doctor PASSED
+tests/test_phase5.py::test_sandbox_flag_runs_the_live_check_and_gates_health PASSED
+tests/test_phase5.py::test_the_real_sandbox_check_runs_inside_the_doctors_event_loop PASSED
+tests/test_phase5.py::test_the_probe_reads_isolation_from_the_kernel_not_from_failed_writes PASSED
+tests/test_phase5.py::test_table_alignment PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[requirements.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[requirements-dev.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[Requirements_test.TXT] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[constraints.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[constraints-3.12.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[LICENSE.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[license-mit.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[COPYING.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[NOTICE.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[AUTHORS.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[authors-list.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[VERSION.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[version_info.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[robots.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[CMakeLists.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[MANIFEST.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[indexnow.txt] PASSED
+tests/test_phase5.py::test_boilerplate_text_files_are_deleted_unread[IndexNow-key.TXT] PASSED
+tests/test_phase5.py::test_similar_names_are_not_boilerplate[my_requirements.txt] PASSED
+tests/test_phase5.py::test_similar_names_are_not_boilerplate[license-notes-for-ida.md.txt] PASSED
+tests/test_phase5.py::test_similar_names_are_not_boilerplate[readme.txt] PASSED
+tests/test_phase5.py::test_similar_names_are_not_boilerplate[manifest-notes.txt] PASSED
+tests/test_phase5.py::test_similar_names_are_not_boilerplate[versions.md.txt] PASSED
+tests/test_phase5.py::test_symlinks_are_never_followed SKIPPED (crea...)
+tests/test_phase5.py::test_a_junction_named_like_a_note_is_rejected_and_never_entered PASSED
+tests/test_phase5.py::test_fifos_and_directories_are_rejected_without_hanging PASSED
+tests/test_phase5.py::test_unsafe_text_is_rejected_never_repaired[ab\x00cd-binary content (NUL byte)] PASSED
+tests/test_phase5.py::test_unsafe_text_is_rejected_never_repaired[caf\xe9-not valid UTF-8] PASSED
+tests/test_phase5.py::test_unsafe_text_is_rejected_never_repaired[\xed\xa0\x80 lone surrogate-not valid UTF-8] PASSED
+tests/test_phase5.py::test_unsafe_text_is_rejected_never_repaired[\xff\xfe\x00h\x00i-binary content (NUL byte)] PASSED
+tests/test_phase5.py::test_unsafe_text_is_rejected_never_repaired[data4-larger than 2 MiB] PASSED
+tests/test_phase5.py::test_exactly_two_mib_is_accepted_and_bom_is_stripped PASSED
+tests/test_phase5.py::test_title_comes_from_the_file_name[ida_notes-Ida Notes] PASSED
+tests/test_phase5.py::test_title_comes_from_the_file_name[my-crackme.v2-My Crackme V2] PASSED
+tests/test_phase5.py::test_title_comes_from_the_file_name[README-README] PASSED
+tests/test_phase5.py::test_title_comes_from_the_file_name[IDA pro tips-IDA Pro Tips] PASSED
+tests/test_phase5.py::test_title_comes_from_the_file_name[----Untitled] PASSED
+tests/test_phase5.py::test_title_comes_from_the_file_name[-Untitled] PASSED
+tests/test_phase5.py::test_title_comes_from_the_file_name[a#b`c-A B C] PASSED
+tests/test_phase5.py::test_title_comes_from_the_file_name[caf\xe9_notes-Caf\xe9 Notes] PASSED
+tests/test_phase5.py::test_heading_is_synthesized_only_when_there_is_no_top_level_heading PASSED
+tests/test_phase5.py::test_line_endings_and_surrounding_blank_lines_are_normalized PASSED
+tests/test_phase5.py::test_unclosed_fences_are_closed_and_closed_ones_are_left_alone PASSED
+tests/test_phase5.py::test_raw_dumps_are_preserved_verbatim_inside_a_text_fence PASSED
+tests/test_phase5.py::test_conversion_is_atomic_collision_safe_private_and_deletes_the_original PASSED
+tests/test_phase5.py::test_conversion_never_overwrites_a_symlinked_name PASSED
+tests/test_phase5.py::test_conversion_is_deterministic PASSED
+tests/test_phase5.py::test_empty_text_files_are_dropped PASSED
+tests/test_phase5.py::test_markdown_names_are_normalized_to_lowercase_md PASSED
+tests/test_phase5.py::test_convert_tree_skips_hidden_and_symlinked_directories PASSED
+tests/test_phase5.py::test_cli_converts_folders_and_files_and_reports PASSED
+tests/test_phase5.py::test_catalog_indexes_markdown_only PASSED
+tests/test_phase5.py::test_stray_text_in_the_corpus_fails_the_audit_until_convert_txt_runs PASSED
+tests/test_phase5.py::test_a_symlinked_markdown_file_fails_the_audit_and_is_removed_by_the_sweep SKIPPED
+tests/test_phase5.py::test_a_directory_link_in_the_corpus_fails_the_audit_and_is_not_entered PASSED
+tests/test_phase5.py::test_convert_txt_upgrades_a_corpus_left_by_the_previous_version PASSED
+tests/test_phase5.py::test_clone_pipeline_counts_conversions_per_repository PASSED
+tests/test_phase5.py::test_the_converter_contract_holds_for_the_real_module PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[boilerplate-kept] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[bom-kept] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[crlf-kept] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[dump-fence-short] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[dump-never] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[empty-converted] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[fence-left-open] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[heading-always-added] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[heading-in-fence-counts] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[no-untitled] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[nul-allowed] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[original-kept] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[overwrite] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[rejected-always-deleted] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[size-unchecked] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[symlink-followed] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[utf8-repaired] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[world-readable] PASSED
+tests/test_phase5.py::test_every_mutation_of_the_converter_is_caught[wrong-collision-name] PASSED
+tests/test_phase5.py::test_readme_documents_every_env_var_tool_and_command PASSED
+tests/test_phase5.py::test_console_scripts_point_at_real_callables PASSED
+tests/test_phase5.py::test_versions_agree_across_package_plugin_and_server PASSED
+tests/test_register.py::test_adds_rea_and_keeps_everything_else PASSED
+tests/test_register.py::test_a_windows_config_keeps_a_custom_access_list PASSED
+tests/test_register.py::test_creates_the_config_when_there_is_none PASSED
+tests/test_register.py::test_second_run_changes_nothing_and_makes_no_backup PASSED
+tests/test_register.py::test_backups_are_never_overwritten PASSED
+tests/test_register.py::test_a_different_existing_rea_is_not_overwritten_without_replace PASSED
+tests/test_register.py::test_a_utf8_bom_from_windows_powershell_is_accepted PASSED
+tests/test_register.py::test_unusable_client_config_is_refused_and_untouched[not json] PASSED
+tests/test_register.py::test_unusable_client_config_is_refused_and_untouched[[]] PASSED
+tests/test_register.py::test_unusable_client_config_is_refused_and_untouched[{"mcpServers": []}] PASSED
+tests/test_register.py::test_host_config_without_rea_is_refused PASSED
+tests/test_register.py::test_no_temporary_files_are_left_behind PASSED
+tests/test_register.py::test_command_line_exit_codes PASSED
+tests/test_windows_portability.py::test_regular_file_opens_without_the_posix_flag PASSED
+tests/test_windows_portability.py::test_symlink_is_refused_without_the_posix_flag SKIPPED
+tests/test_windows_portability.py::test_dangling_symlink_is_not_created_through SKIPPED
+tests/test_windows_portability.py::test_append_through_a_symlink_never_touches_the_target SKIPPED
+tests/test_windows_portability.py::test_a_file_swapped_in_after_the_open_is_refused PASSED
+tests/test_windows_portability.py::test_a_file_swapped_in_between_the_check_and_the_open_is_refused PASSED
+tests/test_windows_portability.py::test_created_file_gets_the_requested_mode PASSED
+tests/test_windows_portability.py::test_posix_branch_uses_the_kernel_flag SKIPPED
+tests/test_windows_portability.py::test_binary_flag_is_applied_when_the_platform_has_one PASSED
+tests/test_windows_portability.py::test_a_junction_counts_as_a_link PASSED
+tests/test_windows_portability.py::test_path_is_link_sees_symlinks_and_junctions PASSED
+tests/test_windows_portability.py::test_remove_link_deletes_the_link_and_keeps_the_target PASSED
+tests/test_windows_portability.py::test_a_real_junction_is_a_link_and_removing_it_keeps_the_target PASSED
+tests/test_windows_portability.py::test_make_private_writes_an_owner_only_dacl_that_icacls_agrees_with PASSED
+tests/test_windows_portability.py::test_copy_access_carries_a_dacl_over PASSED
+tests/test_windows_portability.py::test_sddl_aliases_resolve_to_full_sids PASSED
+tests/test_windows_portability.py::test_make_private_on_posix_sets_owner_only_modes PASSED
+tests/test_windows_portability.py::test_unlink_force_clears_the_read_only_attribute_when_the_first_try_is_refused PASSED
+tests/test_windows_portability.py::test_rmtree_force_retries_after_making_the_path_writable PASSED
+tests/test_windows_portability.py::test_corpus_and_source_readers_still_refuse_symlinks_on_windows SKIPPED
+========== 439 passed, 37 skipped, 3 deselected in 105.59s (0:01:45) ==========

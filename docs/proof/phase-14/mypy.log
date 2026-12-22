@@ -1,0 +1,3 @@
+mypy src tests scripts bench (strict, from pyproject.toml)
+Windows: Success: no issues found in 158 source files
+--platform linux: Success: no issues found in 158 source files

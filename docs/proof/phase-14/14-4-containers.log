@@ -4,7 +4,8 @@ $env:REA_GHIDRA_CONTRACT="1"; pytest tests/test_phase14_contract.py -m ghidra -v
 Proves: a cancel at five points of a container's life, for four kinds of job, leaves no container; an open database keeps its
 own until it is closed; none is left after the client leaves, or after the server is killed with a database open.
 Does not prove: that the 14.4 fixes were needed on real Podman. The same tests also pass with `_run_call` taken out (6 of 6
-tried), and the 14.3 code left no container in 30 cancels here (the 22 in fine steps are listed at the end). The fixes are
+tried), and the 14.3 code left no container in 30 cancels here (22 of them, in fine steps, are listed at the end; the output
+of the first 8 was not kept). The fixes are
 shown to matter only with the stand-in Podman of tests/test_phase14_cancel.py.
 
 == Phase 14

@@ -509,8 +509,8 @@ class ReaApp:
         """The call, in a task of its own.
 
         The SDK repeats a client's cancel at every step the handler takes, so clean-up inside the handler (removing a
-        container, powering the VM off) would itself be cut off. Its own task is cancelled exactly once and then cleans
-        up in peace; ``_lifespan`` waits for the ones still doing so.
+        container, powering the VM off) would itself be cut off. Its own task is cancelled once for the client and then
+        cleans up; ``_lifespan`` waits for the ones still doing so.
         """
         call = asyncio.create_task(self.router.call(tool, self.session_id(), raw))
         self._calls.add(call)
@@ -518,7 +518,8 @@ class ReaApp:
         try:
             return await asyncio.shield(call)
         except asyncio.CancelledError:
-            call.cancel()
+            if not call.cancelling():
+                call.cancel()
             raise
 
     async def _list_resources(
@@ -590,9 +591,11 @@ class ReaApp:
             if self._calls:
                 await asyncio.wait(set(self._calls), timeout=CLOSE_WAIT_S)
             # release what a backend still holds: containers of open databases, a debug session, HTTP clients
-            for backend in self._backends:
-                if isinstance(backend, Closeable):
-                    await backend.aclose()
+            # together, and one that fails does not keep the others open
+            closing = [b for b in self._backends if isinstance(b, Closeable)]
+            for backend, failed in zip(closing, await asyncio.gather(*(b.aclose() for b in closing), return_exceptions=True)):
+                if failed is not None:
+                    print(f"rea-mcp: closing {type(backend).__name__} failed: {type(failed).__name__}", file=sys.stderr)
 
     def _build_server(self) -> Server[None]:
         return Server(

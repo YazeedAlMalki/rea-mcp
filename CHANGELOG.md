@@ -9,11 +9,14 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   `--invalid-tests tests` lists the tests that expect bad input to be refused. Before Phase 14: 50,955 characters,
   16,985 tokens, 28 tests. The limit for Phase 14 is 3,000 tokens by `estimate_tokens` (about 9,000 characters).
 - `rea_bench report` prints tokens per solved task: the tokens of every scored run, failed ones included, divided by the
-  solved runs. It is `unknown` when nothing was solved or a run has no usage event. The dynamic tier is left out.
+  solved runs. It is `unknown` when nothing was solved, a run has no usage event, or the set is incomplete or has
+  contaminated runs. The dynamic tier is left out.
 - `rea_capabilities` takes an optional `capability` and then returns that one's entry with its `tool` and `args_schema`
   (types, limits, defaults). Without it the listing is as before.
 - A call refused for its `args` brings the `args_schema` of the capability it named. A capability sent to the wrong tool is
-  told the right one; an unknown one is pointed to `rea_capabilities`. No other text of the input is repeated.
+  told the right one; an unknown one is pointed to `rea_capabilities`. A broken rule between fields, which a schema cannot
+  express, is named (`run_to needs an address`); before, the message said only `value_error`. No text of the input is
+  repeated: an unknown field is now called that, where its name used to be echoed.
 - Every tool result carries `structuredContent`: the same JSON object as its text, whole, errors included. Each tool
   publishes a small `outputSchema` (`status` and `meta`; `entries` for `rea_capabilities`). Claude Code shows its model the
   structured part instead of the text, so the result costs the model the same as before; a client that passes on both
@@ -26,9 +29,10 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 
 ### Changed
 - The published tool schemas carry the names of the capabilities and of their arguments, not every type and limit:
-  7,770 characters, 2,590 tokens, from 50,955 and 16,985. The server checks every call with the same strict models as before.
+  8,274 characters, 2,758 tokens (the output schemas included), from 50,955 and 16,985. The server checks every call with the same strict models as before.
 - The schema of an address now says what the server always took: a `0x` hex string or a number (it said number only).
-- When the client leaves, the server closes all open databases at the same time instead of one after the other.
+- When the client leaves, the server closes all open databases at the same time instead of one after the other, and a
+  backend that fails to close no longer keeps the ones after it open.
 
 ### Fixed
 - A cancel from a real client cut the server's clean-up off: the MCP SDK repeats the cancel while the handler is cleaning
@@ -40,6 +44,11 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 - A cancelled `script_eval`, disc build or check left its helper program running on the host. It is now stopped.
 - A cancel in the middle of a VirtualBox command could leave the VM on. The command is now finished first, then the VM is
   powered off.
+- A cancel during `debugger_control` `exit`, or while a lost session was being ended, could leave the VM running with no
+  session to end it. Once begun, the power-off is always finished.
+- Stopping a sandbox that was still sending a large file waited for ever, because asyncio reports a program's end only after
+  its output is read: its container was not removed. The rest of the output is now thrown away and the wait has a limit.
+- A second cancel (the router's deadline just after the client's) cut the removal of a container off.
 
 ## Unreleased (Phase 13)
 

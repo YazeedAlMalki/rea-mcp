@@ -124,7 +124,7 @@ def _tool_schema(tool: FacadeTool) -> Mapping[str, object]:
 
 
 def tool_schema(tool: FacadeTool) -> dict[str, object]:
-    """The input schema published for a tool: capability names and argument names, no types or limits."""
+    """The input schema published for a tool: the names of capabilities and arguments; types and limits only for ``control``."""
     return dict(_tool_schema(tool))
 
 

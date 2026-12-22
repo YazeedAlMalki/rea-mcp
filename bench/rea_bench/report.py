@@ -37,7 +37,7 @@ class Summary:
     dynamic_tasks: int = 0  # tasks of the dynamic tier that have records; kept out of every number above
     dynamic_solved_per_run: tuple[int, ...] = ()
     dynamic_contaminated: int = 0
-    tokens_per_solve: float | None = None  # None: nothing solved, or a run's usage is unknown
+    tokens_per_solve: float | None = None  # None: incomplete, nothing solved, or a run's usage is unknown
 
 
 def _count(records: list[RunRecord], n: int, verdict: str) -> int:
@@ -129,7 +129,7 @@ def summarise(all_records: list[RunRecord], tasks: int, *, runs: int = 3) -> Sum
         dynamic_tasks=len({r.task_id for r in dynamic}),
         dynamic_solved_per_run=tuple(_count(dynamic, n, "solved") for n in numbers) if dynamic else (),
         dynamic_contaminated=sum(1 for r in dynamic if r.verdict == "contaminated"),
-        tokens_per_solve=_tokens_per_solve(records),
+        tokens_per_solve=None if incomplete else _tokens_per_solve(records),  # another set of work: not comparable
     )
 
 

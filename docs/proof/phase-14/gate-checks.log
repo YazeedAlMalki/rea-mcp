@@ -1,0 +1,14 @@
+## G4/G8: frozen files, lock, project file, CI and sandbox image vs phase-13-provisional (empty = unchanged)
+## G8: git diff --stat --diff-filter=MD bench-freeze -- bench/tasks bench/prompt_template.md bench/rea_bench/checker.py
+## G3: removed test functions, added skips or xfails vs phase-13-provisional
+## input-refusal tests (28 before Phase 14; every one of them still there?)
+now 29; all 28 of 14-1-invalid-argument-tests.log are still there
+## published size
+tool                 chars  tokens
+rea_query             3101    1034
+rea_mutate            2835     945
+rea_privileged        1790     597
+rea_capabilities       533     178
+tools/list            8274    2758
+## collected
+2028/2036 tests collected (8 deselected) in 6.67s

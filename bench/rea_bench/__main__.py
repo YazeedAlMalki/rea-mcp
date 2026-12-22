@@ -291,7 +291,7 @@ def _report(folder: Path, runs: int, fill: Path | None = None) -> int:
     if s.unknown_cost_runs:
         cost += f" (plus {s.unknown_cost_runs} run(s) with no usage event)"
     print(cost)
-    per_solve = "unknown (nothing solved, or a run has no usage)" if s.tokens_per_solve is None else f"{s.tokens_per_solve:.0f}"
+    per_solve = "unknown (incomplete, nothing solved, or a run has no usage)" if s.tokens_per_solve is None else f"{s.tokens_per_solve:.0f}"
     print(f"Tokens per solved task: {per_solve}")
     if s.incomplete:
         print("INCOMPLETE")
