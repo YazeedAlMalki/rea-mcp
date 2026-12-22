@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import collections
 import json
+import math
 import os
 import secrets
 import shutil
@@ -61,6 +62,7 @@ from rea_mcp.core.models import (
     TRIAGE_FILE_ARGS,
 )
 from rea_mcp.core.paging import window
+from rea_mcp.core.progress import stage
 from rea_mcp.core.router import BackendCall, BackendError, UnsupportedOperationError
 
 RULES_ENV: Final = "REA_YARA_RULES"
@@ -132,6 +134,7 @@ def build_triage_argv(
     volumes.append(f"--volume={mount_source(worker_dir, windows)}:{WORKER_MOUNT}:{ro}")
     return (
         podman, "run", "--rm", "-i", f"--name={name}",
+        f"--timeout={math.ceil(limits.call_timeout_s + DEADLINE_MARGIN_S)}",  # podman's own end of it, should this server be killed
         *sandbox_locks(memory=limits.memory, cpus=limits.cpus, pids=limits.pids, tmp_size=limits.tmp_size),
         f"--tmpfs={TOOL_SCRATCH}:rw,exec,nosuid,nodev,size={limits.tools_size}",
         *volumes,
@@ -253,11 +256,12 @@ class TriageBackend:
             worker_dir=self._worker_dir, limits=self._settings.limits, windows=self._windows,
         )
         line = json.dumps({"id": 1, "op": capability.value, "args": {"name": target.name, **wire}}).encode() + b"\n"
-        worker = await self._spawner.spawn(argv, self._env)
-        try:
-            raw = await worker.request(line, self._settings.limits.call_timeout_s)
-        finally:
-            await worker.stop()
+        async with stage(f"running {capability.value} in the sandbox"):
+            worker = await self._spawner.spawn(argv, self._env)
+            try:
+                raw = await worker.request(line, self._settings.limits.call_timeout_s)
+            finally:
+                await worker.stop()
         try:
             reply = WorkerReply.model_validate_json(raw)
         except ValidationError as exc:

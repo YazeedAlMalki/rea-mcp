@@ -1,0 +1,4 @@
+After 14.2: the 28 tests of 14-1-invalid-argument-tests.log, all still present; none of their files but test_phase4.py changed, and there only the two schema-shape tests and their helper.
+$ python -m pytest -q <the 28 tests>
+48 passed in 4.90s
+Input-refusal tests now: 29

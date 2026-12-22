@@ -1,0 +1,109 @@
+Phase 14.4, live check on ym-dell, 2026-12-23: a real MCP client over stdio, the real server process, real rootless Podman 5.8.10.
+$env:REA_GHIDRA_CONTRACT="1"; pytest tests/test_phase14_contract.py -m ghidra -v -rs   (and the same for phases 9, 10, 11)
+
+Proves: a cancel at five points of a container's life, for four kinds of job, leaves no container; an open database keeps its
+own until it is closed; none is left after the client leaves, or after the server is killed with a database open.
+Does not prove: that the 14.4 fixes were needed on real Podman. The same tests also pass with `_run_call` taken out (6 of 6
+tried), and the 14.3 code left no container in 30 cancels here (22 of them, in fine steps, are listed at the end; the output
+of the first 8 was not kept). The fixes are
+shown to matter only with the stand-in Podman of tests/test_phase14_cancel.py.
+
+== Phase 14
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[at once-open_database] PASSED [  4%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[at once-capa_scan] PASSED [  8%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[at once-dotnet_types] PASSED [ 12%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[at once-dotnet_decompile] PASSED [ 16%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.1 s-open_database] PASSED [ 20%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.1 s-capa_scan] PASSED [ 24%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.1 s-dotnet_types] PASSED [ 28%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.1 s-dotnet_decompile] PASSED [ 32%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.3 s-open_database] PASSED [ 36%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.3 s-capa_scan] PASSED [ 40%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.3 s-dotnet_types] PASSED [ 44%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.3 s-dotnet_decompile] PASSED [ 48%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.6 s-open_database] PASSED [ 52%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.6 s-capa_scan] PASSED [ 56%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.6 s-dotnet_types] PASSED [ 60%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.6 s-dotnet_decompile] PASSED [ 64%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[running-open_database] PASSED [ 68%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[running-capa_scan] PASSED [ 72%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[running-dotnet_types] PASSED [ 76%]
+tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[running-dotnet_decompile] PASSED [ 80%]
+tests/test_phase14_contract.py::test_an_open_database_keeps_its_container_until_it_is_closed PASSED [ 84%]
+tests/test_phase14_contract.py::test_nothing_is_left_after_the_client_goes_away[a database is open] PASSED [ 88%]
+tests/test_phase14_contract.py::test_nothing_is_left_after_the_client_goes_away[a job is running] PASSED [ 92%]
+tests/test_phase14_contract.py::test_nothing_is_left_after_the_client_goes_away[a container is starting] PASSED [ 96%]
+tests/test_phase14_contract.py::test_nothing_is_left_after_the_server_is_killed_with_a_database_open PASSED [100%]
+35.28s call     tests/test_phase14_contract.py::test_nothing_is_left_after_the_client_goes_away[a database is open]
+35.05s call     tests/test_phase14_contract.py::test_an_open_database_keeps_its_container_until_it_is_closed
+33.41s call     tests/test_phase14_contract.py::test_nothing_is_left_after_the_server_is_killed_with_a_database_open
+12.27s call     tests/test_phase14_contract.py::test_nothing_is_left_after_the_client_goes_away[a job is running]
+11.94s call     tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.6 s-dotnet_types]
+11.93s call     tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.6 s-open_database]
+11.92s call     tests/test_phase14_contract.py::test_a_cancel_leaves_no_container[0.6 s-capa_scan]
+11.86s call     tests/test_phase14_contract.py::test_nothing_is_left_after_the_client_goes_away[a container is starting]
+================ 25 passed, 4 deselected in 387.14s (0:06:27) =================
+
+== Phase 9
+tests/test_phase9_contract.py::test_open_reports_the_program PASSED      [ 10%]
+tests/test_phase9_contract.py::test_listings_find_the_known_names PASSED [ 20%]
+tests/test_phase9_contract.py::test_bytes_decompile_and_disassembly PASSED [ 30%]
+tests/test_phase9_contract.py::test_disassembling_a_data_address_says_it_is_not_code PASSED [ 40%]
+tests/test_phase9_contract.py::test_edits_show_up_in_later_reads PASSED  [ 50%]
+tests/test_phase9_contract.py::test_patch_and_save_write_only_a_new_copy PASSED [ 60%]
+tests/test_phase9_contract.py::test_a_folder_opens_an_exe_and_its_three_dlls_in_one_call PASSED [ 70%]
+tests/test_phase9_contract.py::test_inside_the_container_there_is_no_network_and_every_mount_is_read_only PASSED [ 80%]
+tests/test_phase9_contract.py::test_the_server_process_never_opens_the_target_it_analyses PASSED [ 90%]
+tests/test_phase9_contract.py::test_close_the_fixture_database_last PASSED [100%]
+======================= 10 passed in 140.68s (0:02:20) ========================
+
+== Phase 10
+tests/test_phase10_contract.py::test_file_identify_names_upx_on_the_packed_sample PASSED [ 12%]
+tests/test_phase10_contract.py::test_pe_elf_info_reads_the_fixture PASSED [ 25%]
+tests/test_phase10_contract.py::test_entropy_map_sees_the_compressed_body_of_the_packed_sample PASSED [ 37%]
+tests/test_phase10_contract.py::test_capa_scan_finds_capabilities_in_the_fixture PASSED [ 50%]
+tests/test_phase10_contract.py::test_floss_strings_finds_the_fixture_banner PASSED [ 62%]
+tests/test_phase10_contract.py::test_yara_scan_matches_the_operators_rule PASSED [ 75%]
+tests/test_phase10_contract.py::test_signature_match_names_the_runtimes_library_functions PASSED [ 87%]
+tests/test_phase10_contract.py::test_inside_the_triage_container_only_the_scratch_folder_can_run_programs PASSED [100%]
+======================== 8 passed in 63.10s (0:01:03) =========================
+
+== Phase 11
+tests/test_phase11_contract.py::test_app_extract_formats_main_js_and_never_runs_the_planted_script PASSED [  7%]
+tests/test_phase11_contract.py::test_app_extract_takes_an_app_folder_with_its_asar_inside PASSED [ 15%]
+tests/test_phase11_contract.py::test_source_read_opens_what_app_extract_wrote PASSED [ 23%]
+tests/test_phase11_contract.py::test_a_hostile_asar_stays_inside_the_job_folder PASSED [ 30%]
+tests/test_phase11_contract.py::test_dotnet_types_lists_the_fixture_class PASSED [ 38%]
+tests/test_phase11_contract.py::test_dotnet_decompile_returns_the_source_with_the_hidden_method PASSED [ 46%]
+tests/test_phase11_contract.py::test_apk_info_names_the_package PASSED   [ 53%]
+tests/test_phase11_contract.py::test_jvm_decompile_returns_java PASSED   [ 61%]
+tests/test_phase11_contract.py::test_apk_resources_returns_smali_and_the_manifest PASSED [ 69%]
+tests/test_phase11_contract.py::test_a_zip_with_path_entries_writes_nothing_outside_the_job[jvm_decompile-jvm/fixture.jar-slip.jar] PASSED [ 76%]
+tests/test_phase11_contract.py::test_a_zip_with_path_entries_writes_nothing_outside_the_job[apk_resources-android/fixture.apk-slip.apk] PASSED [ 84%]
+tests/test_phase11_contract.py::test_wasm_text_returns_wat PASSED        [ 92%]
+tests/test_phase11_contract.py::test_cancel_leaves_no_container PASSED   [100%]
+============================= 13 passed in 50.65s =============================
+
+== The 14.3 code (60fcd2c): seconds a container was still listed after the cancel ("cancel at" = seconds after the call)
+open_database  cancel at 0.4      done_early=False last seen   0.0 s after cancel
+open_database  cancel at 0.5      done_early=False last seen   0.6 s after cancel  Initialized
+open_database  cancel at 0.6      done_early=False last seen   0.0 s after cancel
+open_database  cancel at 0.65     done_early=False last seen   0.0 s after cancel
+open_database  cancel at 0.7      done_early=False last seen   0.5 s after cancel  Exited (137) Less than a second ago
+open_database  cancel at 0.75     done_early=False last seen   0.0 s after cancel
+open_database  cancel at 0.8      done_early=False last seen   0.0 s after cancel
+open_database  cancel at 0.85     done_early=False last seen   0.6 s after cancel  Exited (137) Less than a second ago
+open_database  cancel at 0.9      done_early=False last seen   0.0 s after cancel
+open_database  cancel at 1.0      done_early=False last seen   0.0 s after cancel
+open_database  cancel at 1.1      done_early=False last seen   0.0 s after cancel
+capa_scan      cancel at 0.4      done_early=False last seen   0.0 s after cancel
+capa_scan      cancel at 0.5      done_early=False last seen   0.0 s after cancel
+capa_scan      cancel at 0.6      done_early=False last seen   0.6 s after cancel  Exited (137) Less than a second ago
+capa_scan      cancel at 0.65     done_early=False last seen   0.7 s after cancel  Exited (137) Less than a second ago
+capa_scan      cancel at 0.7      done_early=False last seen   0.0 s after cancel
+capa_scan      cancel at 0.75     done_early=False last seen   0.5 s after cancel  Removing
+capa_scan      cancel at 0.8      done_early=False last seen   0.5 s after cancel  Exited (137) Less than a second ago
+capa_scan      cancel at 0.85     done_early=False last seen   0.5 s after cancel  Removing
+capa_scan      cancel at 0.9      done_early=False last seen   0.0 s after cancel
+capa_scan      cancel at 1.0      done_early=False last seen   0.5 s after cancel  Removing
+capa_scan      cancel at 1.1      done_early=False last seen   0.5 s after cancel  Exited (137) Less than a second ago

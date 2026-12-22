@@ -198,7 +198,7 @@ Bad settings stop startup with a message on stderr; unrecognized `REA_*` names p
 
 | Tool | Tier | Capabilities | Approval |
 |---|---|---|---|
-| `rea_capabilities` | n/a | Lists every capability, its tier and whether it is enabled now. Takes no arguments; call it first. | none |
+| `rea_capabilities` | n/a | Lists every capability, its tier and whether it is enabled now; call it first. With `{"capability": "decompile"}` it returns that one's tool and full argument schema. The tool descriptions a client loads carry the names of capabilities and arguments, not their types and limits; a refused call brings the schema of its capability. | none |
 | `rea_query` | read-only (43) | `decompile`, `disasm`, `xrefs_to`, `xrefs_from`, `callees`, `basic_blocks`, `stack_frame`, `function_info`, `callgraph`, `read_struct`, `signature_match`, `list_*`, `search_functions`, `find_regex`, `find_bytes`, `get_bytes`, triage (`file_identify`, `pe_elf_info`, `entropy_map`, `capa_scan`, `floss_strings`, `yara_scan`), managed targets (`dotnet_types`, `apk_info`), dynamic analysis (`debug_registers`, `debug_memory`, `debug_stack`, `debug_modules`, `debug_trace`; need `REA_VM_NAME` and a running debug session), `scan_hotspots`, `source_outline`, `source_read`, `knowledge_search`, `ledger_list`, `ledger_get`, `ledger_summary` | none |
 | `rea_mutate` | mutate-safe (27) | Evidence ledger: `ledger_record_fact`, `ledger_record_hypothesis`, `ledger_promote`, `ledger_refute`, `ledger_declare_gap`, `ledger_close_gap`, `import_sarif`. Database edits: `rename_symbol`, `rename_variable`, `set_comment`, `set_type`, `set_function_prototype`, `set_variable_type`, `declare_type`, `add_bookmark`, `define_function`, `define_code`, `undefine`, `declare_stack_var`, `delete_stack_var`, `open_database`, `close_database`. Managed targets (write a new job folder on disk, not a database; need `REA_EXTRACT_DIR`): `app_extract`, `dotnet_decompile`, `jvm_decompile`, `apk_resources`, `wasm_text` | ledger: none; database edits: user, once per session |
 | `rea_privileged` | privileged (6) | `script_eval` (rootless Podman sandbox); `patch_bytes`, `patch_asm`, `save_database` (headless Ghidra: the sandbox's copy, saved as a new file); `debugger_control` and `write_memory` (the debugger VM, Phase 12: they run the target only inside the sealed VM; need `REA_VM_NAME`) | hard-disabled until the operator enables each one |
@@ -415,9 +415,22 @@ and deletes the job folder.
 WebAssembly has one mode, `wasm_text`. WABT 1.0.42 ships no `wasm-decompile`, so there is no C-like view of a module;
 adding one means pinning another download.
 
+### Progress and cancel
+
+`open_database`, the triage and managed-target tools and `debugger_control` `start` report what they are doing while they
+run (`notifications/progress`, for a client that asks, as Claude Code does): the stage at once, then every 10 seconds with
+the time so far. The messages are fixed words and counts, never text from the target.
+
+A cancel ends the work, not only the wait: the job's container is removed even if it was still being made (Podman is asked
+again after 1 and after 3 more seconds, since it can finish making a container after its command was stopped), and a VM that was starting is powered off with an
+empty drive. **Cancelling a call on an open headless database closes that database**, because its sandbox is stopped; edits
+in it are lost, so save a patched copy first. An open database keeps its container on purpose, until
+`close_database` or until the client leaves. If the server process is killed outright it cannot clean up: an open
+database's container still ends, because its input closes, a one-shot container ends at its own Podman time limit, and the next `debugger_control` `start` restores the VM from its snapshot.
+
 Every call is `{"args": {"capability": "...", ...}, "control": {...}}`, with optional top-level `database` and
 `backend`. `control` carries `receipt_id`, `known_hashes` and `token_budget`; results report `meta.next_cursor`,
-`meta.truncated` and `meta.result_complete`. Results are compact JSON text (no `structuredContent`). Prompts:
+`meta.truncated` and `meta.result_complete`. Results are compact JSON text, and `structuredContent` holds the same object, whole (Claude Code shows its model only that part). Prompts:
 `triage-binary`, `crypto-audit`, `protocol-reconstruction`, `vulnerability-surface-audit`, `evidence-review`,
 `first-five-minutes`.
 Resources: `rea://index`, `rea://prompts/{name}`, `rea://cases/{category}[/{path}]`, `rea://search/{query}`.

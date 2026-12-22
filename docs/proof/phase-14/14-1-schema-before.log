@@ -1,0 +1,10 @@
+Before Phase 14: tree of tag phase-13-provisional (c080a4f); src/ is unchanged in 14.1.
+$ python scripts/measure_schema.py
+tool                 chars  tokens
+rea_query            21928    7310
+rea_mutate           21692    7231
+rea_privileged        7019    2340
+rea_capabilities       301     101
+tools/list           50955   16985
+
+Limit (Yazeed, Q9, 2026-12-22): tools/list at most 3,000 tokens by estimate_tokens, about 9,000 characters.

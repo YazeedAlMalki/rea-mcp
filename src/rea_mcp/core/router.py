@@ -18,6 +18,7 @@ fragment it delivered so ledger evidence can be verified against what the server
 
 import asyncio
 import hmac
+import json
 import os
 import re
 import secrets
@@ -30,6 +31,7 @@ from typing import Final, Literal, Protocol, runtime_checkable
 
 from blake3 import blake3
 from pydantic import ValidationError
+from pydantic_core import ErrorDetails
 
 from rea_mcp.core.models import (
     AddressArgs,
@@ -52,6 +54,7 @@ from rea_mcp.core.models import (
     Blake3Hex,
     Capability,
     CapabilityEntry,
+    CapabilitiesRequest,
     CapabilityListing,
     ErrorCategory,
     AppExtractArgs,
@@ -74,6 +77,7 @@ from rea_mcp.core.models import (
     TRIAGE_FILE_ARGS,
     content_hash,
 )
+from rea_mcp.core.schemas import args_schema, tool_for
 from rea_mcp.core.security import (
     Authorizer,
     AuthTicket,
@@ -388,6 +392,50 @@ def _error(category: ErrorCategory, message: str, *, retryable: bool = False) ->
     )
 
 
+def _named_capability(raw: str | bytes) -> Capability | None:
+    """The known capability a refused request names, if it names one; also when ``args`` was left out around it."""
+    try:
+        request: object = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    args: object = request.get("args", request) if isinstance(request, dict) else None
+    name: object = args.get("capability") if isinstance(args, dict) else None
+    return Capability(name) if isinstance(name, str) and name in Capability else None
+
+
+def _mistake(error: ErrorDetails) -> str:
+    """Where and what, in words of the server's own: a value and the name of an unknown field are the caller's text."""
+    unknown = error["type"] == "extra_forbidden"
+    where = ".".join(str(part) for part in (error["loc"][:-1] if unknown else error["loc"]))
+    if unknown:
+        return f"{where}: unknown field" if where else "unknown field"
+    rule = error.get("ctx", {}).get("error")
+    # a rule of our own models says what it needs, in fixed text; the schema cannot express a rule between fields
+    return f"{where}: {rule if isinstance(rule, ValueError) else error['type']}"
+
+
+def _refused_call(tool: ToolName, raw: str | bytes, exc: ValidationError, message: str) -> ToolResponse:
+    """The error for a request that does not match the schema, with what the caller needs to correct it.
+
+    Only names the server knows are repeated: the capability is one of the enum's, never other text of the input.
+    """
+    schema: dict[str, object] | None = None
+    hint = ""
+    if tool == "rea_capabilities":
+        hint = "; it takes an optional known capability and nothing else"
+    elif any(e["loc"][:1] == ("args",) for e in exc.errors()):
+        capability = _named_capability(raw)
+        if capability is None:
+            hint = "; call rea_capabilities for the list of capabilities"
+        elif tool_for(capability) != tool:
+            hint = f"; {capability.value} belongs to {tool_for(capability)}"
+        else:
+            schema = args_schema(capability)
+    message = message[:256 - len(hint)] + hint
+    error = ErrorInfo(category=ErrorCategory.INVALID_REQUEST, message=message, args_schema=schema)
+    return ToolResponse(status="error", error=error)
+
+
 class CapabilityRouter:
     def __init__(
         self,
@@ -421,20 +469,24 @@ class CapabilityRouter:
         """Boundary: strict-parse ``raw`` JSON for ``tool`` and dispatch."""
         if not _SESSION_ID.fullmatch(session_id):
             return _error(ErrorCategory.INVALID_REQUEST, "invalid session id")
-        if tool == "rea_capabilities":
-            await self._ensure_started()
-            return self.capabilities()
         try:
+            if tool == "rea_capabilities":
+                wanted = CapabilitiesRequest.model_validate_json(raw).capability
+                await self._ensure_started()
+                return self.capabilities() if wanted is None else self._describe(wanted)
             if tool == "rea_query":
                 return await self.handle(session_id, QueryRequest.model_validate_json(raw))
             if tool == "rea_mutate":
                 return await self.handle(session_id, MutateRequest.model_validate_json(raw))
             return await self.handle(session_id, PrivilegedRequest.model_validate_json(raw), tool="rea_privileged")
         except ValidationError as exc:  # report locations only; never echo input values
-            where = "; ".join(
-                f"{'.'.join(str(p) for p in e['loc'])}: {e['type']}" for e in exc.errors()[:3]
-            )
-            return _error(ErrorCategory.INVALID_REQUEST, f"schema violation: {where}")
+            return _refused_call(tool, raw, exc, "schema violation: " + "; ".join(_mistake(e) for e in exc.errors()[:3]))
+
+    def _describe(self, wanted: Capability) -> CapabilityListing:
+        """One capability's entry, with the tool that takes it and the schema of its arguments."""
+        entry = next(e for e in self.capabilities().entries if e.capability is wanted)
+        update: dict[str, object] = {"tool": tool_for(wanted), "args_schema": args_schema(wanted)}
+        return CapabilityListing(entries=(entry.model_copy(update=update),))
 
     def capabilities(self) -> CapabilityListing:
         policy = self._authorizer.policy
@@ -497,6 +549,9 @@ class CapabilityRouter:
 
         try:
             result = await self._dispatch(prepared, session, session_id, request.database, args)
+        except asyncio.CancelledError:
+            await self._authorizer.complete(session.grants, ticket, "cancelled")
+            raise
         except _Refusal as refusal:
             await self._authorizer.complete(session.grants, ticket, refusal.category.value)
             return _error(refusal.category, refusal.message, retryable=refusal.retryable)

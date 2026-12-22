@@ -29,6 +29,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    WithJsonSchema,
     model_validator,
 )
 
@@ -84,7 +85,15 @@ def _parse_address(value: int | str) -> int:
         raise ValueError("address string is not valid hexadecimal") from exc
 
 
-Address = Annotated[int, BeforeValidator(_parse_address), Field(strict=True, ge=0, le=MAX_U64)]
+Address = Annotated[
+    int,
+    BeforeValidator(_parse_address),
+    Field(strict=True, ge=0, le=MAX_U64),
+    WithJsonSchema({"anyOf": [  # what _parse_address takes; the generated schema would only say "integer"
+        {"type": "string", "pattern": "^0[xX][0-9a-fA-F]{1,16}$"},
+        {"type": "integer", "minimum": 0, "maximum": MAX_SAFE_INTEGER},
+    ]}),
+]
 TokenBudget = Annotated[int, Field(strict=True, ge=MIN_TOKEN_BUDGET, le=MAX_TOKEN_BUDGET)]
 PageLimit = Annotated[int, Field(strict=True, ge=1, le=MAX_PAGE_LIMIT)]
 ByteCount = Annotated[int, Field(strict=True, ge=1, le=MAX_READ_BYTES)]
@@ -297,7 +306,7 @@ class AddressArgs(StrictModel):
 
 
 class DecompileArgs(StrictModel):
-    """By address (IDA, Ghidra) or by function name (GhidraMCP ``/decompile?name=``)."""
+    """Exactly one of ``address`` (IDA, Ghidra) or ``name`` (a function name, GhidraMCP ``/decompile?name=``)."""
 
     capability: Literal["decompile"]
     address: Address | None = None
@@ -638,6 +647,8 @@ class SetCommentArgs(StrictModel):
 
 
 class SetTypeArgs(StrictModel):
+    """``set_variable_type`` needs ``variable_name``; the other two do not take it."""
+
     capability: Literal["set_type", "set_function_prototype", "set_variable_type"]
     address: Address
     declaration: Declaration
@@ -665,6 +676,8 @@ class AddBookmarkArgs(StrictModel):
 
 
 class DefineFunctionArgs(StrictModel):
+    """``end``, when given, is greater than ``start``."""
+
     capability: Literal["define_function"]
     start: Address
     end: Address | None = None
@@ -810,6 +823,8 @@ class RefuteArgs(StrictModel):
 
 
 class DeclareGapArgs(StrictModel):
+    """``start`` and ``end`` go together, with ``end`` greater than ``start``."""
+
     capability: Literal["ledger_declare_gap"]
     episode: EpisodeId = "main"
     reason: GapReason
@@ -1102,6 +1117,7 @@ class ErrorInfo(StrictModel):
     category: ErrorCategory
     message: ShortText
     retryable: bool = False
+    args_schema: dict[str, object] | None = None  # a call with bad args: the JSON Schema its args must match
 
 
 class ToolResponse(StrictModel):
@@ -1120,11 +1136,18 @@ class ToolResponse(StrictModel):
         return self
 
 
+class CapabilitiesRequest(StrictModel):
+    capability: Capability | None = None  # None: list them all
+
+
 class CapabilityEntry(StrictModel):
     capability: Capability
     tier: SecurityTier
     enabled: bool
     reason: ShortText
+    # Set only when this one capability was asked for:
+    tool: Literal["rea_query", "rea_mutate", "rea_privileged"] | None = None
+    args_schema: dict[str, object] | None = None
 
 
 class CapabilityListing(StrictModel):

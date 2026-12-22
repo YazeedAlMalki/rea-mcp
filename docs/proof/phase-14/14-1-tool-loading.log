@@ -1,0 +1,21 @@
+Does Claude Code load rea-mcp's tool definitions up front in a benchmark run? (gap N20)
+Checked on ym-dell, 2026-12-22, Claude Code 2.1.346, without signing in: no model was called, cost $0. Not a benchmark run.
+
+Method: the command line and environment of ClaudeShellAgent (bench/rea_bench/agents/shell.py) with the rea-mcp server,
+an empty CLAUDE_CONFIG_DIR and no sign-in. Claude Code starts the server, prints its init event, then stops with
+"Not logged in". Claude Code can only defer tool definitions when its ToolSearch tool is available.
+One difference from a benchmark run: REA_GHIDRA_HEADLESS was left unset, which does not change tools/list.
+
+1. The benchmark's flags as they are (--tools Bash,Read,Write,Edit,Glob,Grep)
+   server rea: connected
+   tools: Bash Edit Glob Grep Read Write mcp__rea__rea_capabilities mcp__rea__rea_mutate mcp__rea__rea_privileged mcp__rea__rea_query
+   ToolSearch: absent
+2. The same flags with ToolSearch added to --tools
+   ToolSearch: present
+3. No --tools restriction (as in ordinary use)
+   ToolSearch: present
+All three: result "Not logged in", total_cost_usd 0, 0 tokens.
+
+Reading: in benchmark runs the definitions cannot be deferred, so all of tools/list is sent up front and a smaller
+schema should show in the token count. In ordinary use Claude Code can defer them, so the saving there will be smaller.
+What this does not show: the request sent to the model. A signed-in run would confirm it (OWED row 12).

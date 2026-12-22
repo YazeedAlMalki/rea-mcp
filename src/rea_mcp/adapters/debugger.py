@@ -54,6 +54,7 @@ from rea_mcp.adapters.vm_protocol import (
     Reply,
     VmChannel,
 )
+from rea_mcp.core.cleanup import to_the_end
 from rea_mcp.core.models import (
     DEBUG_READ_ARGS,
     BackendItem,
@@ -69,6 +70,7 @@ from rea_mcp.core.models import (
     WriteMemoryArgs,
 )
 from rea_mcp.core.paging import GenerationCounter, window
+from rea_mcp.core.progress import stage
 from rea_mcp.core.router import BackendCall, BackendError, RefusedError, UnsupportedOperationError
 
 __all__ = ["DEBUG_CONTROL_CAPABILITIES", "DEBUG_READ_CAPABILITIES", "PAGE_CAP", "DebuggerBackend", "GuestLink", "LinkFactory"]
@@ -292,9 +294,13 @@ class DebuggerBackend:
 
         ``reason`` is for the caller's message; nothing here depends on it. A VM that could not be powered off is
         reported only when ``strict`` (``exit``); elsewhere the original failure is the one the caller must see.
+        A cancel waits for the power-off: the session is gone by then, so nobody would do it later.
         """
         link, self._session = self._session, None
         self._generation.bump()
+        await to_the_end(self._power_off(link, strict=strict))
+
+    async def _power_off(self, link: GuestLink | None, *, strict: bool) -> None:
         if link is not None:
             try:
                 await link.close()
@@ -483,24 +489,28 @@ class DebuggerBackend:
 
         try:
             with private_scratch(self._scratch_base) as scratch:
-                disc = await self._disc_builder.build(target, scratch)  # nothing of the VM is touched until this works
+                async with stage("preparing the target disc"):
+                    disc = await self._disc_builder.build(target, scratch)  # nothing of the VM is touched until this works
                 try:
-                    await controller.revert_and_start(wait_ready)
+                    async with stage("restoring the snapshot and starting the VM"):
+                        await controller.revert_and_start(wait_ready)
                     link = links[0]
-                    await controller.attach_disc(disc.iso)
-                    copy = self._report(await link.request("fetch_target"), CopyReport, "copy")
-                    if copy.sha256 != disc.sha256 or copy.size != disc.size:
-                        raise BackendError("the copy inside the VM does not match the file that was sent")
-                    await controller.detach_disc()
+                    async with stage("copying the target into the VM"):
+                        await controller.attach_disc(disc.iso)
+                        copy = self._report(await link.request("fetch_target"), CopyReport, "copy")
+                        if copy.sha256 != disc.sha256 or copy.size != disc.size:
+                            raise BackendError("the copy inside the VM does not match the file that was sent")
+                        await controller.detach_disc()
                 except BaseException:
-                    await asyncio.shield(self._abort_start(links))  # power off and empty the drive before the disc file is deleted
+                    await to_the_end(self._abort_start(links))  # power off and empty the drive before the disc file is deleted
                     raise
             # the scratch folder (and the disc file in it) is gone now, before the target runs
             try:
-                reply = await link.request("launch", engine=args.engine)
+                async with stage("starting the target under the debugger"):
+                    reply = await link.request("launch", engine=args.engine)
                 report = self._report(reply, ControlState, "launch")
             except BaseException:
-                await asyncio.shield(self._abort_start(links))
+                await to_the_end(self._abort_start(links))
                 raise
         except (DiscError, UnsafeTargetName, VmError, ChannelError) as exc:
             raise BackendError(str(exc)) from exc

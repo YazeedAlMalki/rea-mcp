@@ -142,25 +142,19 @@ def test_list_tools_exposes_exactly_the_four_tools_with_strict_schemas(tmp_path:
         assert schema["additionalProperties"] is False
         assert schema["required"] == ["args"]
         assert set(schema["properties"]) == {"database", "backend", "control", "args"}
-        union = schema["properties"]["args"]
-        assert union["discriminator"]["propertyName"] == "capability"
-    assert by_name["rea_capabilities"].input_schema == {"type": "object", "properties": {}, "additionalProperties": False}
+        assert schema["properties"]["args"]["required"] == ["capability"]  # the rest: tests/test_phase14_schemas.py
+    lookup = by_name["rea_capabilities"].input_schema
+    assert set(lookup["properties"]) == {"capability"} and lookup["additionalProperties"] is False and "required" not in lookup
     assert by_name["rea_query"].annotations is not None and by_name["rea_query"].annotations.read_only_hint is True
     assert by_name["rea_privileged"].annotations is not None and by_name["rea_privileged"].annotations.destructive_hint is True
     assert [t.name for t in tool_definitions()] == list(TOOL_NAMES)
 
 
 def args_capabilities(schema: Mapping[str, object]) -> set[str]:
-    """Capability names a tool's ``args`` union accepts, read from its published JSON Schema."""
-    definitions, properties = schema["$defs"], schema["properties"]
-    assert isinstance(definitions, dict) and isinstance(properties, dict)
-    union = properties["args"]
-    assert isinstance(union, dict)
-    found: set[str] = set()
-    for option in union["oneOf"]:
-        capability = definitions[option["$ref"].rsplit("/", 1)[1]]["properties"]["capability"]
-        found.update(capability["enum"] if "enum" in capability else [capability["const"]])
-    return found
+    """Capability names a tool accepts, read from its published JSON Schema."""
+    properties = schema["properties"]
+    assert isinstance(properties, dict)
+    return set(properties["args"]["properties"]["capability"]["enum"])
 
 
 def test_tool_schemas_partition_capabilities_by_tier() -> None:

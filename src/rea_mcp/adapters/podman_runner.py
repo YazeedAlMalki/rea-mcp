@@ -37,6 +37,7 @@ from pathlib import Path, PurePath
 from typing import Final, Protocol
 from urllib.parse import urlsplit
 
+from rea_mcp.core.cleanup import to_the_end
 from rea_mcp.core.models import BackendItem, BackendResult
 from rea_mcp.core.router import (
     RESERVED_SCRIPT_NAME,
@@ -59,7 +60,9 @@ _DRIVE_PATH: Final = re.compile(r"([A-Za-z]):[\\/](.*)")
 _LOCAL_HOSTS: Final = frozenset({"127.0.0.1", "localhost", "::1"})
 _PODMAN_FAILURE_EXIT: Final = 125
 _GRACE_S: Final = 3.0
+REMOVE_PAUSES_S = (0.0, 1.0, 3.0)  # the waits before each removal of a container that may still be on its way
 _MACHINE_PROBE_S: Final = 30.0
+_END_WAIT_S: Final = 5.0  # a killed program is gone long before this
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +89,30 @@ class ProcessLauncher(Protocol):
     async def run(
         self, argv: Sequence[str], *, env: Mapping[str, str], timeout_s: float, max_output: int
     ) -> ProcessOutput: ...
+
+
+async def end_program(proc: asyncio.subprocess.Process) -> None:
+    """Kill a program, if it still runs, and wait for its end.
+
+    asyncio reports the end only once the program's output is read to its own end, so whatever nobody read is thrown away
+    here. The wait is bounded: another process may hold the pipe open, and the caller has a container to remove.
+    """
+    if proc.returncode is not None:
+        return
+    proc.kill()
+
+    async def discard(stream: asyncio.StreamReader | None) -> None:
+        try:
+            while stream is not None and await stream.read(65_536):
+                pass
+        except RuntimeError:  # another task is reading it, and will meet its end
+            pass
+
+    try:
+        async with asyncio.timeout(_END_WAIT_S):
+            await asyncio.gather(discard(proc.stdout), discard(proc.stderr), proc.wait())
+    except TimeoutError:
+        pass
 
 
 class SubprocessLauncher:
@@ -121,10 +148,17 @@ class SubprocessLauncher:
                 out, err, _ = await asyncio.gather(drain(proc.stdout), drain(proc.stderr), proc.wait())
         except TimeoutError:
             timed_out = True
-            proc.kill()
             out, err = b"", b""
-            await proc.wait()
+            await to_the_end(end_program(proc))
+        except asyncio.CancelledError:  # nobody waits for the answer any more: the program must not run on
+            await to_the_end(end_program(proc))
+            raise
         return ProcessOutput(proc.returncode if proc.returncode is not None else -1, out, err, timed_out, overflow.is_set())
+
+
+def removal_pauses(may_still_appear: bool) -> tuple[float, ...]:
+    """The wait before each ``podman rm -f``: several when podman was stopped before its service had made the container."""
+    return REMOVE_PAUSES_S if may_still_appear else (0.0,)
 
 
 def _first_line(stderr: bytes) -> str:
@@ -250,6 +284,7 @@ class PodmanScriptRunner:
 
         workdir = Path(tempfile.mkdtemp(prefix="rea-sbx-", dir=self._tmp_root))
         name = f"rea-{secrets.token_hex(8)}"
+        cancelled = False
         try:
             input_dir = workdir / "input"
             input_dir.mkdir(mode=0o755)
@@ -267,9 +302,14 @@ class PodmanScriptRunner:
                 argv, env=self._env, timeout_s=effective + _GRACE_S, max_output=self._limits.max_output_bytes
             )
             return self._result(output)
+        except asyncio.CancelledError:
+            cancelled = True
+            raise
         finally:
-            await self._force_remove(name)
-            shutil.rmtree(workdir, ignore_errors=True)
+            try:
+                await to_the_end(self._force_remove(name, may_still_appear=cancelled))
+            finally:
+                shutil.rmtree(workdir, ignore_errors=True)
 
     @staticmethod
     def _write(path: Path, data: bytes) -> None:
@@ -289,13 +329,16 @@ class PodmanScriptRunner:
         )
         return BackendResult(items=items, next_offset=None, generation=0)
 
-    async def _force_remove(self, name: str) -> None:
+    async def _force_remove(self, name: str, *, may_still_appear: bool) -> None:
+        """``may_still_appear``: podman was stopped, perhaps before its service had made the container; ask again."""
         if self._podman is None:
             return
-        try:
-            await self._launcher.run(
-                (self._podman, "rm", "-f", "-t", "0", name),
-                env=self._env, timeout_s=10.0, max_output=4_096,
-            )
-        except (BackendError, OSError):
-            pass  # best effort: --rm already removes it on a normal exit
+        for pause in removal_pauses(may_still_appear):
+            await asyncio.sleep(pause)
+            try:
+                await self._launcher.run(
+                    (self._podman, "rm", "-f", "-t", "0", name),
+                    env=self._env, timeout_s=10.0, max_output=4_096,
+                )
+            except (BackendError, OSError):
+                pass  # best effort: --rm already removes it on a normal exit

@@ -3,8 +3,9 @@
 Surface (nothing else is exposed):
 
 * tools: ``rea_query``, ``rea_mutate``, ``rea_privileged``, ``rea_capabilities``. Input schemas are
-  generated from the strict Pydantic request models, and every call is parsed again by those models
-  inside the router, so the published schema and the enforced one cannot drift apart.
+  read from the strict Pydantic request models (``core/schemas.py``: names up front, the full schema of
+  one capability on demand), and every call is parsed again by those models inside the router, so the
+  published schema and the enforced one cannot drift apart.
 * resources / resource templates: the read-only ``rea://`` catalog.
 * prompts: the built-in playbooks.
 
@@ -55,12 +56,11 @@ from rea_mcp.core.models import (
     Capability,
     CapabilityListing,
     ErrorCategory,
-    MutateRequest,
-    PrivilegedRequest,
-    QueryRequest,
     ToolResponse,
 )
+from rea_mcp.core.progress import reporting_to
 from rea_mcp.core.router import CapabilityRouter, DisassemblerBackend, IsolatedScriptRunner, ToolName
+from rea_mcp.core.schemas import capabilities_schema, output_schema, tool_schema
 from rea_mcp.core.security import (
     ALLOW_ENV,
     AUDIT_ENV,
@@ -111,12 +111,13 @@ KNOWN_ENV: Final = frozenset({
 RESOURCE_NOT_FOUND: Final = -32002
 CONSENT_TIMEOUT_S: Final = 120.0
 MAX_REQUEST_CHARS: Final = 2 * 1024 * 1024
+CLOSE_WAIT_S: Final = 30.0  # at shutdown, for cancelled calls to remove their containers
 
 TOOL_NAMES: Final[tuple[ToolName, ...]] = ("rea_query", "rea_mutate", "rea_privileged", "rea_capabilities")
 
 INSTRUCTIONS: Final = (
     "Reverse-engineering facade over IDA Pro, IDA Free and Ghidra, plus a read-only source and evidence "
-    "engine. Four tools: rea_capabilities (call first), rea_query (read-only), rea_mutate (ledger notes; "
+    "engine. Four tools: rea_capabilities (call first; with a capability it returns the full argument schema), rea_query (read-only), rea_mutate (ledger notes; "
     "database edits need the user's per-session approval), rea_privileged (disabled by default). "
     "Pass control.receipt_id and control.known_hashes to avoid re-reading fragments you already hold, and "
     "record findings in the evidence ledger as ConfirmedFact, Hypothesis or UnanalyzedGap. Playbooks are "
@@ -141,7 +142,8 @@ _TOOL_TEXT: Final[Mapping[str, str]] = {
         "unless the operator enabled each capability; every attempt is audited. Use only when the user asked."
     ),
     "rea_capabilities": (
-        "List every capability with its tier and whether it is enabled in this session. Takes no arguments."
+        "List every capability with its tier and whether it is enabled in this session. With capability set, return "
+        "that one's tool and full argument schema (types, limits, defaults)."
     ),
 }
 
@@ -358,13 +360,12 @@ def _preset_answer(params: types.CallToolRequestParams) -> bool | None:
 
 
 def tool_definitions() -> tuple[types.Tool, ...]:
-    """The four tools, with input schemas generated from the strict request models."""
-    empty: dict[str, object] = {"type": "object", "properties": {}, "additionalProperties": False}
-    schemas: Mapping[str, Mapping[str, object]] = {
-        "rea_query": QueryRequest.model_json_schema(mode="validation"),
-        "rea_mutate": MutateRequest.model_json_schema(mode="validation"),
-        "rea_privileged": PrivilegedRequest.model_json_schema(mode="validation"),
-        "rea_capabilities": empty,
+    """The four tools, with small input schemas read from the strict request models (``core/schemas.py``)."""
+    schemas: Mapping[str, dict[str, object]] = {
+        "rea_query": tool_schema("rea_query"),
+        "rea_mutate": tool_schema("rea_mutate"),
+        "rea_privileged": tool_schema("rea_privileged"),
+        "rea_capabilities": capabilities_schema(),
     }
     hints: Mapping[str, types.ToolAnnotations] = {
         "rea_query": types.ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False),
@@ -376,20 +377,25 @@ def tool_definitions() -> tuple[types.Tool, ...]:
         types.Tool(
             name=name,
             description=_TOOL_TEXT[name],
-            input_schema=dict(schemas[name]),
+            input_schema=schemas[name],
+            output_schema=output_schema(name),
             annotations=hints[name],
         )
         for name in TOOL_NAMES
     )
 
 
-def _text_result(text: str, *, error: bool) -> types.CallToolResult:
-    return types.CallToolResult(content=[types.TextContent(text=text)], is_error=error)
+def _result(text: str, *, error: bool) -> types.CallToolResult:
+    """``text`` is a JSON object, and the structured part is that same object, whole. A client may show its model only
+    the structured part (Claude Code does), so anything left out of it would be lost there."""
+    return types.CallToolResult(
+        content=[types.TextContent(text=text)], structured_content=json.loads(text), is_error=error
+    )
 
 
 def _error_result(message: str) -> types.CallToolResult:
     body = {"status": "error", "error": {"category": "invalid_request", "message": message, "retryable": False}}
-    return _text_result(json.dumps(body, separators=(",", ":")), error=True)
+    return _result(json.dumps(body, separators=(",", ":")), error=True)
 
 
 class ReaApp:
@@ -438,6 +444,7 @@ class ReaApp:
             script_runner=runner,
         )
         self._process_session = config.session_id or f"mcp-{secrets.token_hex(12)}"
+        self._calls: set[asyncio.Task[ToolResponse | CapabilityListing]] = set()  # running, or cleaning up after a cancel
         self.server: Server[None] = self._build_server()
 
     # ---- sessions ----------------------------------------------------------------
@@ -467,8 +474,6 @@ class ReaApp:
         if name not in TOOL_NAMES:
             raise MCPError(types.INVALID_PARAMS, "unknown tool")
         arguments = params.arguments or {}
-        if name == "rea_capabilities" and arguments:
-            return _error_result("rea_capabilities takes no arguments")
         if name != "rea_capabilities":
             arguments = coerce_arguments(arguments)
         try:
@@ -483,21 +488,39 @@ class ReaApp:
         state = _ConsentState(ctx.session, _preset_answer(params))
         token = _CONSENT.set(state)
         try:
-            outcome = await self.router.call(tool, self.session_id(), raw)
+            with reporting_to(ctx.session.report_progress):
+                outcome = await self._run_call(tool, raw)
         except Exception as exc:  # last line of defense: report the class, never the message or any input
             print(f"rea-mcp: internal error in {name}: {type(exc).__name__}", file=sys.stderr)
-            return _text_result(
+            return _result(
                 '{"status":"error","error":{"category":"backend_error","message":"internal error","retryable":false}}',
                 error=True,
             )
         finally:
             _CONSENT.reset(token)
         if isinstance(outcome, CapabilityListing):
-            return _text_result(outcome.model_dump_json(), error=False)
+            return _result(outcome.model_dump_json(exclude_none=True), error=False)
         assert isinstance(outcome, ToolResponse)
         if state.needs_input and outcome.error is not None and outcome.error.category is ErrorCategory.DENIED_CONSENT:
             return types.InputRequiredResult(input_requests={CONSENT_KEY: _consent_request()})
-        return _text_result(outcome.model_dump_json(exclude_defaults=True), error=outcome.status == "error")
+        return _result(outcome.model_dump_json(exclude_defaults=True), error=outcome.status == "error")
+
+    async def _run_call(self, tool: ToolName, raw: str) -> ToolResponse | CapabilityListing:
+        """The call, in a task of its own.
+
+        The SDK repeats a client's cancel at every step the handler takes, so clean-up inside the handler (removing a
+        container, powering the VM off) would itself be cut off. Its own task is cancelled once for the client and then
+        cleans up; ``_lifespan`` waits for the ones still doing so.
+        """
+        call = asyncio.create_task(self.router.call(tool, self.session_id(), raw))
+        self._calls.add(call)
+        call.add_done_callback(self._calls.discard)
+        try:
+            return await asyncio.shield(call)
+        except asyncio.CancelledError:
+            if not call.cancelling():
+                call.cancel()
+            raise
 
     async def _list_resources(
         self, ctx: ServerRequestContext[None, object], params: types.PaginatedRequestParams | None
@@ -561,10 +584,18 @@ class ReaApp:
     async def _lifespan(self, server: Server[None]) -> AsyncIterator[None]:
         try:
             yield None
-        finally:  # release the loopback HTTP clients of any backend that holds one
-            for backend in self._backends:
-                if isinstance(backend, Closeable):
-                    await backend.aclose()
+        finally:
+            for call in self._calls:
+                if not call.cancelling():  # a second cancel would interrupt the clean-up of the first
+                    call.cancel()
+            if self._calls:
+                await asyncio.wait(set(self._calls), timeout=CLOSE_WAIT_S)
+            # release what a backend still holds: containers of open databases, a debug session, HTTP clients
+            # together, and one that fails does not keep the others open
+            closing = [b for b in self._backends if isinstance(b, Closeable)]
+            for backend, failed in zip(closing, await asyncio.gather(*(b.aclose() for b in closing), return_exceptions=True)):
+                if failed is not None:
+                    print(f"rea-mcp: closing {type(backend).__name__} failed: {type(failed).__name__}", file=sys.stderr)
 
     def _build_server(self) -> Server[None]:
         return Server(

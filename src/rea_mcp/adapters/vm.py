@@ -32,6 +32,7 @@ from typing import Final, Protocol
 
 from rea_mcp.adapters.ghidra_headless import SettingsError
 from rea_mcp.adapters.podman_runner import ProcessLauncher, forwarded_environment
+from rea_mcp.core.cleanup import to_the_end
 from rea_mcp.core.router import SandboxUnavailableError
 
 __all__ = [
@@ -287,7 +288,8 @@ class VmController:
         return parse_machine_readable(result.stdout)
 
     async def _run(self, *args: str) -> None:
-        result = await self._runner.run(*args)
+        """A change to the VM. A cancel waits for it to finish: powering off a VM that is half started can fail."""
+        result = await to_the_end(self._runner.run(*args))
         if result.exit_code != 0:
             raise VmError(f"VBoxManage {args[0]} failed: {_first_line(result.stderr or result.stdout)}")
 
