@@ -46,6 +46,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 from rea_mcp import ghidra_image, ghidra_worker
 from rea_mcp.adapters.base import Addr, Sem, json_item, safe_label, semantic_args
 from rea_mcp.adapters.podman_runner import (
+    removal_pauses,
     ProcessLauncher,
     SubprocessLauncher,
     check_podman_machine,
@@ -70,6 +71,7 @@ from rea_mcp.core.models import (
     SetCommentArgs,
 )
 from rea_mcp.core.paging import GenerationCounter, window
+from rea_mcp.core.progress import stage
 from rea_mcp.core.router import (
     BackendCall,
     BackendError,
@@ -332,33 +334,57 @@ class WorkerSpawner(Protocol):
     async def spawn(self, argv: Sequence[str], env: Mapping[str, str]) -> WorkerProcess: ...
 
 
-async def remove_container(podman: str, name: str, env: Mapping[str, str]) -> None:
-    """``podman rm -f`` of a sandbox container, whether or not it exists; never raises (shared by every sandbox backend)."""
+async def remove_container(podman: str, name: str, env: Mapping[str, str], *, may_still_appear: bool = False) -> None:
+    """``podman rm -f`` of a sandbox container, whether or not it exists; never raises (shared by every sandbox backend).
+
+    ``may_still_appear``: its ``podman run`` was stopped before the container answered. Podman's service may still be
+    making the container, so one removal could come too early: it is asked for again after each pause.
+    """
+    for pause in removal_pauses(may_still_appear):
+        await asyncio.sleep(pause)
+        try:
+            remover = await asyncio.create_subprocess_exec(
+                podman, "rm", "-f", "-t", "0", name,
+                stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL, env=dict(env),
+            )
+            async with asyncio.timeout(15):
+                await remover.wait()
+        except (OSError, TimeoutError):
+            pass
+
+
+async def start_container(argv: Sequence[str], env: Mapping[str, str], limit: int) -> asyncio.subprocess.Process:
+    """Run ``podman run ... --name=<name> ...``. A cancel while it starts removes the container it may have asked for."""
     try:
-        remover = await asyncio.create_subprocess_exec(
-            podman, "rm", "-f", "-t", "0", name,
-            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL, env=dict(env),
+        return await asyncio.create_subprocess_exec(
+            *argv,
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            env=dict(env), limit=limit,
         )
-        async with asyncio.timeout(15):
-            await remover.wait()
-    except (OSError, TimeoutError):
-        pass
+    except OSError as exc:
+        raise SandboxUnavailableError(f"cannot execute podman: {type(exc).__name__}") from exc
+    except asyncio.CancelledError:
+        await remove_container(argv[0], _name_in(argv), env, may_still_appear=True)
+        raise
 
 
-class _PodmanWorker:
-    def __init__(
-        self, proc: asyncio.subprocess.Process, podman: str, name: str, env: Mapping[str, str], what: str
-    ) -> None:
+def _name_in(argv: Sequence[str]) -> str:
+    return next((a.split("=", 1)[1] for a in argv if a.startswith("--name=")), "")
+
+
+class PodmanContainer:
+    """One ``podman run`` process and the container it stands for: its stderr, and how both are ended."""
+
+    def __init__(self, proc: asyncio.subprocess.Process, argv: Sequence[str], env: Mapping[str, str]) -> None:
         self._proc = proc
-        self._what = what  # how errors name it: "Ghidra sandbox" or "triage sandbox"
-        self._podman = podman
-        self._name = name
+        self._podman = argv[0]
+        self._name = _name_in(argv)
         self._env = dict(env)
+        self._answered = False  # the container said something, so it exists: one removal is enough
         self._stderr: collections.deque[str] = collections.deque(maxlen=40)
         self._drain = asyncio.create_task(self._read_stderr())
-        self._dead = False  # set once a request was cut off: the pipe may hold a late reply, so it is never read again
-        self._cleanup: asyncio.Task[None] | None = None
+        self._stopping: asyncio.Task[None] | None = None
 
     async def _read_stderr(self) -> None:
         assert self._proc.stderr is not None
@@ -367,6 +393,28 @@ class _PodmanWorker:
 
     def diagnostics(self) -> str:
         return " | ".join(list(self._stderr)[-3:]) or "no output"
+
+    async def stop(self) -> None:
+        """Safe to call again. It runs in its own task, so a caller that is cut off does not cut the removal off."""
+        if self._stopping is None:
+            self._stopping = asyncio.create_task(self._stop())
+        await asyncio.shield(self._stopping)
+
+    async def _stop(self) -> None:
+        cut_off = self._proc.returncode is None
+        if cut_off:
+            self._proc.kill()
+            await self._proc.wait()
+        # --rm removes it on exit; make sure even if killed
+        await remove_container(self._podman, self._name, self._env, may_still_appear=cut_off and not self._answered)
+        self._drain.cancel()
+
+
+class _PodmanWorker(PodmanContainer):
+    def __init__(self, proc: asyncio.subprocess.Process, argv: Sequence[str], env: Mapping[str, str], what: str) -> None:
+        super().__init__(proc, argv, env)
+        self._what = what  # how errors name it: "Ghidra sandbox" or "triage sandbox"
+        self._dead = False  # set once a request was cut off: the pipe may hold a late reply, so it is never read again
 
     def _said(self) -> str:
         """The container's last output: tools print text from the file they read, so it is quoted, never trusted."""
@@ -383,12 +431,9 @@ class _PodmanWorker:
                 self._proc.stdin.write(line)
                 await self._proc.stdin.drain()
                 reply = await self._proc.stdout.readline()
-        except asyncio.CancelledError:
-            # Cut off from outside (the router's deadline): kill it now and remove the container in the background.
+        except asyncio.CancelledError:  # cut off from outside: the client's cancel, or the router's deadline
             self._dead = True
-            if self._proc.returncode is None:
-                self._proc.kill()
-            self._cleanup = asyncio.get_running_loop().create_task(self.stop())
+            await self.stop()
             raise
         except TimeoutError as exc:
             await self.stop()
@@ -399,14 +444,8 @@ class _PodmanWorker:
         if not reply:
             await asyncio.sleep(0.2)  # let the last stderr lines arrive
             raise BackendError(f"the {self._what} closed its pipe" + self._said())
+        self._answered = True
         return reply
-
-    async def stop(self) -> None:
-        if self._proc.returncode is None:
-            self._proc.kill()
-            await self._proc.wait()
-        await remove_container(self._podman, self._name, self._env)  # --rm removes it on exit; make sure even if killed
-        self._drain.cancel()
 
 
 class PodmanWorkerSpawner:
@@ -415,16 +454,7 @@ class PodmanWorkerSpawner:
         self._what = what
 
     async def spawn(self, argv: Sequence[str], env: Mapping[str, str]) -> WorkerProcess:
-        name = next((a.split("=", 1)[1] for a in argv if a.startswith("--name=")), "")
-        try:
-            proc = await asyncio.create_subprocess_exec(
-                *argv,
-                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-                env=dict(env), limit=self._limit,
-            )
-        except OSError as exc:
-            raise SandboxUnavailableError(f"cannot execute podman: {type(exc).__name__}") from exc
-        return _PodmanWorker(proc, argv[0], name, env, self._what)
+        return _PodmanWorker(await start_container(argv, env, self._limit), argv, env, self._what)
 
 
 # --------------------------------------------------------------------------- #
@@ -515,9 +545,9 @@ class GhidraHeadlessBackend:
             self._ready = not problems
 
     async def aclose(self) -> None:
-        for database in list(self._databases.values()):
-            await database.worker.stop()
+        databases = list(self._databases.values())
         self._databases.clear()
+        await asyncio.gather(*(d.worker.stop() for d in databases))  # together: a client gives a closing server little time
 
     def supports(self, capability: Capability) -> bool:
         return self._ready and capability in SUPPORTED
@@ -562,15 +592,21 @@ class GhidraHeadlessBackend:
             podman=self._podman, image=self._settings.image, name=f"rea-{base_id}", targets=selection.files,
             worker_dir=self._worker_dir, limits=self._settings.limits, windows=self._windows,
         )
-        worker = await self._spawner.spawn(argv, self._env)
-        database = _Database(base_id, worker, [], str(call.resolved_path))
+        async with stage("starting the Ghidra sandbox"):
+            worker = await self._spawner.spawn(argv, self._env)
+            database = _Database(base_id, worker, [], str(call.resolved_path))
+            try:
+                await self._ask(database, "hello", {}, self._settings.limits.call_timeout_s)
+            except BaseException:
+                await worker.stop()
+                raise
         try:
-            await self._ask(database, "hello", {}, self._settings.limits.call_timeout_s)
-            reply = await self._ask(
-                database, "open",
-                {"paths": [f"/target/{f.name}" for f in selection.files], "analyze": call.args.run_auto_analysis},
-                self._settings.limits.open_timeout_s,
-            )
+            async with stage("Ghidra is reading and analysing the file" if call.args.run_auto_analysis else "Ghidra is reading the file"):
+                reply = await self._ask(
+                    database, "open",
+                    {"paths": [f"/target/{f.name}" for f in selection.files], "analyze": call.args.run_auto_analysis},
+                    self._settings.limits.open_timeout_s,
+                )
         except BaseException:
             await worker.stop()
             raise

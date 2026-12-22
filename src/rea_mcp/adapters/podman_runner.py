@@ -59,6 +59,7 @@ _DRIVE_PATH: Final = re.compile(r"([A-Za-z]):[\\/](.*)")
 _LOCAL_HOSTS: Final = frozenset({"127.0.0.1", "localhost", "::1"})
 _PODMAN_FAILURE_EXIT: Final = 125
 _GRACE_S: Final = 3.0
+REMOVE_PAUSES_S = (0.0, 1.0, 3.0)  # the waits before each removal of a container that may still be on its way
 _MACHINE_PROBE_S: Final = 30.0
 
 
@@ -124,7 +125,17 @@ class SubprocessLauncher:
             proc.kill()
             out, err = b"", b""
             await proc.wait()
+        except asyncio.CancelledError:  # nobody waits for the answer any more: the program must not run on
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+            raise
         return ProcessOutput(proc.returncode if proc.returncode is not None else -1, out, err, timed_out, overflow.is_set())
+
+
+def removal_pauses(may_still_appear: bool) -> tuple[float, ...]:
+    """The wait before each ``podman rm -f``: several when podman was stopped before its service had made the container."""
+    return REMOVE_PAUSES_S if may_still_appear else (0.0,)
 
 
 def _first_line(stderr: bytes) -> str:
@@ -250,6 +261,7 @@ class PodmanScriptRunner:
 
         workdir = Path(tempfile.mkdtemp(prefix="rea-sbx-", dir=self._tmp_root))
         name = f"rea-{secrets.token_hex(8)}"
+        cancelled = False
         try:
             input_dir = workdir / "input"
             input_dir.mkdir(mode=0o755)
@@ -267,8 +279,11 @@ class PodmanScriptRunner:
                 argv, env=self._env, timeout_s=effective + _GRACE_S, max_output=self._limits.max_output_bytes
             )
             return self._result(output)
+        except asyncio.CancelledError:
+            cancelled = True
+            raise
         finally:
-            await self._force_remove(name)
+            await self._force_remove(name, may_still_appear=cancelled)
             shutil.rmtree(workdir, ignore_errors=True)
 
     @staticmethod
@@ -289,13 +304,16 @@ class PodmanScriptRunner:
         )
         return BackendResult(items=items, next_offset=None, generation=0)
 
-    async def _force_remove(self, name: str) -> None:
+    async def _force_remove(self, name: str, *, may_still_appear: bool) -> None:
+        """``may_still_appear``: podman was stopped, perhaps before its service had made the container; ask again."""
         if self._podman is None:
             return
-        try:
-            await self._launcher.run(
-                (self._podman, "rm", "-f", "-t", "0", name),
-                env=self._env, timeout_s=10.0, max_output=4_096,
-            )
-        except (BackendError, OSError):
-            pass  # best effort: --rm already removes it on a normal exit
+        for pause in removal_pauses(may_still_appear):
+            await asyncio.sleep(pause)
+            try:
+                await self._launcher.run(
+                    (self._podman, "rm", "-f", "-t", "0", name),
+                    env=self._env, timeout_s=10.0, max_output=4_096,
+                )
+            except (BackendError, OSError):
+                pass  # best effort: --rm already removes it on a normal exit

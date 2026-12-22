@@ -58,6 +58,7 @@ from rea_mcp.core.models import (
     ErrorCategory,
     ToolResponse,
 )
+from rea_mcp.core.progress import reporting_to
 from rea_mcp.core.router import CapabilityRouter, DisassemblerBackend, IsolatedScriptRunner, ToolName
 from rea_mcp.core.schemas import capabilities_schema, output_schema, tool_schema
 from rea_mcp.core.security import (
@@ -110,6 +111,7 @@ KNOWN_ENV: Final = frozenset({
 RESOURCE_NOT_FOUND: Final = -32002
 CONSENT_TIMEOUT_S: Final = 120.0
 MAX_REQUEST_CHARS: Final = 2 * 1024 * 1024
+CLOSE_WAIT_S: Final = 30.0  # at shutdown, for cancelled calls to remove their containers
 
 TOOL_NAMES: Final[tuple[ToolName, ...]] = ("rea_query", "rea_mutate", "rea_privileged", "rea_capabilities")
 
@@ -442,6 +444,7 @@ class ReaApp:
             script_runner=runner,
         )
         self._process_session = config.session_id or f"mcp-{secrets.token_hex(12)}"
+        self._calls: set[asyncio.Task[ToolResponse | CapabilityListing]] = set()  # running, or cleaning up after a cancel
         self.server: Server[None] = self._build_server()
 
     # ---- sessions ----------------------------------------------------------------
@@ -485,7 +488,8 @@ class ReaApp:
         state = _ConsentState(ctx.session, _preset_answer(params))
         token = _CONSENT.set(state)
         try:
-            outcome = await self.router.call(tool, self.session_id(), raw)
+            with reporting_to(ctx.session.report_progress):
+                outcome = await self._run_call(tool, raw)
         except Exception as exc:  # last line of defense: report the class, never the message or any input
             print(f"rea-mcp: internal error in {name}: {type(exc).__name__}", file=sys.stderr)
             return _result(
@@ -500,6 +504,22 @@ class ReaApp:
         if state.needs_input and outcome.error is not None and outcome.error.category is ErrorCategory.DENIED_CONSENT:
             return types.InputRequiredResult(input_requests={CONSENT_KEY: _consent_request()})
         return _result(outcome.model_dump_json(exclude_defaults=True), error=outcome.status == "error")
+
+    async def _run_call(self, tool: ToolName, raw: str) -> ToolResponse | CapabilityListing:
+        """The call, in a task of its own.
+
+        The SDK repeats a client's cancel at every step the handler takes, so clean-up inside the handler (removing a
+        container, powering the VM off) would itself be cut off. Its own task is cancelled exactly once and then cleans
+        up in peace; ``_lifespan`` waits for the ones still doing so.
+        """
+        call = asyncio.create_task(self.router.call(tool, self.session_id(), raw))
+        self._calls.add(call)
+        call.add_done_callback(self._calls.discard)
+        try:
+            return await asyncio.shield(call)
+        except asyncio.CancelledError:
+            call.cancel()
+            raise
 
     async def _list_resources(
         self, ctx: ServerRequestContext[None, object], params: types.PaginatedRequestParams | None
@@ -563,7 +583,13 @@ class ReaApp:
     async def _lifespan(self, server: Server[None]) -> AsyncIterator[None]:
         try:
             yield None
-        finally:  # release the loopback HTTP clients of any backend that holds one
+        finally:
+            for call in self._calls:
+                if not call.cancelling():  # a second cancel would interrupt the clean-up of the first
+                    call.cancel()
+            if self._calls:
+                await asyncio.wait(set(self._calls), timeout=CLOSE_WAIT_S)
+            # release what a backend still holds: containers of open databases, a debug session, HTTP clients
             for backend in self._backends:
                 if isinstance(backend, Closeable):
                     await backend.aclose()

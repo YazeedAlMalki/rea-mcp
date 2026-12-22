@@ -42,6 +42,7 @@ from rea_mcp import ghidra_image, managed_worker
 from rea_mcp.adapters.base import json_item
 from rea_mcp.adapters.ghidra_headless import (
     DEADLINE_MARGIN_S,
+    PodmanContainer,
     PodmanWorkerSpawner,
     SettingsError,
     TargetFile,
@@ -52,6 +53,7 @@ from rea_mcp.adapters.ghidra_headless import (
     remove_container,
     sandbox_locks,
     sandbox_problems,
+    start_container,
 )
 from rea_mcp.adapters.podman_runner import ProcessLauncher, SubprocessLauncher, forwarded_environment
 from rea_mcp.core import fsafe
@@ -74,6 +76,7 @@ from rea_mcp.core.models import (
     MANAGED_WRITE_ARGS,
 )
 from rea_mcp.core.paging import window
+from rea_mcp.core.progress import stage
 from rea_mcp.core.router import BackendCall, BackendError, SandboxUnavailableError, UnsupportedOperationError
 
 EXTRACT_ENV: Final = "REA_EXTRACT_DIR"
@@ -149,6 +152,7 @@ def build_managed_argv(
     ro = "ro,noexec" if windows else "ro,noexec,z"  # a Windows drive mount cannot be SELinux-relabelled
     return (
         podman, "run", "--rm", "-i", f"--name={name}",
+        f"--timeout={math.ceil(limits.extract.max_seconds + DEADLINE_MARGIN_S)}",  # podman's own end of it, should this server be killed
         *sandbox_locks(memory=limits.memory, cpus=limits.cpus, pids=limits.pids, tmp_size=limits.tmp_size),
         f"--tmpfs={OUT_DIR}:rw,noexec,nosuid,nodev,size={limits.out_size}",
         f"--volume={mount_source(target.host, windows)}:/target/{target.name}:{ro}",
@@ -183,24 +187,20 @@ class StreamSpawner(Protocol):
 ContainerRemover = Callable[[str, str, Mapping[str, str]], Awaitable[None]]
 
 
-class _PodmanStream:
-    def __init__(self, proc: asyncio.subprocess.Process, podman: str, name: str, env: Mapping[str, str]) -> None:
-        self._proc = proc
-        self._podman = podman
-        self._name = name
-        self._env = dict(env)
-        self._stderr: collections.deque[str] = collections.deque(maxlen=40)
-        self._drain = asyncio.create_task(self._read_stderr())
-
-    async def _read_stderr(self) -> None:
-        assert self._proc.stderr is not None
-        while line := await self._proc.stderr.readline():
-            self._stderr.append(line.decode("utf-8", errors="replace").rstrip()[:300])
-
+class _PodmanStream(PodmanContainer):
     @property
     def source(self) -> ByteSource:
+        return self
+
+    async def readline(self) -> bytes:
         assert self._proc.stdout is not None
-        return self._proc.stdout
+        line = await self._proc.stdout.readline()
+        self._answered = self._answered or bool(line)
+        return line
+
+    async def readexactly(self, n: int) -> bytes:
+        assert self._proc.stdout is not None
+        return await self._proc.stdout.readexactly(n)
 
     async def send(self, line: bytes) -> None:
         assert self._proc.stdin is not None
@@ -208,29 +208,11 @@ class _PodmanStream:
         await self._proc.stdin.drain()
         self._proc.stdin.close()
 
-    def diagnostics(self) -> str:
-        return " | ".join(list(self._stderr)[-3:]) or "no output"
-
-    async def stop(self) -> None:
-        if self._proc.returncode is None:
-            self._proc.kill()
-            await self._proc.wait()
-        await remove_container(self._podman, self._name, self._env)
-        self._drain.cancel()
-
 
 class PodmanStreamSpawner:
     async def spawn(self, argv: Sequence[str], env: Mapping[str, str]) -> StreamWorker:
-        name = next((a.split("=", 1)[1] for a in argv if a.startswith("--name=")), "")
-        try:
-            proc = await asyncio.create_subprocess_exec(
-                *argv,
-                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-                env=dict(env), limit=64 * 1024,  # the stream reader's own cap on a header line is checked again
-            )
-        except OSError as exc:
-            raise SandboxUnavailableError(f"cannot execute podman: {type(exc).__name__}") from exc
-        return _PodmanStream(proc, argv[0], name, env)
+        # 64 KiB: the stream reader's own cap on a header line is checked again
+        return _PodmanStream(await start_container(argv, env, 64 * 1024), argv, env)
 
 
 # --------------------------------------------------------------------------- #
@@ -353,11 +335,12 @@ class ManagedBackend:
         target = TargetFile(path, container_name(path, set(), 0))
         argv = self._argv(target)
         line = json.dumps({"id": 1, "op": capability.value, "args": {"name": target.name, **wire}}).encode() + b"\n"
-        worker = await self._spawner.spawn(argv, self._env)
-        try:
-            raw = await worker.request(line, self.timeout_for(capability) - DEADLINE_MARGIN_S)
-        finally:
-            await worker.stop()
+        async with stage(f"running {capability.value} in the sandbox"):
+            worker = await self._spawner.spawn(argv, self._env)
+            try:
+                raw = await worker.request(line, self.timeout_for(capability) - DEADLINE_MARGIN_S)
+            finally:
+                await worker.stop()
         try:
             reply = WorkerReply.model_validate_json(raw)
         except ValidationError as exc:
@@ -401,12 +384,13 @@ class ManagedBackend:
             raise BackendError(f"cannot create a job folder under {EXTRACT_ENV}: {type(exc).__name__}") from exc
         worker: StreamWorker | None = None
         try:
-            worker = await self._streams.spawn(argv, self._env)
-            await worker.send(request)
-            if self._clock is None:
-                outcome = await read_job_stream(worker.source, job, limits)
-            else:
-                outcome = await read_job_stream(worker.source, job, limits, self._clock)
+            async with stage(f"running {capability.value} in the sandbox", lambda: f"{len(job.entries)} files written"):
+                worker = await self._streams.spawn(argv, self._env)
+                await worker.send(request)
+                if self._clock is None:
+                    outcome = await read_job_stream(worker.source, job, limits)
+                else:
+                    outcome = await read_job_stream(worker.source, job, limits, self._clock)
         except BaseException as exc:  # includes a cancel: nothing is left behind, folder or container
             job.discard()
             if worker is None:  # cancelled or failed while starting: the container may exist without us holding it

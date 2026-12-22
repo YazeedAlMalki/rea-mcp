@@ -179,7 +179,8 @@ Everything is sandboxed, read-only and limited to `REA_ALLOWED_ROOTS`, with outp
 **Verify**
 - Schema size is measured with the same script before and after, and is ≤3k.
 - Every existing invalid-argument test still passes, and their count did not drop. This shows validation is as strict as before.
-- Cancelling a running job leaves no container behind (`podman ps -a` is empty).
+- Cancelling a running job leaves no container behind (`podman ps -a` lists none from that job; an open database keeps its own
+  until it is closed, by design: gap N23).
 - The benchmark tokens-per-solve figure is ≥30% lower than Phase 13's.
 
 **You check:** in the benchmark table, compare tokens per solve with Phase 13.

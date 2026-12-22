@@ -173,6 +173,11 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   14.2 built: 7,770 characters, 2,590 tokens (`core/schemas.py`: capability and argument names up front; `rea_capabilities` with a `capability`, or a refused call,
   gives the full `args_schema`). 14.3 built: `structuredContent` is the whole result, never a part of it, because Claude Code shows the model that instead of the
   text (`docs/proof/phase-14/14-3-what-the-model-sees.log`); with the small `outputSchema` the total is 8,274 characters, 2,758 tokens.
+  14.4 built: progress (`core/progress.py`) and cancel. The SDK repeats a real client's cancel, which cut the clean-up off; `_run_call` in `server.py` now gives
+  each call its own task. Passed 2026-12-22/23 on ym-dell with the real VM (4 tests, `docs/proof/phase-14/14-4-vm.log`) and with real containers (25 tests, plus the
+  31 of Phases 9-11, `docs/proof/phase-14/14-4-containers.log`). The real-container tests do not tell the old code from the new: the old code left no container
+  in 30 cancels on real Podman either. Only `tests/test_phase14_cancel.py` (stand-in Podman) fails without the fixes. The Windows hypervisor is **on** since
+  2026-12-23, so Podman works and the VirtualBox VM does not (`docs/vm-setup.md` section 1).
 - **OWED.md (`bench/OWED.md`, 2026-12-22): 19 owed, 0 settled.** Rows 1-16 are the original set, 17 (Phase 10 triage tier),
   18 (Phase 11 `rea-mcp` agent sets `REA_EXTRACT_DIR`) and 19 (Phase 12 debugger parts no live test ran) were added by their phases.
 - **What `master` contains (checked 2026-12-18, `docs/notes/master-phase9-merge-2026-12-18.md`):** PR #2 (Phase 9) was merged

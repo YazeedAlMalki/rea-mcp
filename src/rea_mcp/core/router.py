@@ -540,6 +540,9 @@ class CapabilityRouter:
 
         try:
             result = await self._dispatch(prepared, session, session_id, request.database, args)
+        except asyncio.CancelledError:
+            await self._authorizer.complete(session.grants, ticket, "cancelled")
+            raise
         except _Refusal as refusal:
             await self._authorizer.complete(session.grants, ticket, refusal.category.value)
             return _error(refusal.category, refusal.message, retryable=refusal.retryable)

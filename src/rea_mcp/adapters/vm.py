@@ -287,7 +287,13 @@ class VmController:
         return parse_machine_readable(result.stdout)
 
     async def _run(self, *args: str) -> None:
-        result = await self._runner.run(*args)
+        """A change to the VM. A cancel waits for it to finish: powering off a VM that is half started can fail."""
+        change = asyncio.ensure_future(self._runner.run(*args))
+        try:
+            result = await asyncio.shield(change)
+        except asyncio.CancelledError:
+            await asyncio.wait({change})
+            raise
         if result.exit_code != 0:
             raise VmError(f"VBoxManage {args[0]} failed: {_first_line(result.stderr or result.stdout)}")
 

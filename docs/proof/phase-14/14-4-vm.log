@@ -1,0 +1,47 @@
+Phase 14.4, live check on ym-dell, 2026-12-22: a real MCP client over stdio, the real server process, the real VM rea-vm.
+$env:REA_VM_CONTRACT="1"; pytest tests/test_phase14_contract.py -m vm -v -rs -s --durations=5
+
+Proves: a cancel at three points of the VM's start leaves it powered off with an empty drive; every stage is reported, then
+the time every 10 seconds; the VM is powered off when the client leaves with a session open.
+Does not prove: anything about containers (Podman could not start with the Windows hypervisor off): see 14-4-containers.log.
+Claude Code 2.1.346 sends a progress token with every tool call (checked with the stand-in API of 14-3).
+
+============================= test session starts =============================
+cachedir: .pytest_cache
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 29 items / 25 deselected / 4 selected
+
+tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[starting the VM] PASSED
+tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[the VM is booting] PASSED
+tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[copying the target into the VM] PASSED
+tests/test_phase14_contract.py::test_a_vm_start_reports_its_stages_and_ends_with_the_client preparing the target disc
+restoring the snapshot and starting the VM
+restoring the snapshot and starting the VM (10 s)
+restoring the snapshot and starting the VM (26 s)
+restoring the snapshot and starting the VM (36 s)
+restoring the snapshot and starting the VM (46 s)
+restoring the snapshot and starting the VM (56 s)
+restoring the snapshot and starting the VM (66 s)
+restoring the snapshot and starting the VM (76 s)
+restoring the snapshot and starting the VM (86 s)
+restoring the snapshot and starting the VM (96 s)
+restoring the snapshot and starting the VM (106 s)
+restoring the snapshot and starting the VM (116 s)
+restoring the snapshot and starting the VM (126 s)
+restoring the snapshot and starting the VM (136 s)
+restoring the snapshot and starting the VM (146 s)
+copying the target into the VM
+starting the target under the debugger
+PASSED
+
+============================= slowest 5 durations =============================
+169.01s call     tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[copying the target into the VM]
+163.25s call     tests/test_phase14_contract.py::test_a_vm_start_reports_its_stages_and_ends_with_the_client
+18.30s call     tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[the VM is booting]
+9.78s call     tests/test_phase14_contract.py::test_a_cancel_while_the_vm_starts_powers_it_off[starting the VM]
+0.07s teardown tests/test_phase14_contract.py::test_a_vm_start_reports_its_stages_and_ends_with_the_client
+================ 4 passed, 25 deselected in 362.36s (0:06:02) =================
+VMState="poweroff"
+"SATA-1-0"="emptydrive"
+

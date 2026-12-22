@@ -415,6 +415,19 @@ and deletes the job folder.
 WebAssembly has one mode, `wasm_text`. WABT 1.0.42 ships no `wasm-decompile`, so there is no C-like view of a module;
 adding one means pinning another download.
 
+### Progress and cancel
+
+`open_database`, the triage and managed-target tools and `debugger_control` `start` report what they are doing while they
+run (`notifications/progress`, for a client that asks, as Claude Code does): the stage at once, then every 10 seconds with
+the time so far. The messages are fixed words and counts, never text from the target.
+
+A cancel ends the work, not only the wait: the job's container is removed even if it was still being made (Podman is asked
+again after 1 and after 3 more seconds, since it can finish making a container after its command was stopped), and a VM that was starting is powered off with an
+empty drive. **Cancelling a call on an open headless database closes that database**, because its sandbox is stopped; edits
+in it are lost, so save a patched copy first. An open database keeps its container on purpose, until
+`close_database` or until the client leaves. If the server process is killed outright it cannot clean up: an open
+database's container still ends, because its input closes, a one-shot container ends at its own Podman time limit, and the next `debugger_control` `start` restores the VM from its snapshot.
+
 Every call is `{"args": {"capability": "...", ...}, "control": {...}}`, with optional top-level `database` and
 `backend`. `control` carries `receipt_id`, `known_hashes` and `token_budget`; results report `meta.next_cursor`,
 `meta.truncated` and `meta.result_complete`. Results are compact JSON text, and `structuredContent` holds the same object, whole (Claude Code shows its model only that part). Prompts:
