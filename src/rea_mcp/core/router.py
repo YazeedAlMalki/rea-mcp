@@ -108,6 +108,23 @@ _NOT_EVIDENCE: Final = LEDGER_READS | {Capability.SCAN_HOTSPOTS, Capability.KNOW
 _UNCITABLE_RECEIPT_KEYS: Final = frozenset({"ledger", "scan", "knowledge"})
 
 
+def _same_origin(previous: SourceLocator | None, new: SourceLocator | None, *, known: bool) -> SourceLocator | None:
+    """Where a fragment's text came from, when it was shown more than once.
+
+    The fragment hash is the hash of the text, so the same text read from two files (or from two places in one
+    file) is one fragment. A proof must not name the wrong file, so a text that has been seen at more than one
+    place carries no source at all. The same place read again keeps the newest locator (the file may have changed
+    but still holds the same text there).
+    """
+    if not known or new is None and previous is None:
+        return new
+    if previous is None or new is None:
+        return None
+    if (previous.path, previous.start_line, previous.end_line) == (new.path, new.start_line, new.end_line):
+        return new
+    return None
+
+
 def estimate_tokens(text: str) -> int:
     """Upper-biased token estimate (UTF-8 bytes / 3, rounded up)."""
     return (len(text.encode("utf-8")) + _BYTES_PER_TOKEN - 1) // _BYTES_PER_TOKEN
@@ -910,7 +927,9 @@ class CapabilityRouter:
         if p.tier is not SecurityTier.READ_ONLY or p.capability in _NOT_EVIDENCE:
             return
         for digest, label in delivered:
-            session.sent[digest] = SentFragment(digest, label, p.capability, generation, sources.get(digest))
+            previous = session.sent.get(digest)
+            source = _same_origin(previous.source if previous is not None else None, sources.get(digest), known=previous is not None)
+            session.sent[digest] = SentFragment(digest, label, p.capability, generation, source)
             session.sent.move_to_end(digest)
         while len(session.sent) > MAX_SENT_FRAGMENTS:
             session.sent.popitem(last=False)

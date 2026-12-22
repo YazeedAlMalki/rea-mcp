@@ -173,10 +173,14 @@ def test_a_changed_old_line_is_still_refused(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def stored_fact(journal_dir: Path) -> dict[str, object]:
+def stored_facts(journal_dir: Path) -> list[dict[str, object]]:
     file = next(journal_dir.glob("*.jsonl"))
     events = [json.loads(x)["event"] for x in file.read_text().splitlines()[1:]]
-    return next(ev for ev in events if ev["type"] == "fact")
+    return [ev for ev in events if ev["type"] == "fact"]
+
+
+def stored_fact(journal_dir: Path) -> dict[str, object]:
+    return stored_facts(journal_dir)[0]
 
 
 def test_a_source_read_proof_keeps_the_relative_path_the_full_hash_and_the_lines(tmp_path: Path) -> None:
@@ -212,17 +216,36 @@ def test_a_proof_from_decompiled_text_has_no_source(tmp_path: Path) -> None:
     assert isinstance(proofs, list) and proofs and all("source" not in proof for proof in proofs)
 
 
-def test_the_text_of_two_files_that_read_the_same_gives_each_read_its_own_locator(tmp_path: Path) -> None:
+def test_text_that_was_read_from_two_files_names_neither(tmp_path: Path) -> None:
     root, journal_dir = tmp_path / "src", tmp_path / "ledgers"
     one, two = write(root, "one.c", C_SOURCE), write(root, "two.c", C_SOURCE)
 
     async def scenario() -> None:
         rig = Rig(root, ledger_dir=journal_dir)
         await read_symbol(rig, one)
-        later = await read_symbol(rig, two)  # same text, same fragment hash: the last read is the one recorded
+        later = await read_symbol(rig, two)  # same text, same fragment hash: it cannot be said which file it was
         assert (await rig.m(fact_args("same code twice", frag(first_hash(later))))).status == "ok"
+        again = await read_symbol(rig, one)  # and reading one of them again does not decide it
+        assert (await rig.m(fact_args("same code, third read", frag(first_hash(again))))).status == "ok"
+
+    asyncio.run(scenario())
+    for fact in stored_facts(journal_dir):
+        proofs = fact["proofs"]
+        assert isinstance(proofs, list) and proofs and all("source" not in proof for proof in proofs)
+
+
+def test_the_same_place_read_again_keeps_the_newest_file_hash(tmp_path: Path) -> None:
+    root, journal_dir = tmp_path / "src", tmp_path / "ledgers"
+    path = write(root, "one.c", C_SOURCE)
+
+    async def scenario() -> None:
+        rig = Rig(root, ledger_dir=journal_dir)
+        await read_symbol(rig, path)
+        path.write_text(C_SOURCE + "// a later edit elsewhere in the file\n", encoding="utf-8")
+        later = await read_symbol(rig, path)  # same lines, same text, a different whole-file hash
+        assert (await rig.m(fact_args("same place", frag(first_hash(later))))).status == "ok"
 
     asyncio.run(scenario())
     proofs = stored_fact(journal_dir)["proofs"]
-    assert isinstance(proofs, list) and proofs[0]["source"]["path"] == "two.c"
-
+    assert isinstance(proofs, list) and proofs[0]["source"]["path"] == "one.c"
+    assert proofs[0]["source"]["file_hash"] == blake3(path.read_bytes()).hexdigest()

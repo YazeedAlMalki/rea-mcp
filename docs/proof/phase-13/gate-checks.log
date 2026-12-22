@@ -1,0 +1,13 @@
+## frozen files and lock vs phase-12-provisional (empty = unchanged)
+## G8: git diff --stat --diff-filter=MD bench-freeze -- bench/tasks bench/prompt_template.md bench/rea_bench/checker.py
+## G3: removed test functions, skips, xfails vs phase-12-provisional
+warning: in the working copy of 'tests/test_phase13_binaries.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_phase13_report.py', LF will be replaced by CRLF the next time Git touches it
+-def test_clone_argv_is_hardened_and_env_has_no_secrets(tmp_path: Path) -> None:
+## added skipif lines
+warning: in the working copy of 'tests/test_phase13_binaries.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_phase13_report.py', LF will be replaced by CRLF the next time Git touches it
++@pytest.mark.skipif(os.environ.get("REA_CORPUS_CONTRACT") != "1", reason="real-corpus search test runs on ym-dell with REA_CORPUS_CONTRACT=1 and REA_KNOWLEDGE_DIR set")
+## collected
+
+1757/1765 tests collected (8 deselected) in 5.89s

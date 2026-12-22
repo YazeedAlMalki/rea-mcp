@@ -139,8 +139,10 @@ the binaries each fact names with their full SHA-256, and links each cited sourc
   folder), a tampered or unreadable journal, an episode with no ledger, or several sessions for one episode without
   `--session`. Nothing is written in any of these cases.
 - **Redaction:** with `REA_REDACT_ARTIFACTS=on` secret-shaped strings in slices are masked, as in the tools; host
-  paths and environment secrets are always scrubbed from claims. The slices are read from your own files, so keep the
-  report as private as the sources.
+  paths and environment secrets are always scrubbed from claims. The slices are read from your own files, so the
+  folder and every file in it are made owner-only (like the ledger); a link given as `--out` is refused. If a write
+  fails part-way, what the command made is removed again. A text that was read from two different places has no
+  recorded source, so the report says "no source file recorded" for it rather than naming the wrong file.
 
 ### `rea-mcp-convert-txt`
 

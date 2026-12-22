@@ -9,9 +9,12 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+from platform_support import dir_link
 from test_phase3 import C_SOURCE, Rig, fact_args, first_hash, frag, text_of, write
 
 from rea_mcp import report
+from rea_mcp.core import fsafe
+from rea_mcp.core.models import SourceLocator
 from rea_mcp.core.security import LEDGER_DIR_ENV, ROOTS_ENV
 
 LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -226,3 +229,81 @@ def test_a_bad_episode_name_is_refused(tmp_path: Path, episode: str) -> None:
     said: list[str] = []
     code = report.main(["--episode", episode, "--out", str(tmp_path / "o")], environ=environment(tmp_path, tmp_path), emit=said.append)
     assert code == 2 and not (tmp_path / "o").exists()
+
+
+def test_analyst_text_keeps_plain_punctuation_and_cannot_make_links_or_html(tmp_path: Path) -> None:
+    root, ledgers = tmp_path / "src", tmp_path / "ledgers"
+    path = write(root, "a.c", C_SOURCE)
+    claim = "copy (unchecked) at [x](evil.md) <b>bold</b> *star*"
+    asyncio.run(record(Rig(root, ledger_dir=ledgers), path, lines=(8, 8), claim=claim))
+    _, out, _ = run(tmp_path, root, ledgers)
+    text = (out / "report.md").read_text(encoding="utf-8")
+    assert "copy (unchecked)" in text and "line 8" in text and "lines 8-8" not in text
+    assert "evil.md" in text and "](evil.md)" not in text.replace("\\](evil.md)", "")
+    assert "<b>" not in text and "\\<b\\>" in text
+    assert all((out / link).is_file() for link in LINK.findall(text) if link != "evil.md")
+
+
+def test_the_report_folder_and_every_file_in_it_are_private_to_the_owner(tmp_path: Path) -> None:
+    root, ledgers, _ = make(tmp_path)
+    code, out, said = run(tmp_path, root, ledgers)
+    assert code == 0, said
+    paths = [out, out / "evidence", out / "report.md", *(out / "evidence").iterdir()]
+    assert len(paths) > 3
+    assert all(fsafe.is_private(path) for path in paths), [str(p) for p in paths if not fsafe.is_private(p)]
+
+
+def test_a_link_as_the_output_folder_is_refused_and_its_target_is_left_alone(tmp_path: Path) -> None:
+    root, ledgers, _ = make(tmp_path)
+    real = tmp_path / "real"
+    real.mkdir()
+    dir_link(tmp_path / "out", real)
+    code, _, said = run(tmp_path, root, ledgers)
+    assert code == 2 and any("link" in line for line in said) and not list(real.iterdir())
+
+
+def test_a_backtick_in_a_binary_name_or_a_path_cannot_end_the_code_span(tmp_path: Path) -> None:
+    root, ledgers = tmp_path / "src", tmp_path / "ledgers"
+    path = write(root, "a`b.c", C_SOURCE)
+
+    async def scenario() -> None:
+        rig = Rig(root, ledger_dir=ledgers)
+        read = await rig.q({"capability": "source_read", "target": {"kind": "file", "path": str(path)}, "start_line": 8, "end_line": 10})
+        out = await rig.m(fact_args("odd names", frag(first_hash(read))) | {"binaries": [{"name": "x`y.exe", "sha256": "ab" * 32}]})
+        assert out.status == "ok", out
+
+    asyncio.run(scenario())
+    code, out, _ = run(tmp_path, root, ledgers)
+    text = (out / "report.md").read_text(encoding="utf-8")
+    assert code == 0 and "`` x`y.exe ``" in text
+    body = next((out / "evidence").iterdir()).read_text(encoding="utf-8")
+    assert "`` a`b.c ``" in body
+
+
+def test_the_same_text_cited_from_two_places_gets_two_evidence_files() -> None:
+    first = SourceLocator(path="one.c", file_hash="a" * 64, start_line=1, end_line=3)
+    second = SourceLocator(path="two.c", file_hash="a" * 64, start_line=1, end_line=3)
+    lower = SourceLocator(path="one.c", file_hash="a" * 64, start_line=5, end_line=7)
+    names = {report.evidence_name("f" * 64, s) for s in (first, second, lower)}
+    assert len(names) == 3 and report.evidence_name("f" * 64, first) == report.evidence_name("f" * 64, first)
+    assert all(re.fullmatch(r"[0-9a-f]{16}\.md", name) for name in names)
+
+
+def test_a_failed_write_leaves_nothing_behind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root, ledgers, _ = make(tmp_path)
+    real = report._write_new
+    calls: list[Path] = []
+
+    def flaky(path: Path, text: str) -> None:
+        calls.append(path)
+        if len(calls) == 2:
+            raise OSError("disk full")
+        real(path, text)
+
+    monkeypatch.setattr(report, "_write_new", flaky)
+    code, out, said = run(tmp_path, root, ledgers)
+    assert code == 2 and len(calls) == 2 and any("disk full" in line for line in said)
+    assert not out.exists()
+    out.mkdir()  # an existing empty folder stays, empty
+    calls.clear()
+    assert run(tmp_path, root, ledgers)[0] == 2 and out.is_dir() and not list(out.iterdir())

@@ -29,6 +29,10 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   `changed since recorded` or `source file not found`. A command, not a capability: no change to the tier list or the
   capability table. It refuses a non-empty output folder, a tampered journal and an ambiguous session, and writes
   nothing in those cases. Slices are read from the file as it is now (the ledger keeps the file hash, not the text).
+  The report folder and its files are owner-only, a link as `--out` is refused, names are shown in code spans that
+  cannot be closed from inside, and a failed write is cleaned up.
+- A fragment proof records no source when the same text was shown from two different places (the fragment hash is the
+  hash of the text, so naming one file could name the wrong one).
 
 ### Changed
 - Search ranking is SQLite FTS5 BM25 (`registry/search_index.py`, in memory, built at start; about 8 s for the 4,058-document

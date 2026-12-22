@@ -28,6 +28,7 @@ from blake3 import blake3
 from pydantic import ValidationError
 
 from rea_mcp import hostconfig
+from rea_mcp.core import fsafe
 from rea_mcp.core.models import SourceLocator
 from rea_mcp.core.security import (
     LEDGER_DIR_ENV,
@@ -61,7 +62,7 @@ from rea_mcp.evidence.leantoken_index import (
 
 _EPISODE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$")
 _SESSION = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-_MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+!|<>])")
+_MD_SPECIAL = re.compile(r"([\\`*\[\]|<>])")
 
 UNCHANGED = "unchanged since recorded"
 CHANGED = "changed since recorded"
@@ -70,15 +71,6 @@ NOT_FOUND = "source file not found"
 
 class ReportError(Exception):
     """A reason no report was written."""
-
-
-@dataclass(frozen=True, slots=True)
-class Evidence:
-    """One cited slice, ready to write: its file name below ``evidence/`` and its Markdown."""
-
-    name: str
-    markdown: str
-    status: str
 
 
 @dataclass(slots=True)
@@ -92,6 +84,26 @@ class Report:
 def _escape(text: str) -> str:
     """One line of analyst text, safe to put in Markdown: no layout from it, no raw HTML."""
     return _MD_SPECIAL.sub(r"\\\1", " ".join(text.split()))
+
+
+def _code(text: str) -> str:
+    """``text`` as one inline code span that nothing inside it can end (the span uses more backticks than any run inside)."""
+    one_line = " ".join(text.split())
+    longest = max((len(run) for run in re.findall(r"`+", one_line)), default=0)
+    if longest == 0:
+        return f"`{one_line}`"
+    tick = "`" * (longest + 1)
+    return f"{tick} {one_line} {tick}"
+
+
+def evidence_name(fragment_hash: str, source: SourceLocator) -> str:
+    """The file below ``evidence/`` for one cited slice: the same text cited from another place is another file."""
+    place = f"{fragment_hash}\n{source.path}\n{source.start_line}\n{source.end_line}"
+    return f"{blake3(place.encode()).hexdigest()[:16]}.md"
+
+
+def _span(first: int, last: int) -> str:
+    return f"line {first}" if first == last else f"lines {first}-{last}"
 
 
 def _fence(text: str) -> str:
@@ -133,30 +145,29 @@ def _look(source: SourceLocator, roots: Sequence[Path], redaction: RedactionPipe
         except SourceSkipped as skip:
             best = best or _Seen("source file could not be read", None, skip.detail)
             continue
-        same = blake3(data).hexdigest() == source.file_hash
+        status = UNCHANGED if blake3(data).hexdigest() == source.file_hash else CHANGED
         language = reader_language(file.suffix.lower(), len(data))
         if language is None:
-            return _Seen(UNCHANGED if same else CHANGED, None, f"{file.suffix or 'this'} files cannot be shown here")
+            return _Seen(status, None, f"{file.suffix or 'this'} files cannot be shown here")
         try:
             indexed = index_source(source.path, data, language, max_bytes=MAX_LINE_READ_BYTES)
         except SourceSkipped as skip:
-            return _Seen(UNCHANGED if same else CHANGED, None, skip.detail)
+            return _Seen(status, None, skip.detail)
         text = indexed.slice_lines(source.start_line, source.end_line)
         note = "" if text or indexed.line_count >= source.start_line else f"the file now has only {indexed.line_count} line(s)"
-        seen = _Seen(UNCHANGED if same else CHANGED, redaction.scrub_artifact(text).text, note)
-        if same:
+        seen = _Seen(status, redaction.scrub_artifact(text).text, note)
+        if status == UNCHANGED:
             return seen
         best = seen if best is None or best.text is None else best
     return best or _Seen(NOT_FOUND, None)
 
 
-def _evidence_file(proof: FragmentProof, source: SourceLocator, seen: _Seen) -> Evidence:
-    name = f"{proof.hash[:16]}.md"
+def _evidence_file(proof: FragmentProof, label: str, source: SourceLocator, seen: _Seen) -> str:
     lines = [
-        f"# Cited slice: {_escape(source.path)}, lines {source.start_line}-{source.end_line}",
+        f"# Cited slice: {_escape(source.path)}, {_span(source.start_line, source.end_line)}",
         "",
-        f"- Fragment: `{proof.hash}` ({_escape(proof.label)})",
-        f"- File: `{source.path}`",
+        f"- Fragment: `{proof.hash}` ({label})",
+        f"- File: {_code(source.path)}",
         f"- File hash when recorded (BLAKE3): `{source.file_hash}`",
         f"- Status: **{seen.status}**",
     ]
@@ -168,7 +179,7 @@ def _evidence_file(proof: FragmentProof, source: SourceLocator, seen: _Seen) -> 
     if seen.text is not None:
         fence = _fence(seen.text)
         lines += ["", f"{fence}text", seen.text, fence]
-    return Evidence(name, "\n".join(lines) + "\n", seen.status)
+    return "\n".join(lines) + "\n"
 
 
 # --------------------------------------------------------------------------- #
@@ -182,7 +193,7 @@ class _Builder:
         self._session = session
         self._roots = roots
         self._redaction = redaction
-        self._evidence: dict[str, Evidence] = {}
+        self._evidence: dict[str, str] = {}
         self._changed: set[str] = set()
         self._missing: set[str] = set()
 
@@ -223,7 +234,7 @@ class _Builder:
         ]
         return Report(
             "\n".join(head + body),
-            {e.name: e.markdown for e in self._evidence.values()},
+            dict(self._evidence),
             changed=len(self._changed), missing=len(self._missing),
         )
 
@@ -233,7 +244,7 @@ class _Builder:
             origin = fact.origin + (f" from {fact.promoted_from}" if fact.promoted_from else "")
             out += [f"### `{fact.id}`: {self._text(fact.claim)}", "", f"- Origin: {origin} (event #{fact.seq})"]
             if fact.binaries:
-                out += ["- Binaries:"] + [f"  - `{b.name}` sha256 `{b.sha256}`" for b in fact.binaries]
+                out += ["- Binaries:"] + [f"  - {_code(self._redaction.scrub_host_channel(b.name).text)} sha256 `{b.sha256}`" for b in fact.binaries]
             else:
                 out += ["- Binaries: not stated"]
             out += ["- Evidence:"] + [f"  - {self._proof(p)}" for p in fact.proofs] + [""]
@@ -282,7 +293,7 @@ class _Builder:
         if source is None:
             return f"fragment `{proof.hash[:16]}` {label}: no source file recorded (decompiler text, or recorded by an earlier version)"
         seen = _look(source, self._roots, self._redaction)
-        where = f"{_escape(source.path)} lines {source.start_line}-{source.end_line}"
+        where = f"{_escape(source.path)} {_span(source.start_line, source.end_line)}"
         if seen.status == CHANGED:
             self._changed.add(source.path)
         if seen.status == NOT_FOUND:
@@ -290,11 +301,10 @@ class _Builder:
             return f"fragment `{proof.hash[:16]}` {where}: {NOT_FOUND}"
         if seen.text is None and seen.note:
             return f"fragment `{proof.hash[:16]}` {where}: {seen.status} ({_escape(seen.note)})"
-        if proof.hash[:16] + ".md" not in self._evidence:
-            evidence = _evidence_file(proof, source, seen)
-            self._evidence[evidence.name] = evidence
+        name = evidence_name(proof.hash, source)
+        self._evidence.setdefault(name, _evidence_file(proof, label, source, seen))
         flag = f"**{CHANGED}**" if seen.status == CHANGED else UNCHANGED
-        return f"[{where}](evidence/{proof.hash[:16]}.md): {flag}"
+        return f"[{where}](evidence/{name}): {flag}"
 
 
 def build_report(ledger: EpisodeLedger, session: str, roots: Sequence[Path], redaction: RedactionPipeline) -> Report:
@@ -307,7 +317,7 @@ def build_report(ledger: EpisodeLedger, session: str, roots: Sequence[Path], red
 
 
 def _check_target(out: Path) -> None:
-    if out.is_symlink():
+    if fsafe.path_is_link(out):
         raise ReportError(f"{out}: is a link; give a real folder")
     if out.exists():
         if not out.is_dir():
@@ -317,17 +327,41 @@ def _check_target(out: Path) -> None:
 
 
 def _write_new(path: Path, text: str) -> None:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o666)
+    """Create ``path`` (it must not exist, and is never a followed link), owner-only."""
+    fd = fsafe.open_nofollow(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as handle:
         handle.write(text.encode("utf-8"))
 
 
+def _remove_all(made: Sequence[Path]) -> None:
+    for path in reversed(made):
+        try:
+            path.rmdir() if path.is_dir() else path.unlink()
+        except OSError:
+            continue
+
+
 def write_report(report: Report, out: Path) -> None:
+    """The report and its slices, owner-only. If a write fails, what this call made is removed again."""
     _check_target(out)
-    (out / "evidence").mkdir(parents=True, exist_ok=True)
-    for name, markdown in report.evidence.items():
-        _write_new(out / "evidence" / name, markdown)
-    _write_new(out / "report.md", report.markdown)
+    made: list[Path] = []
+    try:
+        if not out.exists():
+            out.mkdir(parents=True)
+            made.append(out)
+        fsafe.make_private(out)  # a new file in it starts private too
+        evidence = out / "evidence"
+        evidence.mkdir()
+        made.append(evidence)
+        fsafe.make_private(evidence)
+        for name, markdown in report.evidence.items():
+            made.append(evidence / name)
+            _write_new(evidence / name, markdown)
+        made.append(out / "report.md")
+        _write_new(out / "report.md", report.markdown)
+    except BaseException:
+        _remove_all(made)
+        raise
 
 
 # --------------------------------------------------------------------------- #
