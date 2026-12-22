@@ -48,8 +48,10 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
 - Structural edits (`define_function`, `define_code`, `undefine`, stack edits) live in `rea_mutate`
   (MUTATE_SAFE tier), not privileged.
 - `script_eval` runs only in rootless Podman, never forwarded to IDA's `py_eval`.
-- Knowledge corpus is clean Markdown only — exactly 3,842 docs from the 15 reference repos, no `.git`, hidden
-  folders, symlinks, or non-text files.
+- Knowledge corpus is clean Markdown only — exactly 4,058 docs from the 15 reference repos, each pinned to one reviewed
+  commit sha in `bootstrap.py` (Yazeed, Phase 13: keep the 15 and pin them; the old 3,842 figure no longer matched what is
+  installed). No `.git`, hidden folders, symlinks, or non-text files. Moving a pin is a reviewed change, and the
+  count here is updated with it.
 - GhidraMCP 2.0 (JSON, `/functions`) vs 1.x (plain text, `/methods`) are told apart via `GET /health` — do not
   assume one dialect.
 - Plan D (Yazeed, 2026-12-16): Phases 9-15 are built before the benchmark is measured.
@@ -155,6 +157,14 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   Benchmark: new tier `dynamic` with one task, `dynamic-01` (reported alone, outside the spread rule and the G7 median). Owed: OWED rows 10 and 19.
   Measured on ym-dell: `pytest` 1575 passed, 0 failed, 57 skipped (1632 tests; 31 real-Ghidra and 14 real-VM/PowerShell tests run apart); `mypy --strict` clean (139 files).
   Note: PR #5 (review-only, base `phase-11`) was merged into `phase-11` on GitHub on 2026-12-21 (`f53f132`), so `origin/phase-11` carries Phase 12 up to task 12.3; `master` is untouched.
+- **Phase 13 (knowledge and evidence, branch `phase-13` from `phase-12-provisional`; built 2026-12-22 on ym-dell; approved by Yazeed 2026-12-22 (his Layer C check of the hand-made report passed), tag `phase-13-provisional`, PR #6 against `phase-12` stays open and unmerged; unmeasured under Plan D; proof packet `docs/proof/phase-13/PROOF.md`):**
+  plan `docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md` section 6 (his Q7: keep the 15 repos and pin them; Q8: the 20 search queries expect built-in playbooks only). Built in the worktree
+  `C:\Users\yazz9\workspace\rea-mcp-phase-13` (no `.venv`: use `..\rea-mcp-phase-10\.venv`, `PYTHONPATH=src`). The 15 corpus repos are pinned to reviewed commits in `bootstrap.py`;
+  `knowledge_search` (read-only, SQLite FTS5 BM25) searches playbooks and reference Markdown (`REA_KNOWLEDGE_DIR`; the real index takes about 8 s to build); facts can name
+  `binaries: [{name, sha256}]` (the analyst's own label) and fragment proofs keep the source path below the root, the whole-file hash and the lines (no source when the same
+  text was shown from two places); `rea-mcp-report --episode E --out DIR` writes a Markdown report plus an `evidence/` folder (owner-only; a command, not a tool). Journals written
+  before Phase 13 still load and verify. Owed: OWED row 11 (the agent-run report matching a key; a hand-made one for `crackme-01` exists in `rea-data\reports\phase13-handmade`, kept out of the repo because it holds the answer).
+  Measured on ym-dell: `pytest` 1696 passed, 0 failed, 61 skipped; `mypy --strict` clean (148 files, both platforms). Not pushed yet; CI has not run.
 - **OWED.md (`bench/OWED.md`, 2026-12-22): 19 owed, 0 settled.** Rows 1-16 are the original set, 17 (Phase 10 triage tier),
   18 (Phase 11 `rea-mcp` agent sets `REA_EXTRACT_DIR`) and 19 (Phase 12 debugger parts no live test ran) were added by their phases.
 - **What `master` contains (checked 2026-12-18, `docs/notes/master-phase9-merge-2026-12-18.md`):** PR #2 (Phase 9) was merged

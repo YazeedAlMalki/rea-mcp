@@ -12,7 +12,7 @@ The server exposes four tools and nothing else. Reach for them in this order.
 1. **`rea_capabilities`** first. It lists every capability, its tier, and whether it is enabled right
    now. Plan around that list; a disabled capability will be refused.
 2. **`rea_query`** for all reading: `decompile`, `disasm`, `xrefs_to`, `callees`, `list_*`, `find_regex`,
-   `find_bytes`, `get_bytes`, `source_read`, `scan_hotspots`, `ledger_*` views. With the sandbox on, file
+   `find_bytes`, `get_bytes`, `source_read`, `scan_hotspots`, `knowledge_search`, `ledger_*` views. With the sandbox on, file
    triage needs no database: `file_identify`, `pe_elf_info`, `entropy_map`, `capa_scan`, `floss_strings`,
    `yara_scan` take an `input_path`; on an unknown file start with the `first-five-minutes` playbook.
    Managed targets (.NET assemblies, APKs) are read the same way: `dotnet_types` and `apk_info` take an `input_path`.
@@ -53,7 +53,7 @@ Every call has the shape `{"args": {"capability": "...", ...}, "control": {...}}
 
 | Kind | Capability | Rule |
 |---|---|---|
-| ConfirmedFact | `ledger_record_fact` | Must cite a fragment hash or receipt id this server issued to you. Typed-from-memory hashes and bare address ranges are rejected. |
+| ConfirmedFact | `ledger_record_fact` | Must cite a fragment hash or receipt id this server issued to you. Typed-from-memory hashes and bare address ranges are rejected. When the fact is about more than one file (an EXE and the DLL it loads), add `binaries: [{name, sha256}]` (the SHA-256 of each file's bytes; your own label, not checked). |
 | Hypothesis | `ledger_record_hypothesis` | State the `required_evidence`. Settle with `ledger_promote` (new evidence) or `ledger_refute`. A hypothesis cannot promote itself. |
 | UnanalyzedGap | `ledger_declare_gap` | Anything you did not or could not examine. Close with `ledger_close_gap` plus evidence. |
 
@@ -62,6 +62,11 @@ gaps it reports yourself. `import_sarif` opens gaps automatically. Finish with `
 facts, hypotheses and gaps as three separate groups.
 
 ## Playbooks and reference material
+
+`knowledge_search` (`rea_query`; `query` in plain words, `limit` 1-10, default 5) finds the playbook, built-in note or
+corpus document that fits a question, ranked by relevance, with each hit's `rea://` address; then read the
+document at that address. Quotes and search operators in the query are treated as ordinary words. Its results are
+reference material, not evidence about the binary: a fact cannot cite one.
 
 Prompts (also readable at `rea://prompts/{name}`): `triage-binary`, `crypto-audit`,
 `protocol-reconstruction`, `vulnerability-surface-audit`, `evidence-review`, `first-five-minutes`.
@@ -78,7 +83,8 @@ Run `rea-mcp-bootstrap --workspace ~/workspace/rea-data`: it creates the private
 open IDA or Ghidra and run `rea-mcp-doctor --host-config ~/workspace/rea-data/mcp.host.json` to see which
 capabilities are live. `rea-mcp-convert-txt <path>` turns stray `.txt` notes into Markdown the registry can index.
 `rea-mcp-register --host-config <mcp.host.json> --config <client config>` adds the server to a client's config
-without touching its other servers (it backs the file up first). Native Windows is supported; the Podman
+without touching its other servers (it backs the file up first). `rea-mcp-report --episode main --out <new folder>` turns a
+ledger episode into a Markdown report with the cited slices (the operator runs it; it is not a tool). Native Windows is supported; the Podman
 sandbox for `script_eval` is Linux-only.
 
 The server reads these from the environment of the MCP host: `REA_ALLOWED_ROOTS` (directories it may read;

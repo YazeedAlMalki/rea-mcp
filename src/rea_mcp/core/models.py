@@ -123,6 +123,9 @@ DatabaseId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.:-]{1,64}$"
 ReceiptId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{16,64}$")]
 CursorToken = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.-]{1,256}$")]
 Blake3Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+Sha256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+# A file name as an analyst would write it for a binary: no folder, no drive, no control character.
+BinaryName = Annotated[str, StringConstraints(pattern=r"^[^\x00-\x1f\\/:*?\"<>|]{1,128}$"), AfterValidator(_require_utf8)]
 HexBytes = Annotated[str, StringConstraints(pattern=r"^(?:[0-9A-Fa-f]{2}){1,256}$")]
 BytePattern = Annotated[
     str,
@@ -211,6 +214,8 @@ class Capability(StrEnum):
     SCAN_HOTSPOTS = "scan_hotspots"
     SOURCE_OUTLINE = "source_outline"
     SOURCE_READ = "source_read"
+    # READ_ONLY, knowledge (Phase 13): search the playbooks, built-in notes and the mounted corpus; not evidence
+    KNOWLEDGE_SEARCH = "knowledge_search"
     # MUTATE_SAFE (analysis state only: names, types, comments, item/function/stack-frame
     # boundaries; never program bytes. Per-session human grant; bumps the generation.)
     OPEN_DATABASE = "open_database"
@@ -412,6 +417,15 @@ class ScanHotspotsArgs(StrictModel):
     limit: PageLimit = DEFAULT_PAGE_LIMIT
 
 
+class KnowledgeSearchArgs(StrictModel):
+    """Full-text search (SQLite FTS5, BM25) over the six playbooks, the built-in notes and the corpus in ``REA_KNOWLEDGE_DIR``.
+    Plain words are searched; search operators, quotes and punctuation in ``query`` are not interpreted."""
+
+    capability: Literal["knowledge_search"]
+    query: Annotated[str, StringConstraints(min_length=1, max_length=200), AfterValidator(_require_utf8)]
+    limit: Annotated[int, Field(strict=True, ge=1, le=10)] = 5
+
+
 class LedgerListArgs(StrictModel):
     capability: Literal["ledger_list"]
     episode: EpisodeId = "main"
@@ -581,7 +595,7 @@ DEBUG_READ_ARGS: Final = (DebugRegistersArgs, DebugMemoryArgs, DebugStackArgs, D
 ReadArgs = Annotated[
     ListDatabasesArgs | AddressArgs | DecompileArgs | PagedListArgs | SearchArgs | FindBytesArgs
     | GetBytesArgs | CallgraphArgs | ReadStructArgs
-    | SourceOutlineArgs | SourceReadArgs | ScanHotspotsArgs
+    | SourceOutlineArgs | SourceReadArgs | ScanHotspotsArgs | KnowledgeSearchArgs
     | LedgerListArgs | LedgerGetArgs | LedgerSummaryArgs
     | SignatureMatchArgs | FileIdentifyArgs | PeElfInfoArgs | EntropyMapArgs | CapaScanArgs | FlossStringsArgs
     | YaraScanArgs | DotnetTypesArgs | ApkInfoArgs
@@ -747,11 +761,29 @@ GapReason = Literal[
 ]
 
 
+class BinaryRef(StrictModel):
+    """A binary a fact is about: its file name and the SHA-256 of its bytes. The analyst's own declaration; the server
+    does not hold the file, so (like an address range) it is a label and never proof."""
+
+    name: BinaryName
+    sha256: Sha256Hex
+
+
+def _distinct(binaries: tuple[BinaryRef, ...]) -> tuple[BinaryRef, ...]:
+    if len(set(binaries)) != len(binaries):
+        raise ValueError("a binary is named once per fact")
+    return binaries
+
+
+BinaryList = Annotated[tuple[BinaryRef, ...], Field(max_length=8), AfterValidator(_distinct)]
+
+
 class RecordFactArgs(StrictModel):
     capability: Literal["ledger_record_fact"]
     episode: EpisodeId = "main"
     claim: Claim
     evidence: EvidenceList
+    binaries: BinaryList = ()  # Phase 13: the EXE and DLL (or more) this fact is about; empty = not stated
 
 
 class RecordHypothesisArgs(StrictModel):
@@ -929,7 +961,7 @@ PrivilegedArgs = Annotated[
 AnyArgs = (
     ListDatabasesArgs | AddressArgs | PagedListArgs | SearchArgs | FindBytesArgs
     | GetBytesArgs | CallgraphArgs | ReadStructArgs | DecompileArgs
-    | SourceOutlineArgs | SourceReadArgs | ScanHotspotsArgs
+    | SourceOutlineArgs | SourceReadArgs | ScanHotspotsArgs | KnowledgeSearchArgs
     | LedgerListArgs | LedgerGetArgs | LedgerSummaryArgs
     | SignatureMatchArgs | FileIdentifyArgs | PeElfInfoArgs | EntropyMapArgs | CapaScanArgs | FlossStringsArgs
     | YaraScanArgs | DotnetTypesArgs | ApkInfoArgs
@@ -951,7 +983,7 @@ PAGED_ARGS: Final = (
 )
 EVIDENCE_CAPABILITIES: Final[frozenset[Capability]] = frozenset({
     Capability.LEDGER_LIST, Capability.LEDGER_GET, Capability.LEDGER_SUMMARY,
-    Capability.SCAN_HOTSPOTS, Capability.SOURCE_OUTLINE, Capability.SOURCE_READ,
+    Capability.SCAN_HOTSPOTS, Capability.SOURCE_OUTLINE, Capability.SOURCE_READ, Capability.KNOWLEDGE_SEARCH,
     Capability.LEDGER_RECORD_FACT, Capability.LEDGER_RECORD_HYPOTHESIS, Capability.LEDGER_PROMOTE,
     Capability.LEDGER_REFUTE, Capability.LEDGER_DECLARE_GAP, Capability.LEDGER_CLOSE_GAP,
     Capability.IMPORT_SARIF,
@@ -1005,6 +1037,16 @@ class PrivilegedRequest(_RequestBase):
 # --------------------------------------------------------------------------- #
 
 
+class SourceLocator(StrictModel):
+    """Where a fragment's text came from: a file under the allowed roots, as the path below the root (forward
+    slashes, never absolute), the BLAKE3 of the whole file as it was read, and the lines shown."""
+
+    path: PathText
+    file_hash: Blake3Hex
+    start_line: Annotated[int, Field(strict=True, ge=1, le=MAX_SAFE_INTEGER)]
+    end_line: Annotated[int, Field(strict=True, ge=1, le=MAX_SAFE_INTEGER)]
+
+
 class BackendItem(StrictModel):
     """``channel`` splits the redaction scopes: ``artifact`` text comes from the target
     binary (evidence; secrets tagged, optionally redacted); ``host`` text describes the
@@ -1013,6 +1055,7 @@ class BackendItem(StrictModel):
     label: ShortText
     text: str
     channel: Literal["artifact", "host"] = "artifact"
+    source: SourceLocator | None = None  # set for a slice of a file; a fact that cites the fragment keeps it
 
 
 class BackendResult(StrictModel):

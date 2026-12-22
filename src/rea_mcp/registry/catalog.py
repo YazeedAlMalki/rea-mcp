@@ -25,7 +25,6 @@ from __future__ import annotations
 import os
 import re
 import stat
-from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,6 +42,7 @@ from rea_mcp.registry.prompts import (
     PromptError,
     render_prompt,
 )
+from rea_mcp.registry.search_index import SearchIndex, SearchUnavailable
 
 SCHEME: Final = "rea"
 MIME_MARKDOWN: Final = "text/markdown"
@@ -56,9 +56,13 @@ MAX_FILE_BYTES: Final = 2 * 1024 * 1024
 MAX_TOTAL_BYTES: Final = 64 * 1024 * 1024
 MAX_DEPTH: Final = 8
 MAX_QUERY_CHARS: Final = 200
-MAX_QUERY_TERMS: Final = 8
+MAX_QUERY_TERMS: Final = 24
 SEARCH_HITS: Final = 10
-MAX_TERMS_PER_DOC: Final = 2_000
+# The six playbooks are hand-written methodology, so a playbook's BM25 score counts 1.5 times as much as a corpus
+# document's. Chosen with the 20 queries of tests/data/search_queries.json in hand: plain BM25 leaves 2 of the 20
+# outside the top 3 on the real corpus (ranks 4 and 5); every factor from 1.35 to 3.0 gets 20 of 20 on the real
+# corpus and the CI fixture corpus, so 1.5 is not a knife edge.
+PLAYBOOK_BOOST: Final = 1.5
 MAX_SKIP_NOTES: Final = 20
 
 _WORD = re.compile(r"[a-z0-9_]{2,}")
@@ -135,9 +139,28 @@ class _Searchable:
     kind: Literal["prompt", "builtin", "corpus"]
     digest: str
     tokens: int
-    terms: Mapping[str, int]
     text: str | None  # None => read from the corpus file on demand
     doc: CorpusDoc | None
+
+
+@dataclass(frozen=True, slots=True)
+class SearchResult:
+    """One ranked hit, as ``knowledge_search`` hands it out."""
+
+    rank: int
+    title: str
+    kind: Literal["prompt", "builtin", "corpus"]
+    uri: str
+    digest: str
+    tokens: int
+    snippet: str
+
+
+@dataclass(frozen=True, slots=True)
+class SearchResults:
+    words: tuple[str, ...]
+    total: int
+    hits: tuple[SearchResult, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,16 +173,19 @@ class _Params:
 @dataclass(frozen=True, slots=True)
 class _Indexed:
     docs: tuple[CorpusDoc, ...]
-    terms: Mapping[str, Mapping[str, int]]  # doc key -> term counts
     skipped: tuple[str, ...]
+    search: SearchIndex
 
 
 def _digest(data: bytes) -> str:
     return blake3(data).hexdigest()
 
 
-def _word_counts(text: str) -> dict[str, int]:
-    return dict(Counter(_WORD.findall(text.lower())).most_common(MAX_TERMS_PER_DOC))
+def _new_search_index() -> SearchIndex:
+    try:
+        return SearchIndex()
+    except SearchUnavailable as exc:
+        raise KnowledgeConfigError(str(exc)) from exc
 
 
 def _clean_line(text: str, limit: int) -> str:
@@ -221,7 +247,8 @@ def _walk(root: Path) -> list[Path]:
 
 def _index_corpus(root: Path) -> _Indexed:
     docs: list[CorpusDoc] = []
-    terms: dict[str, Mapping[str, int]] = {}
+    keys: set[str] = set()
+    search = _new_search_index()
     skipped: list[str] = []
     slugs: dict[str, str] = {}  # directory name -> unique category slug
     taken: set[str] = set()
@@ -262,15 +289,17 @@ def _index_corpus(root: Path) -> _Indexed:
             skip(f"{rel.as_posix()}: {exc}")
             continue
         key = f"{category}/{path}"
-        if key in terms:
+        if key in keys:
             skip(f"{rel.as_posix()}: duplicate document name")
             continue
         total += len(data)
         heading = _HEADING.search(text)
         title = _clean_line(heading.group(1), 120) if heading else path
-        docs.append(CorpusDoc(category, path, title or path, file, _digest(data), len(data), estimate_tokens(text)))
-        terms[key] = _word_counts(text)
-    return _Indexed(tuple(docs), terms, tuple(skipped))
+        doc = CorpusDoc(category, path, title or path, file, _digest(data), len(data), estimate_tokens(text))
+        docs.append(doc)
+        keys.add(key)
+        search.add(doc.uri, doc.title, text)
+    return _Indexed(tuple(docs), tuple(skipped), search)
 
 
 # --------------------------------------------------------------------------- #
@@ -294,6 +323,7 @@ class Catalog:
         self._by_category: dict[str, list[CorpusDoc]] = {}
         for doc in indexed.docs:
             self._by_category.setdefault(doc.category, []).append(doc)
+        self._search_index = indexed.search
         self._search_space = self._build_search_space(indexed)
 
     @classmethod
@@ -305,7 +335,7 @@ class Catalog:
     ) -> Catalog:
         """Index ``knowledge_dir`` (if any). Raises ``KnowledgeConfigError`` on any unsafe setting."""
         if knowledge_dir is None:
-            return cls(root=None, indexed=_Indexed((), {}, ()), scrub=scrub)
+            return cls(root=None, indexed=_Indexed((), (), _new_search_index()), scrub=scrub)
         try:
             root = knowledge_dir.resolve(strict=True)
         except OSError as exc:
@@ -452,45 +482,49 @@ class Catalog:
 
     # ---- search ----------------------------------------------------------------
 
-    def _build_search_space(self, indexed: _Indexed) -> tuple[_Searchable, ...]:
-        space: list[_Searchable] = []
+    def _build_search_space(self, indexed: _Indexed) -> dict[str, _Searchable]:
+        space: dict[str, _Searchable] = {}
         for playbook in PLAYBOOKS:
             text = render_prompt(playbook.name)
-            space.append(_Searchable(f"{PROMPT_URI_PREFIX}{playbook.name}", playbook.title, "prompt",
-                                     _digest(text.encode()), estimate_tokens(text),
-                                     _word_counts(f"{playbook.title} {playbook.description} {text}"), text, None))
+            uri = f"{PROMPT_URI_PREFIX}{playbook.name}"
+            space[uri] = _Searchable(uri, playbook.title, "prompt", _digest(text.encode()), estimate_tokens(text), text, None)
+            # Only what is particular to this playbook is indexed: the operating rules and the closing rules are the
+            # same in all six and would swamp the ranking with words that tell them apart not at all.
+            indexed.search.add(uri, playbook.title, "\n".join((playbook.description, *playbook.steps)), boost=PLAYBOOK_BOOST)
         for case in BUILTIN_CASES:
             text = f"# {case.title}\n\n{case.body}"
-            space.append(_Searchable(f"{SCHEME}://cases/{case.category}", case.title, "builtin",
-                                     _digest(text.encode()), estimate_tokens(text), _word_counts(text), text, None))
+            uri = f"{SCHEME}://cases/{case.category}"
+            space[uri] = _Searchable(uri, case.title, "builtin", _digest(text.encode()), estimate_tokens(text), text, None)
+            indexed.search.add(uri, case.title, text)
         for doc in indexed.docs:
-            space.append(_Searchable(doc.uri, doc.title, "corpus", doc.digest, doc.tokens,
-                                     indexed.terms[doc.key], None, doc))
-        return tuple(space)
+            space[doc.uri] = _Searchable(doc.uri, doc.title, "corpus", doc.digest, doc.tokens, None, doc)
+        return space
 
-    def _search(self, query: str, budget: int) -> str:
+    def search(self, query: str, limit: int = SEARCH_HITS) -> SearchResults:
+        """Ranked hits for plain words in ``query``. Raises ``RegistryError`` (kind ``invalid``) for a bad query."""
         if not query or len(query) > MAX_QUERY_CHARS:
             raise RegistryError("invalid", f"query must be 1-{MAX_QUERY_CHARS} characters")
         words = list(dict.fromkeys(_WORD.findall(query.lower())))[:MAX_QUERY_TERMS]
         if not words:
             raise RegistryError("invalid", "query has no searchable words (use letters, digits, underscore)")
-        scored: list[tuple[float, _Searchable]] = []
-        for entry in self._search_space:
-            matched = [w for w in words if w in entry.terms]
-            if not matched:
-                continue
-            title = entry.title.lower()
-            raw = sum(min(entry.terms[w], 20) + (10 if w in title else 0) for w in matched)
-            scored.append((raw * (len(matched) / len(words)) ** 2, entry))
-        scored.sort(key=lambda pair: (-pair[0], pair[1].uri))
+        found = self._search_index.search(words, limit)
+        hits: list[SearchResult] = []
+        for rank, hit in enumerate(found.hits, start=1):
+            entry = self._search_space[hit.uri]
+            hits.append(SearchResult(rank, entry.title, entry.kind, entry.uri, entry.digest, entry.tokens,
+                                     self._snippet(entry, words)))
+        return SearchResults(tuple(words), found.total, tuple(hits))
+
+    def _search(self, query: str, budget: int) -> str:
+        results = self.search(query, SEARCH_HITS)
+        words, found_total = results.words, results.total
         header = [f"rea-resource: {SCHEME}://search/{quote(query, safe='')}", f"terms: {', '.join(words)}"]
         out: list[str] = []
         used = estimate_tokens("\n".join(header)) + 30
-        for rank, (_, entry) in enumerate(scored[:SEARCH_HITS], start=1):
-            snippet = self._snippet(entry, words)
-            line = (f"{rank}. {entry.title} [{entry.kind}] — {entry.uri} "
-                    f"(blake3 {entry.digest[:12]}, ~{entry.tokens} tokens)"
-                    + (f"\n   {snippet}" if snippet else ""))
+        for hit in results.hits:
+            line = (f"{hit.rank}. {hit.title} [{hit.kind}] — {hit.uri} "
+                    f"(blake3 {hit.digest[:12]}, ~{hit.tokens} tokens)"
+                    + (f"\n   {hit.snippet}" if hit.snippet else ""))
             cost = estimate_tokens(line) + 1
             if out and used + cost > budget:
                 out.append(f"[more results omitted by the {budget}-token budget; narrow the query]")
@@ -499,7 +533,7 @@ class Catalog:
             used += cost
         if not out:
             out.append("No matches.")
-        return "\n".join([*header, f"hits: {len(scored)} (showing up to {SEARCH_HITS})", "---", *out]) + "\n"
+        return "\n".join([*header, f"hits: {found_total} (showing up to {SEARCH_HITS}; ranked by BM25)", "---", *out]) + "\n"
 
     def _snippet(self, entry: _Searchable, words: Sequence[str]) -> str:
         try:

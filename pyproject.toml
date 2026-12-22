@@ -15,6 +15,7 @@ rea-mcp-bootstrap = "rea_mcp.bootstrap:main"
 rea-mcp-doctor = "rea_mcp.doctor:main"
 rea-mcp-convert-txt = "rea_mcp.registry.txt_converter:main"
 rea-mcp-register = "rea_mcp.register:main"
+rea-mcp-report = "rea_mcp.report:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

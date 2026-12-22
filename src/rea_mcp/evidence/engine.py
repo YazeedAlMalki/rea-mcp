@@ -36,6 +36,7 @@ from rea_mcp.core.models import (
     FragmentEvidence,
     ImportEvidence,
     ImportSarifArgs,
+    KnowledgeSearchArgs,
     LedgerGetArgs,
     LedgerListArgs,
     LedgerSummaryArgs,
@@ -46,6 +47,7 @@ from rea_mcp.core.models import (
     RecordHypothesisArgs,
     RefuteArgs,
     ScanHotspotsArgs,
+    SourceLocator,
     SourceOutlineArgs,
     SourceReadArgs,
     TreeTarget,
@@ -89,6 +91,7 @@ from rea_mcp.evidence.leantoken_index import (
     read_capped,
     reader_language,
 )
+from rea_mcp.registry.catalog import Catalog, RegistryError
 from rea_mcp.evidence.scanner import (
     MAX_SARIF_BYTES,
     Hotspot,
@@ -139,8 +142,11 @@ def _item(label: str, text: str) -> BackendItem:
 class EvidenceEngine:
     """Implements ``DisassemblerBackend`` (kind ``evidence``)."""
 
-    def __init__(self, policy: SecurityPolicy, *, clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self, policy: SecurityPolicy, catalog: Catalog | None = None, *, clock: Callable[[], float] = time.time
+    ) -> None:
         self._policy = policy
+        self._catalog = catalog  # the knowledge catalog; without one ``knowledge_search`` is not offered
         self._clock = clock
         self._source_gen = GenerationCounter()
         self._ledger_gen = GenerationCounter()
@@ -158,6 +164,8 @@ class EvidenceEngine:
         return BackendKind.EVIDENCE
 
     def supports(self, capability: Capability) -> bool:
+        if capability is Capability.KNOWLEDGE_SEARCH:
+            return self._catalog is not None
         return capability in EVIDENCE_CAPABILITIES
 
     async def execute(self, call: BackendCall) -> BackendResult:
@@ -169,6 +177,8 @@ class EvidenceEngine:
                 return await self._read(call, args)
             if isinstance(args, ScanHotspotsArgs):
                 return await self._scan(call, args)
+            if isinstance(args, KnowledgeSearchArgs):
+                return self._knowledge_search(args)
             if isinstance(args, LedgerSummaryArgs):
                 return await self._ledger_summary(call, args)
             if isinstance(args, LedgerGetArgs):
@@ -316,7 +326,38 @@ class EvidenceEngine:
             )
         text = src.slice_lines(first, last)
         label = f"{name[:120]}:L{first}-{last}@{src.content_hash[:12]}"
-        return BackendResult(items=(_item(label, _fit_budget(text)),), generation=self._source_gen.value)
+        item = _item(label, _fit_budget(text))
+        if isinstance(args.target, FileTarget):  # pseudocode has no file; its fragment carries no locator
+            item = item.model_copy(update={"source": SourceLocator(
+                path=src.label, file_hash=src.content_hash, start_line=first, end_line=last,
+            )})
+        return BackendResult(items=(item,), generation=self._source_gen.value)
+
+    # ---- knowledge_search ---------------------------------------------------
+
+    def _knowledge_search(self, args: KnowledgeSearchArgs) -> BackendResult:
+        """One item per hit, best first. The text is reference material, not evidence about any binary."""
+        if self._catalog is None:
+            raise RefusedError(ErrorCategory.UNSUPPORTED_CAPABILITY, "knowledge_search is not available")
+        try:
+            results = self._catalog.search(args.query, args.limit)
+        except RegistryError as invalid:
+            raise RefusedError(ErrorCategory.INVALID_REQUEST, str(invalid)) from invalid
+        if not results.hits:
+            return BackendResult(
+                items=(BackendItem(label="knowledge:none", text=f"No matches for: {', '.join(results.words)}", channel="host"),),
+                generation=self._ledger_gen.value,
+            )
+        items = tuple(
+            BackendItem(
+                label=f"{hit.rank}. {hit.title}"[:256],
+                text=f"{hit.uri} [{hit.kind}] (blake3 {hit.digest[:12]}, ~{hit.tokens} tokens; "
+                     f"{results.total} match(es) in all)" + (f"\n{hit.snippet}" if hit.snippet else ""),
+                channel="host",
+            )
+            for hit in results.hits
+        )
+        return BackendResult(items=items, generation=self._ledger_gen.value)
 
     # ---- scan_hotspots ------------------------------------------------------
 
@@ -457,7 +498,7 @@ class EvidenceEngine:
                 )
             return FragmentProof(
                 kind="fragment", hash=sent.digest, label=sent.label, capability=sent.capability,
-                generation=sent.generation,
+                generation=sent.generation, source=sent.source,
             )
         info = lookup.receipt(ref.receipt_id)
         if info is None:
@@ -492,7 +533,7 @@ class EvidenceEngine:
             if isinstance(args, RecordFactArgs):
                 ledger = await self._ledger(call.session_id, args.episode, create=True)
                 proofs = self._need_verified(self._proofs(args.evidence, call.lookup))
-                event = ledger.fact(args.claim, proofs)
+                event = ledger.fact(args.claim, proofs, binaries=args.binaries)
                 await self._commit(call, args.episode, ledger, [event])
                 return self._ack(f"recorded confirmed fact {event.id} ({_proof_words(proofs)})")
             if isinstance(args, RecordHypothesisArgs):
@@ -680,7 +721,9 @@ def _proof_words(proofs: Sequence[Proof]) -> str:
 def _entry_item(entry: Entry) -> BackendItem:
     if isinstance(entry, FactView):
         origin = entry.origin + (f" from {entry.promoted_from}" if entry.promoted_from else "")
-        return _item(entry.id, f"CONFIRMED FACT {entry.id} [{origin}] #{entry.seq}\nclaim: {entry.claim}\nproof: {_proof_words(entry.proofs)}")
+        names = ", ".join(f"{b.name} (sha256 {b.sha256[:12]})" for b in entry.binaries)
+        about = f"\nbinaries: {names}" if names else ""
+        return _item(entry.id, f"CONFIRMED FACT {entry.id} [{origin}] #{entry.seq}\nclaim: {entry.claim}{about}\nproof: {_proof_words(entry.proofs)}")
     if isinstance(entry, HypothesisView):
         lines = [f"HYPOTHESIS {entry.id} [{entry.status}] #{entry.seq} (unverified)", f"claim: {entry.claim}"]
         for i, req in enumerate(entry.requirements):

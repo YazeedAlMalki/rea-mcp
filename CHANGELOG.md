@@ -2,6 +2,57 @@
 
 All notable changes to rea-mcp. The version is declared once, in `pyproject.toml`.
 
+## Unreleased (Phase 13)
+
+### Added
+- `knowledge_search` (`rea_query`, read-only, always on): `query` (1-200 characters) and `limit` (1-10, default 5) return
+  the best matching playbooks, built-in notes and corpus documents, one result per hit with its `rea://` address, kind,
+  hash, size and a snippet. Results are reference text, not evidence: a fact cannot cite one (like `scan_hotspots`).
+  Search words go through the same code as `rea://search/{query}`, so quotes, `AND`/`OR`/`NEAR`, `*` and `-` in the query
+  are plain words and never an error.
+- `rea-mcp-doctor` checks that `knowledge_search` answers (FTS5 present; `evidence-review` in the top 3 for a fixed query).
+- `rea_bench run --agent rea-mcp` takes `--knowledge-dir` (or `REA_KNOWLEDGE_DIR`): the server then gets that corpus and
+  may read inside it. Without it the environment is as before. Never run yet (OWED).
+
+- Facts about more than one binary: `ledger_record_fact` takes an optional `binaries` list (`name`, 64-hex `sha256`; at
+  most 8, no repeats, no folder in the name). `ledger_list` and `ledger_get` show them. They are the analyst's label and
+  are not verified.
+- A fragment proof from `source_read` of a file now keeps a `source` locator: the path below the allowed root, the BLAKE3 of
+  the whole file as it was read and the lines shown (for the report in 13.5). Decompiler text has none.
+- Both new fields are left out of the stored JSON when empty, so the hash of every line written before Phase 13 is
+  unchanged: `tests/data/journal_pre_phase13.jsonl`, written by the Phase 12 code, loads, verifies to its recorded head
+  and can be appended to. A journal that uses the new fields cannot be loaded by an earlier version.
+
+- `rea-mcp-report --episode E --out DIR [--session ID] [--host-config FILE]`: one ledger episode as `report.md` and an
+  `evidence/` folder of the cited source slices, with relative links only. Facts, hypotheses and gaps are separate
+  sections; each fact lists its binaries with full SHA-256. A cited file is marked `unchanged since recorded`,
+  `changed since recorded` or `source file not found`. A command, not a capability: no change to the tier list or the
+  capability table. It refuses a non-empty output folder, a tampered journal and an ambiguous session, and writes
+  nothing in those cases. Slices are read from the file as it is now (the ledger keeps the file hash, not the text).
+  The report folder and its files are owner-only, a link as `--out` is refused, names are shown in code spans that
+  cannot be closed from inside, and a failed write is cleaned up.
+- A fragment proof records no source when the same text was shown from two different places (the fragment hash is the
+  hash of the text, so naming one file could name the wrong one).
+
+### Changed
+- Search ranking is SQLite FTS5 BM25 (`registry/search_index.py`, in memory, built at start; about 8 s for the 4,058-document
+  corpus) instead of the hand-written term counter. No new dependency: FTS5 ships with Python's `sqlite3` and a test fails
+  if it is missing. Titles count 5x a body word; a playbook's score is multiplied by `PLAYBOOK_BOOST` (1.5). Only a
+  playbook's own description and steps are indexed, not the operating rules all six share. A query is capped at 24 words
+  (was 8) and a document is no longer reduced to its 2,000 most common distinct words (all of its text is searched).
+- `PLAYBOOK_BOOST` was chosen with the 20 test queries in hand: plain BM25 puts 18 of 20 in the top 3 on the real corpus
+  (two playbooks at ranks 4 and 5); every factor from 1.35 to 3.0 gives 20 of 20 on the real corpus, the fixture corpus
+  and with no corpus, and 1.5 sits in that range. It is a tuned number, not a proven one.
+- The 15 reference repositories are pinned: each `RepoSpec` in `bootstrap.py` carries a full 40-character commit sha
+  (the commits installed and audited on ym-dell on 2026-11-08), and a spec without one is refused. `rea-mcp-bootstrap`
+  no longer clones a branch head: it runs `git init`, fetches that one commit (`--depth 1`) and checks it out, then
+  refuses the repository unless `HEAD` is the pinned commit. A branch that moves upstream changes nothing that gets
+  installed; a commit that upstream no longer serves fails and installs nothing. Moving a pin is a reviewed edit.
+- Existing tests changed for it, in `tests/test_phase5.py`: the fake git now answers `init`, `fetch` and `checkout`
+  instead of `clone`; `test_clone_argv_is_hardened_and_env_has_no_secrets` became `test_git_environment_has_no_secrets`
+  (its argument checks moved to `test_the_fetch_commands_ask_for_the_pinned_commit_and_nothing_else`); the repository
+  list test compares slugs; the provenance check compares the recorded commits with the pins.
+
 ## Unreleased (Phase 12)
 
 ### Added

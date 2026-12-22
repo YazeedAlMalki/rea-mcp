@@ -406,6 +406,15 @@ async def smoke_test(env: Mapping[str, str]) -> tuple[Check, ...]:
         summary = await client.call_tool("rea_query", {"args": {"capability": "ledger_summary"}})
         response = ToolResponse.model_validate_json(_text(summary.content))
         checks.append(Check("evidence engine (ledger_summary)", response.status == "ok", response.status))
+        searched = await client.call_tool("rea_query", {"args": {
+            "capability": "knowledge_search", "query": "review the evidence ledger and promote hypotheses", "limit": 3,
+        }})
+        answer = ToolResponse.model_validate_json(_text(searched.content))
+        ranked = "\n".join(f.text for f in answer.fragments)
+        checks.append(Check(
+            "knowledge search", answer.status == "ok" and "rea://prompts/evidence-review" in ranked,
+            "FTS5 (BM25) answers; evidence-review is among the top 3" if answer.status == "ok" else f"no answer: {answer.status}",
+        ))
         prompts = await client.list_prompts()
         playbook = await client.read_resource("rea://prompts/triage-binary")
         playbook_text = playbook.contents[0].text if playbook.contents and hasattr(playbook.contents[0], "text") else ""

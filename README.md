@@ -62,6 +62,7 @@ Differences from Linux:
 | `rea-mcp-doctor [--host-config FILE]` | Read-only live diagnostics. |
 | `rea-mcp-convert-txt PATH...` | Converts `.txt` notes to Markdown, in place. |
 | `rea-mcp-register --host-config FILE --config FILE` | Adds the `rea` server to an MCP client's config (Claude Desktop, `.mcp.json`...) without touching its other servers. Backs the file up to `<file>.bak` first. |
+| `rea-mcp-report --episode E --out DIR` | Writes one ledger episode as `report.md` plus the cited slices in `evidence/`. Read-only on the ledger and the sources. |
 
 ### `rea-mcp-bootstrap`
 
@@ -71,7 +72,7 @@ rea-mcp-bootstrap --workspace ~/workspace/rea-data [--convert-txt] [--only REPO 
 ```
 
 1. Creates `targets/`, `knowledge/` and `ledger/` private to you (mode `0700`; on Windows an owner-only ACL).
-2. Shallow-clones the 15 reference repositories into `knowledge/`, skipping any that already exist. Clones run
+2. Fetches the 15 reference repositories into `knowledge/` at their pinned commits (one shallow fetch of that sha each; a repository is refused unless it checks out exactly the pin), skipping any that already exist. Clones run
    with hooks, symlinks, submodules, credentials and non-HTTPS protocols disabled, into a private staging folder
    that is moved into place only after cleaning. Cleaning removes `.git`, hidden folders, symlinks and every
    file that is not Markdown or text.
@@ -117,6 +118,31 @@ disk, and be sealed from the host and the network. Any network adapter, shared f
 sharing, USB or remote display fails the check and is named, as does any serial port other than the one on the
 pipe `\\.\pipe\rea-vm` (COM1, server mode). On Windows it also fails while the Windows hypervisor is on, because
 VirtualBox then froze the evaluation guest (see `docs/vm-setup.md`). Without `REA_VM_NAME`, `--vm` fails and says so.
+
+### `rea-mcp-report`
+
+```
+rea-mcp-report --episode main --out DIR [--session ID] [--host-config FILE]
+```
+
+Reads the episode's journal from `REA_LEDGER_DIR` (the same settings as the server, or from `--host-config`),
+verifies its hash chain, and writes `DIR/report.md` and `DIR/evidence/<fragment>.md`. It is a command, not a tool,
+so the server gains no way to write. The report keeps confirmed facts, hypotheses and gaps in separate sections, lists
+the binaries each fact names with their full SHA-256, and links each cited source slice with relative links only.
+
+- **Changed sources:** the ledger keeps a source file's path below the allowed root and the hash of the whole file,
+  not its text, so each slice is read from the file as it is now. The report says `unchanged since recorded` when the
+  hash still matches, `changed since recorded` (the slice is then marked as not the cited text) when it does not,
+  and `source file not found` when the file is gone. A fact from a receipt, an import, a range or decompiler text
+  has no slice and the report says so.
+- **Refused:** an output folder that already holds anything (nothing is overwritten and a second run needs a new
+  folder), a tampered or unreadable journal, an episode with no ledger, or several sessions for one episode without
+  `--session`. Nothing is written in any of these cases.
+- **Redaction:** with `REA_REDACT_ARTIFACTS=on` secret-shaped strings in slices are masked, as in the tools; host
+  paths and environment secrets are always scrubbed from claims. The slices are read from your own files, so the
+  folder and every file in it are made owner-only (like the ledger); a link given as `--out` is refused. If a write
+  fails part-way, what the command made is removed again. A text that was read from two different places has no
+  recorded source, so the report says "no source file recorded" for it rather than naming the wrong file.
 
 ### `rea-mcp-convert-txt`
 
@@ -173,7 +199,7 @@ Bad settings stop startup with a message on stderr; unrecognized `REA_*` names p
 | Tool | Tier | Capabilities | Approval |
 |---|---|---|---|
 | `rea_capabilities` | n/a | Lists every capability, its tier and whether it is enabled now. Takes no arguments; call it first. | none |
-| `rea_query` | read-only (42) | `decompile`, `disasm`, `xrefs_to`, `xrefs_from`, `callees`, `basic_blocks`, `stack_frame`, `function_info`, `callgraph`, `read_struct`, `signature_match`, `list_*`, `search_functions`, `find_regex`, `find_bytes`, `get_bytes`, triage (`file_identify`, `pe_elf_info`, `entropy_map`, `capa_scan`, `floss_strings`, `yara_scan`), managed targets (`dotnet_types`, `apk_info`), dynamic analysis (`debug_registers`, `debug_memory`, `debug_stack`, `debug_modules`, `debug_trace`; need `REA_VM_NAME` and a running debug session), `scan_hotspots`, `source_outline`, `source_read`, `ledger_list`, `ledger_get`, `ledger_summary` | none |
+| `rea_query` | read-only (43) | `decompile`, `disasm`, `xrefs_to`, `xrefs_from`, `callees`, `basic_blocks`, `stack_frame`, `function_info`, `callgraph`, `read_struct`, `signature_match`, `list_*`, `search_functions`, `find_regex`, `find_bytes`, `get_bytes`, triage (`file_identify`, `pe_elf_info`, `entropy_map`, `capa_scan`, `floss_strings`, `yara_scan`), managed targets (`dotnet_types`, `apk_info`), dynamic analysis (`debug_registers`, `debug_memory`, `debug_stack`, `debug_modules`, `debug_trace`; need `REA_VM_NAME` and a running debug session), `scan_hotspots`, `source_outline`, `source_read`, `knowledge_search`, `ledger_list`, `ledger_get`, `ledger_summary` | none |
 | `rea_mutate` | mutate-safe (27) | Evidence ledger: `ledger_record_fact`, `ledger_record_hypothesis`, `ledger_promote`, `ledger_refute`, `ledger_declare_gap`, `ledger_close_gap`, `import_sarif`. Database edits: `rename_symbol`, `rename_variable`, `set_comment`, `set_type`, `set_function_prototype`, `set_variable_type`, `declare_type`, `add_bookmark`, `define_function`, `define_code`, `undefine`, `declare_stack_var`, `delete_stack_var`, `open_database`, `close_database`. Managed targets (write a new job folder on disk, not a database; need `REA_EXTRACT_DIR`): `app_extract`, `dotnet_decompile`, `jvm_decompile`, `apk_resources`, `wasm_text` | ledger: none; database edits: user, once per session |
 | `rea_privileged` | privileged (6) | `script_eval` (rootless Podman sandbox); `patch_bytes`, `patch_asm`, `save_database` (headless Ghidra: the sandbox's copy, saved as a new file); `debugger_control` and `write_memory` (the debugger VM, Phase 12: they run the target only inside the sealed VM; need `REA_VM_NAME`) | hard-disabled until the operator enables each one |
 
@@ -183,7 +209,15 @@ The tiers above list every capability the protocol knows. This table is what `re
 supported setup: the sandbox (`REA_GHIDRA_HEADLESS=on`: headless Ghidra and triage, see "Headless Ghidra" and
 "Triage") and GhidraMCP 2.0, plus the built-in evidence engine. The sandbox alone, with the Ghidra GUI closed,
 enables the same set. A test (`tests/test_capability_table.py`) keeps it in step with the code.
-Totals: **58 enabled, 3 disabled until allow-listed, 1 off by default, 1 off until rules are set, 5 off until an extract folder is set, 7 off until a VM is set.**
+Facts about more than one binary: `ledger_record_fact` takes an optional `binaries` list (up to 8 entries, each a file
+`name` and the lower-case 64-character `sha256` of its bytes), so one fact can say that `app.exe` and `plugin.dll` agree.
+The list is the analyst's own label, like an address range: the server does not hold the files and does not check the
+hashes, and a fact still needs a verified fragment, receipt or import. A fragment proof from `source_read` of a file
+also keeps where its text came from (the path below the allowed root, the BLAKE3 of the whole file as read, and the
+lines), so a report can later tell whether that file has changed. Both are left out of the stored journal when empty, so
+a journal written by an earlier version still loads and verifies; an earlier version cannot load a journal that has them.
+
+Totals: **59 enabled, 3 disabled until allow-listed, 1 off by default, 1 off until rules are set, 5 off until an extract folder is set, 7 off until a VM is set.**
 The IDA Pro / IDA Free adapters are frozen (kept in the code, not tested or documented as working); nothing in
 this table needs them.
 
@@ -220,6 +254,7 @@ this table needs them.
 | `scan_hotspots` | read-only | enabled |
 | `source_outline` | read-only | enabled |
 | `source_read` | read-only | enabled |
+| `knowledge_search` | read-only | enabled |
 | `list_databases` | read-only | enabled |
 | `callees` | read-only | enabled |
 | `basic_blocks` | read-only | enabled |

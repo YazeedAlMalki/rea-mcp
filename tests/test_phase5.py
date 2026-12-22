@@ -65,6 +65,7 @@ class FakeCommands:
         info_ok: bool = True,
     ) -> None:
         self.calls: list[tuple[str, ...]] = []
+        self.fetched: dict[str, tuple[str, str]] = {}
         self.envs: list[Mapping[str, str] | None] = []
         self.fail_clone = tuple(fail_clone)
         self.rootless = rootless
@@ -83,13 +84,22 @@ class FakeCommands:
         return CommandResult(127, "", "command not found")
 
     def _git(self, call: tuple[str, ...]) -> CommandResult:
-        if "clone" in call:
-            url, destination = call[-2], Path(call[-1])
-            if any(url.endswith(f"/{slug}.git") for slug in self.fail_clone):
-                return CommandResult(128, "", "fatal: repository not found\nhint: x")
+        if "init" in call:
+            destination = Path(call[-1])
             destination.mkdir(parents=True)
             (destination / ".git").mkdir()
             (destination / ".git" / "config").write_text("[core]\n")
+            return CommandResult(0, "", "")
+        staging = call[call.index("-C") + 1] if "-C" in call else ""
+        if "fetch" in call:
+            url, sha = call[-2], call[-1]
+            if any(url.endswith(f"/{slug}.git") for slug in self.fail_clone):
+                return CommandResult(128, "", "fatal: repository not found\nhint: x")
+            self.fetched[staging] = (url, sha)
+            return CommandResult(0, "", "")
+        if "checkout" in call:
+            url, _ = self.fetched[staging]
+            destination = Path(staging)
             (destination / "README.md").write_text(f"# {url}\n\nreverse engineering notes\n")
             (destination / "notes").mkdir()
             (destination / "notes" / "case.txt").write_text("a case study\n")
@@ -105,7 +115,7 @@ class FakeCommands:
             (destination / ".github" / "ci.md").write_text("hidden\n")
             return CommandResult(0, "", "")
         if "rev-parse" in call:
-            return CommandResult(0, "a" * 40 + "\n", "")
+            return CommandResult(0, self.fetched[call[call.index("-C") + 1]][1] + "\n", "")
         return CommandResult(1, "", "unexpected git call")
 
     def _podman(self, call: tuple[str, ...]) -> CommandResult:
@@ -118,7 +128,7 @@ class FakeCommands:
         return CommandResult(1, "", "unexpected podman call")
 
     def clones(self) -> list[tuple[str, ...]]:
-        return [c for c in self.calls if "clone" in c]
+        return [c for c in self.calls if "fetch" in c]
 
 
 def which_with(*present: str) -> Callable[[str], str | None]:
@@ -164,7 +174,7 @@ def run_main(
 
 def test_fifteen_repositories_with_unique_directories() -> None:
     assert len(bootstrap.REPOSITORIES) == 15
-    assert RepoSpec("JoasASantos", "REA-Prompts") in bootstrap.REPOSITORIES
+    assert "JoasASantos/REA-Prompts" in {r.slug for r in bootstrap.REPOSITORIES}
     names = bootstrap.directory_names()
     assert len(set(names.values())) == 15
     assert all("/" not in n and not n.startswith(".") for n in names.values())
@@ -234,13 +244,8 @@ def test_sanitize_keeps_only_regular_markdown_and_text(tmp_path: Path) -> None:
     assert private(root / "docs", 0o700)
 
 
-def test_clone_argv_is_hardened_and_env_has_no_secrets(tmp_path: Path) -> None:
-    argv = bootstrap.clone_argv(GIT, RepoSpec("o", "r"), tmp_path / "dest")
-    joined = " ".join(argv)
-    for flag in ("--depth 1", "--no-tags", "--no-recurse-submodules", "--single-branch", "core.symlinks=false",
-                 "protocol.allow=never", "protocol.https.allow=always", "transfer.fsckObjects=true"):
-        assert flag in joined
-    assert argv[-3:] == ("--", "https://github.com/o/r.git", str(tmp_path / "dest"))
+def test_git_environment_has_no_secrets() -> None:
+    """The hardened git arguments are checked in ``test_phase13_corpus.py`` (the clone became a fetch of one commit)."""
     env = bootstrap.git_environment({
         "PATH": "/bin", "HTTPS_PROXY": "http://127.0.0.1:3128", "GITHUB_TOKEN": "ghp_secret", "GIT_SSH_COMMAND": "evil",
         "AWS_SECRET_ACCESS_KEY": "k", "HOME": "/home/u",
@@ -272,7 +277,8 @@ def test_bootstrap_end_to_end_then_idempotent_rerun(tmp_path: Path) -> None:
     assert not list((ws / "knowledge").glob(".tmp-*"))
     assert all(private(ws / d, 0o700) for d in ("", "targets", "knowledge", "ledger"))
     provenance = json.loads((ws / "bootstrap.json").read_text())
-    assert "a" * 40 in json.dumps(provenance) and private(ws / "bootstrap.json", 0o600)
+    assert {v["commit"] for v in provenance.values()} == {r.commit for r in bootstrap.REPOSITORIES}
+    assert private(ws / "bootstrap.json", 0o600)
     assert any("indexed OK: 30 documents in 15 categories" in line for line in lines)
     assert any("txt         15 converted to Markdown, 30 dropped as boilerplate, 0 dropped as empty, 30 rejected, 0 failed" in line for line in lines)
     assert any("audit OK" in line for line in lines)
@@ -321,10 +327,8 @@ def test_stale_staging_directories_are_removed(tmp_path: Path) -> None:
 def test_repository_without_text_files_fails_closed(tmp_path: Path) -> None:
     class BinaryOnly(FakeCommands):
         def _git(self, call: tuple[str, ...]) -> CommandResult:
-            if "clone" in call:
-                dest = Path(call[-1])
-                dest.mkdir(parents=True)
-                (dest / "a.bin").write_bytes(b"\0")
+            if "checkout" in call:
+                (Path(call[call.index("-C") + 1]) / "a.bin").write_bytes(b"\0")
                 return CommandResult(0, "", "")
             return super()._git(call)
 
@@ -1407,7 +1411,9 @@ def test_readme_documents_every_env_var_tool_and_command() -> None:
         for line in (ROOT / "pyproject.toml").read_text().split("[project.scripts]")[1].split("[", 1)[0].splitlines()
         if "=" in line
     }
-    assert scripts == {"rea-mcp", "rea-mcp-bootstrap", "rea-mcp-doctor", "rea-mcp-convert-txt", "rea-mcp-register"}
+    assert scripts == {
+        "rea-mcp", "rea-mcp-bootstrap", "rea-mcp-doctor", "rea-mcp-convert-txt", "rea-mcp-register", "rea-mcp-report",
+    }
     skill = (ROOT / "skills" / "rea-mcp" / "SKILL.md").read_text(encoding="utf-8")
     for command in scripts:
         assert f"`{command}" in readme, command

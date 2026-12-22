@@ -6,7 +6,7 @@ What it does, in order:
 
 1. Creates ``targets/``, ``knowledge/`` and ``ledger/`` under the workspace, all private (mode ``0700``;
    on Windows a protected DACL that grants the current user only).
-2. Shallow-clones the reference repositories into ``knowledge/`` (skipping any already present), then
+2. Fetches each reference repository at its pinned commit (one shallow fetch of that sha) into ``knowledge/`` (skipping any already present), then
    strips everything the registry does not read: ``.git``, hidden directories, symlinks, and every file
    that is not Markdown or plain text. Plain-text notes are converted to Markdown and boilerplate text
    files (``requirements.txt``, ``LICENSE.txt``...) are dropped (see ``registry/txt_converter.py``), so
@@ -27,6 +27,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import secrets
 import shutil
 import stat
@@ -79,10 +80,20 @@ _PASSTHROUGH_ENV: Final = (
 )  # deliberately no tokens, no SSH agent, no credential helpers
 
 
+_COMMIT_SHA: Final = re.compile(r"[0-9a-f]{40}")
+
+
 @dataclass(frozen=True, slots=True)
 class RepoSpec:
+    """One reference repository, fixed to one reviewed commit: a branch that moves upstream changes nothing here."""
+
     owner: str
     name: str
+    commit: str
+
+    def __post_init__(self) -> None:
+        if _COMMIT_SHA.fullmatch(self.commit) is None:
+            raise ValueError(f"{self.owner}/{self.name}: commit must be a full 40-character lowercase sha, got {self.commit!r}")
 
     @property
     def slug(self) -> str:
@@ -93,25 +104,24 @@ class RepoSpec:
         return f"https://github.com/{self.owner}/{self.name}.git"
 
 
-REPOSITORIES: Final[tuple[RepoSpec, ...]] = tuple(
-    RepoSpec(*slug.split("/", 1))
-    for slug in (
-        "JoasASantos/REA-Prompts",
-        "reacher-z/Awesome-REA",
-        "morluto/awesome-reverse-engineering",
-        "bbylw/rea-cn",
-        "AIshihzong/awesome-reverse-engineer-anything",
-        "N0zoM1z0/touhou-reverse-engineering",
-        "sqwu/rea-gems",
-        "miles990/rea-case-rankings",
-        "DiscoverBox/awesome-ai-reverse-engineering",
-        "kaixinbaba/awesome-rea",
-        "zhuyansen/awesome-ai-reverse-engineering",
-        "songshikang0111/awesome-REA-cases",
-        "heaven-hm/awesome-reverse-engineered-games",
-        "aicodeking/leanrea",
-        "Fanqi89/dsh-rea",
-    )
+# Reviewed commits: the ones installed and audited on ym-dell on 2026-11-08 (bootstrap.json), re-fetched and re-checked in Phase 13.
+# To move a pin: review the upstream diff, change the sha here, and say why in CHANGELOG.md.
+REPOSITORIES: Final[tuple[RepoSpec, ...]] = (
+    RepoSpec("JoasASantos", "REA-Prompts", "9756618f25af1920c8965f8969820eed22247936"),
+    RepoSpec("reacher-z", "Awesome-REA", "0925fcb8a4fe7d4223f97ff754bcc255d724953e"),
+    RepoSpec("morluto", "awesome-reverse-engineering", "36167d66fe97f6d27c4c69c4fde0e6c206000f44"),
+    RepoSpec("bbylw", "rea-cn", "e8fda7a778081bed8b377b888defffb723310dbd"),
+    RepoSpec("AIshihzong", "awesome-reverse-engineer-anything", "3e74bb397ee3a0352f851343ceafdd67f0906f32"),
+    RepoSpec("N0zoM1z0", "touhou-reverse-engineering", "9e3fe9115c3210f78d8539832771d3e31a2eb527"),
+    RepoSpec("sqwu", "rea-gems", "70aa4ff589024c231c51682aa29cf8836ddab285"),
+    RepoSpec("miles990", "rea-case-rankings", "9a105b54bb31326ef9854c2c013a28b92e8cf76b"),
+    RepoSpec("DiscoverBox", "awesome-ai-reverse-engineering", "31058ba4a97ea202c94a9a642c04252b4c165b32"),
+    RepoSpec("kaixinbaba", "awesome-rea", "9b887edacc4eddb5ae4ecc09556e49a66f7cb5bd"),
+    RepoSpec("zhuyansen", "awesome-ai-reverse-engineering", "a8541fee550bcd6c51b7e7d13b42b4b25bfd4b47"),
+    RepoSpec("songshikang0111", "awesome-REA-cases", "aba4ce1223df53cecc78affa5b552bf0896cda61"),
+    RepoSpec("heaven-hm", "awesome-reverse-engineered-games", "28ad6dcb47a22c3a701eb133d0a5a979419591be"),
+    RepoSpec("aicodeking", "leanrea", "09ba4aa0217f82cd880f855a60b877f59f39b22b"),
+    RepoSpec("Fanqi89", "dsh-rea", "5769b4e55246787cb7c09025725db8e34db93e81"),
 )
 
 
@@ -177,9 +187,10 @@ def git_environment(source: Mapping[str, str]) -> dict[str, str]:
     return env
 
 
-def clone_argv(git: str, repo: RepoSpec, destination: Path) -> tuple[str, ...]:
+def _hardened(git: str, directory: Path | None) -> tuple[str, ...]:
+    where = () if directory is None else ("-C", str(directory))
     return (
-        git,
+        git, *where,
         "-c", "core.symlinks=false",
         "-c", f"core.hooksPath={os.devnull}",
         "-c", "init.templateDir=",
@@ -187,8 +198,18 @@ def clone_argv(git: str, repo: RepoSpec, destination: Path) -> tuple[str, ...]:
         "-c", "protocol.allow=never",
         "-c", "protocol.https.allow=always",
         "-c", "transfer.fsckObjects=true",
-        "clone", "--depth", "1", "--single-branch", "--no-tags", "--no-recurse-submodules", "--quiet",
-        "--", repo.url, str(destination),
+    )
+
+
+def fetch_argvs(git: str, repo: RepoSpec, destination: Path) -> tuple[tuple[str, ...], ...]:
+    """The three git steps that put exactly ``repo.commit`` in ``destination``: init, fetch that one commit, check it out."""
+    return (
+        (*_hardened(git, None), "init", "--quiet", str(destination)),
+        (
+            *_hardened(git, destination), "fetch", "--depth", "1", "--no-tags", "--no-recurse-submodules", "--quiet",
+            "--", repo.url, repo.commit,
+        ),
+        (*_hardened(git, destination), "checkout", "--quiet", "--detach", "FETCH_HEAD"),
     )
 
 
@@ -300,6 +321,10 @@ class RepoOutcome:
     tally: Tally = Tally()
 
 
+def _step_name(step: Sequence[str]) -> str:
+    return next((word for word in step if word in {"init", "fetch", "checkout"}), "command")
+
+
 def acquire(
     repo: RepoSpec, directory: str, knowledge: Path, git: str, commands: CommandRunner, env: Mapping[str, str]
 ) -> RepoOutcome:
@@ -308,11 +333,14 @@ def acquire(
         return RepoOutcome(repo, directory, "skipped", "already present")
     staging = knowledge / f".tmp-{secrets.token_hex(6)}"
     try:
-        cloned = commands.run(clone_argv(git, repo, staging), env=env, timeout_s=CLONE_TIMEOUT_S)
-        if cloned.returncode != 0:
-            return RepoOutcome(repo, directory, "failed", f"git clone failed: {_first_line(cloned.stderr)}")
+        for step in fetch_argvs(git, repo, staging):
+            done = commands.run(step, env=env, timeout_s=CLONE_TIMEOUT_S)
+            if done.returncode != 0:
+                return RepoOutcome(repo, directory, "failed", f"git {_step_name(step)} failed: {_first_line(done.stderr)}")
         head = commands.run((git, "-C", str(staging), "rev-parse", "HEAD"), env=env, timeout_s=PROBE_TIMEOUT_S)
         commit = head.stdout.strip() if head.returncode == 0 else ""
+        if commit != repo.commit:
+            return RepoOutcome(repo, directory, "failed", f"checked out {commit[:12] or 'nothing'}, not the pinned {repo.commit[:12]}")
         tally = sanitize_tree(staging)
         kept = tally.markdown_kept
         if kept == 0:
@@ -323,7 +351,7 @@ def acquire(
         note = f"{kept} files"
         if tally.converted or tally.boilerplate:
             note += f" ({tally.converted} txt converted, {tally.boilerplate} boilerplate dropped)"
-        return RepoOutcome(repo, directory, "cloned", note, kept, commit[:40], tally)
+        return RepoOutcome(repo, directory, "cloned", note, kept, commit, tally)
     finally:
         rmtree_force(staging)
 

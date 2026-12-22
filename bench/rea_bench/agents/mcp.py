@@ -37,7 +37,7 @@ class McpServer:
         return {"command": str(self.command), "args": list(self.args), "env": self.env(folders)}
 
 
-def _rea_env(folders: RunFolders) -> dict[str, str]:
+def _rea_env(folders: RunFolders, knowledge_dir: Path | None = None) -> dict[str, str]:
     """rea-mcp sees only the run's work folder and keeps its ledger in the run's temp folder.
 
     Headless Ghidra is on; database edits are approved without asking (a headless run cannot answer the consent
@@ -51,6 +51,9 @@ def _rea_env(folders: RunFolders) -> dict[str, str]:
         "REA_EXTRACT_DIR": str(folders.work / "extracted"),
         "REA_AUTO_GRANT_MUTATE": "1",
     }
+    if knowledge_dir is not None:  # Phase 13: the corpus for ``knowledge_search``; it has to lie inside an allowed root
+        env["REA_KNOWLEDGE_DIR"] = str(knowledge_dir)
+        env["REA_ALLOWED_ROOTS"] = os.pathsep.join((env["REA_ALLOWED_ROOTS"], str(knowledge_dir)))
     return env | _debugger_env(folders)
 
 
@@ -73,9 +76,12 @@ def _debugger_env(folders: RunFolders) -> dict[str, str]:
     return env
 
 
-def rea_mcp_server(executable: Path) -> McpServer:
-    """rea-mcp's stdio server (the rea-mcp executable of an installed rea-mcp)."""
-    return McpServer(agent="rea-mcp", name="rea", command=executable, env=_rea_env)
+def rea_mcp_server(executable: Path, knowledge_dir: Path | None = None) -> McpServer:
+    """rea-mcp's stdio server (the rea-mcp executable of an installed rea-mcp).
+
+    ``knowledge_dir`` is the operator's corpus folder (Markdown only); with it the server's ``knowledge_search`` also
+    covers the reference repositories. Without it only the built-in playbooks and notes are searched."""
+    return McpServer(agent="rea-mcp", name="rea", command=executable, env=lambda folders: _rea_env(folders, knowledge_dir))
 
 
 def ghidramcp_server(python: Path, bridge: Path, url: str) -> McpServer:
