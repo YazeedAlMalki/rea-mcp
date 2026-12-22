@@ -1,0 +1,143 @@
+[
+  {
+    "id": "q01",
+    "query": "I just got a native executable open in the disassembler and need to get oriented - segments, imports, strings and entry points",
+    "expected_uris": [
+      "rea://prompts/triage-binary"
+    ]
+  },
+  {
+    "id": "q02",
+    "query": "how do I find the interesting functions in a program by looking at what it imports and which strings it uses",
+    "expected_uris": [
+      "rea://prompts/triage-binary"
+    ]
+  },
+  {
+    "id": "q03",
+    "query": "what should I check to tell whether an executable is packed before I start reading its code",
+    "expected_uris": [
+      "rea://prompts/first-five-minutes",
+      "rea://prompts/triage-binary"
+    ]
+  },
+  {
+    "id": "q04",
+    "query": "a first pass over a binary - what is it, what does it call, and where is the code worth reading",
+    "expected_uris": [
+      "rea://prompts/triage-binary"
+    ]
+  },
+  {
+    "id": "q05",
+    "query": "identify an unknown file with Detect It Easy and an entropy map before opening it in a disassembler",
+    "expected_uris": [
+      "rea://prompts/first-five-minutes"
+    ]
+  },
+  {
+    "id": "q06",
+    "query": "which behaviours does this malware sample have, with ATT&CK ids from capa",
+    "expected_uris": [
+      "rea://prompts/first-five-minutes"
+    ]
+  },
+  {
+    "id": "q07",
+    "query": "recover obfuscated, stack and decoded strings from a sample using FLOSS",
+    "expected_uris": [
+      "rea://prompts/first-five-minutes"
+    ]
+  },
+  {
+    "id": "q08",
+    "query": "find AES or other encryption routines and any hard-coded keys in a binary",
+    "expected_uris": [
+      "rea://prompts/crypto-audit"
+    ]
+  },
+  {
+    "id": "q09",
+    "query": "how do I check for nonce reuse, ECB mode and unauthenticated encryption in a program",
+    "expected_uris": [
+      "rea://prompts/crypto-audit"
+    ]
+  },
+  {
+    "id": "q10",
+    "query": "locate S-box and round constants in a binary to identify which cipher it uses",
+    "expected_uris": [
+      "rea://prompts/crypto-audit"
+    ]
+  },
+  {
+    "id": "q11",
+    "query": "recover the message format of a network protocol from the function that handles received data",
+    "expected_uris": [
+      "rea://prompts/protocol-reconstruction"
+    ]
+  },
+  {
+    "id": "q12",
+    "query": "reverse engineer a proprietary file format - field offsets, sizes, endianness and validation",
+    "expected_uris": [
+      "rea://prompts/protocol-reconstruction"
+    ]
+  },
+  {
+    "id": "q13",
+    "query": "work out the state machine of a client and server protocol from its handlers",
+    "expected_uris": [
+      "rea://prompts/protocol-reconstruction"
+    ]
+  },
+  {
+    "id": "q14",
+    "query": "find dangerous sinks such as unbounded copies and trace them back to attacker controlled input",
+    "expected_uris": [
+      "rea://prompts/vulnerability-surface-audit"
+    ]
+  },
+  {
+    "id": "q15",
+    "query": "audit a source tree for security hotspots and import SARIF findings from another scanner",
+    "expected_uris": [
+      "rea://prompts/vulnerability-surface-audit"
+    ]
+  },
+  {
+    "id": "q16",
+    "query": "which input sources can reach a command execution call or a buffer overflow candidate",
+    "expected_uris": [
+      "rea://prompts/vulnerability-surface-audit"
+    ]
+  },
+  {
+    "id": "q17",
+    "query": "review my ledger - which hypotheses can be promoted, which refuted and which gaps are still open",
+    "expected_uris": [
+      "rea://prompts/evidence-review"
+    ]
+  },
+  {
+    "id": "q18",
+    "query": "check that the evidence cited for each confirmed fact is still valid after the database changed",
+    "expected_uris": [
+      "rea://prompts/evidence-review"
+    ]
+  },
+  {
+    "id": "q19",
+    "query": "audit an analysis in progress and downgrade claims that have no evidence behind them",
+    "expected_uris": [
+      "rea://prompts/evidence-review"
+    ]
+  },
+  {
+    "id": "q20",
+    "query": "how do I keep facts apart from guesses in my notes and close the gaps properly",
+    "expected_uris": [
+      "rea://prompts/evidence-review"
+    ]
+  }
+]
