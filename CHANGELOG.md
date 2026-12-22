@@ -23,6 +23,13 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   unchanged: `tests/data/journal_pre_phase13.jsonl`, written by the Phase 12 code, loads, verifies to its recorded head
   and can be appended to. A journal that uses the new fields cannot be loaded by an earlier version.
 
+- `rea-mcp-report --episode E --out DIR [--session ID] [--host-config FILE]`: one ledger episode as `report.md` and an
+  `evidence/` folder of the cited source slices, with relative links only. Facts, hypotheses and gaps are separate
+  sections; each fact lists its binaries with full SHA-256. A cited file is marked `unchanged since recorded`,
+  `changed since recorded` or `source file not found`. A command, not a capability: no change to the tier list or the
+  capability table. It refuses a non-empty output folder, a tampered journal and an ambiguous session, and writes
+  nothing in those cases. Slices are read from the file as it is now (the ledger keeps the file hash, not the text).
+
 ### Changed
 - Search ranking is SQLite FTS5 BM25 (`registry/search_index.py`, in memory, built at start; about 8 s for the 4,058-document
   corpus) instead of the hand-written term counter. No new dependency: FTS5 ships with Python's `sqlite3` and a test fails

@@ -82,7 +82,7 @@ Run `rea-mcp-bootstrap --workspace ~/workspace/rea-data`: it creates the private
 `ledger/` folders, clones the reference repositories as Markdown, and writes `mcp.host.json` for the host. Then
 open IDA or Ghidra and run `rea-mcp-doctor --host-config ~/workspace/rea-data/mcp.host.json` to see which
 capabilities are live. `rea-mcp-convert-txt <path>` turns stray `.txt` notes into Markdown the registry can index.
-`rea-mcp-register --host-config <mcp.host.json> --config <client config>` adds the server to a client's config
+`rea-mcp-report --episode main --out <new folder>` turns a ledger episode into a Markdown report with the cited slices (the operator runs it; it is not a tool). `rea-mcp-register --host-config <mcp.host.json> --config <client config>` adds the server to a client's config
 without touching its other servers (it backs the file up first). Native Windows is supported; the Podman
 sandbox for `script_eval` is Linux-only.
 

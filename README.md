@@ -62,6 +62,7 @@ Differences from Linux:
 | `rea-mcp-doctor [--host-config FILE]` | Read-only live diagnostics. |
 | `rea-mcp-convert-txt PATH...` | Converts `.txt` notes to Markdown, in place. |
 | `rea-mcp-register --host-config FILE --config FILE` | Adds the `rea` server to an MCP client's config (Claude Desktop, `.mcp.json`...) without touching its other servers. Backs the file up to `<file>.bak` first. |
+| `rea-mcp-report --episode E --out DIR` | Writes one ledger episode as `report.md` plus the cited slices in `evidence/`. Read-only on the ledger and the sources. |
 
 ### `rea-mcp-bootstrap`
 
@@ -117,6 +118,29 @@ disk, and be sealed from the host and the network. Any network adapter, shared f
 sharing, USB or remote display fails the check and is named, as does any serial port other than the one on the
 pipe `\\.\pipe\rea-vm` (COM1, server mode). On Windows it also fails while the Windows hypervisor is on, because
 VirtualBox then froze the evaluation guest (see `docs/vm-setup.md`). Without `REA_VM_NAME`, `--vm` fails and says so.
+
+### `rea-mcp-report`
+
+```
+rea-mcp-report --episode main --out DIR [--session ID] [--host-config FILE]
+```
+
+Reads the episode's journal from `REA_LEDGER_DIR` (the same settings as the server, or from `--host-config`),
+verifies its hash chain, and writes `DIR/report.md` and `DIR/evidence/<fragment>.md`. It is a command, not a tool,
+so the server gains no way to write. The report keeps confirmed facts, hypotheses and gaps in separate sections, lists
+the binaries each fact names with their full SHA-256, and links each cited source slice with relative links only.
+
+- **Changed sources:** the ledger keeps a source file's path below the allowed root and the hash of the whole file,
+  not its text, so each slice is read from the file as it is now. The report says `unchanged since recorded` when the
+  hash still matches, `changed since recorded` (the slice is then marked as not the cited text) when it does not,
+  and `source file not found` when the file is gone. A fact from a receipt, an import, a range or decompiler text
+  has no slice and the report says so.
+- **Refused:** an output folder that already holds anything (nothing is overwritten and a second run needs a new
+  folder), a tampered or unreadable journal, an episode with no ledger, or several sessions for one episode without
+  `--session`. Nothing is written in any of these cases.
+- **Redaction:** with `REA_REDACT_ARTIFACTS=on` secret-shaped strings in slices are masked, as in the tools; host
+  paths and environment secrets are always scrubbed from claims. The slices are read from your own files, so keep the
+  report as private as the sources.
 
 ### `rea-mcp-convert-txt`
 

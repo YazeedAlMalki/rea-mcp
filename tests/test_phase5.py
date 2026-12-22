@@ -1411,7 +1411,9 @@ def test_readme_documents_every_env_var_tool_and_command() -> None:
         for line in (ROOT / "pyproject.toml").read_text().split("[project.scripts]")[1].split("[", 1)[0].splitlines()
         if "=" in line
     }
-    assert scripts == {"rea-mcp", "rea-mcp-bootstrap", "rea-mcp-doctor", "rea-mcp-convert-txt", "rea-mcp-register"}
+    assert scripts == {
+        "rea-mcp", "rea-mcp-bootstrap", "rea-mcp-doctor", "rea-mcp-convert-txt", "rea-mcp-register", "rea-mcp-report",
+    }
     skill = (ROOT / "skills" / "rea-mcp" / "SKILL.md").read_text(encoding="utf-8")
     for command in scripts:
         assert f"`{command}" in readme, command
