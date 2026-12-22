@@ -2,7 +2,8 @@
 
 Branch `phase-12`, from tag `phase-11-provisional` (`ed48fad`). Plan: `docs/plans/rea-mcp-phase-12-plan-2026-12-17.md`.
 Machine: ym-dell (Windows 11 Home, VirtualBox 7.2.24, Windows hypervisor and VBS off as `docs/vm-setup.md` says).
-Last commit: `1b9c4da` (12.8: two Linux CI fixes, the code-review fixes below, this packet). Logs were made on the tree that became this commit.
+Yazeed approved Phase 12 provisionally on 2026-12-22 (Plan D: unmeasured); tag `phase-12-provisional` is the commit that records it.
+Last code commit: `1b9c4da` (12.8: two Linux CI fixes, the code-review fixes below, this packet). Logs were made on the tree that became this commit.
 
 The verification document (`rea-mcp-phases-8-15-verification-2026-12-05.md`) was read from the repo copy in
 `docs/plans/`. Checks below follow its Phase 12 "Verify" list and gates G1-G9.

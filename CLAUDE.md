@@ -142,7 +142,7 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   address is not code (live test uses the PE header at the image base; it failed on the old code). Two Codex review comments were
   fixed: source-map sources `source_read` cannot open (`App.vue`, `App.jsx`, no suffix) are written with `.txt` added, and a
   multibyte name over 255 bytes (`ENAMETOOLONG`) is refused for that file instead of ending the job.
-- **Phase 12 (dynamic analysis, branch `phase-12` from `phase-11-provisional`; plan approved by Yazeed 2026-12-17; built 2026-12-22 on ym-dell; proof packet `docs/proof/phase-12/PROOF.md` waits for his check; no tag yet; unmeasured under Plan D):**
+- **Phase 12 (dynamic analysis, branch `phase-12` from `phase-11-provisional`; plan approved by Yazeed 2026-12-17; built 2026-12-22 on ym-dell; approved by Yazeed 2026-12-22, tag `phase-12-provisional`; proof packet `docs/proof/phase-12/PROOF.md`; unmeasured under Plan D):**
   plan `docs/plans/rea-mcp-phase-12-plan-2026-12-17.md` (his Q3-Q6 answers, T1, T2, A1-A3, R1-R6 and the spike changes S1-S6 are in it). Built in the worktree
   `C:\Users\yazz9\workspace\rea-mcp-phase-12` (no `.venv`: use `..\rea-mcp-phase-10\.venv`, `PYTHONPATH=src` for ad-hoc scripts). Seven capabilities, all off
   until `REA_VM_NAME` names a VM that `rea-mcp-doctor --vm` passes: read-only `debug_registers`, `debug_memory`, `debug_stack`, `debug_modules`,
