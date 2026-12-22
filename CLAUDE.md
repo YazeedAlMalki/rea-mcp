@@ -164,7 +164,12 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   `binaries: [{name, sha256}]` (the analyst's own label) and fragment proofs keep the source path below the root, the whole-file hash and the lines (no source when the same
   text was shown from two places); `rea-mcp-report --episode E --out DIR` writes a Markdown report plus an `evidence/` folder (owner-only; a command, not a tool). Journals written
   before Phase 13 still load and verify. Owed: OWED row 11 (the agent-run report matching a key; a hand-made one for `crackme-01` exists in `rea-data\reports\phase13-handmade`, kept out of the repo because it holds the answer).
-  Measured on ym-dell: `pytest` 1696 passed, 0 failed, 61 skipped; `mypy --strict` clean (148 files, both platforms). Not pushed yet; CI has not run.
+  Measured on ym-dell: `pytest` 1696 passed, 0 failed, 61 skipped; `mypy --strict` clean (148 files, both platforms). CI green on `7ae1bb8` (all four jobs).
+- **Phase 14 (agent ergonomics, branch `phase-14` from `phase-13-provisional`; started 2026-12-22; in progress, not approved):** plan
+  `docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md` section 7. Worktree `C:\Users\yazz9\workspace\rea-mcp-phase-14` (no `.venv`, as in Phase 13). Yazeed's Q9 (2026-12-22):
+  `tools/list` at most 3,000 tokens by `estimate_tokens` (about 9,000 characters). 14.1 built: before = 50,955 characters, 16,985 tokens, 28 input-refusal tests
+  (`scripts/measure_schema.py`). Benchmark runs cannot defer the tool definitions (no ToolSearch under the bench's flags); ordinary Claude Code can
+  (`docs/proof/phase-14/14-1-tool-loading.log`).
 - **OWED.md (`bench/OWED.md`, 2026-12-22): 19 owed, 0 settled.** Rows 1-16 are the original set, 17 (Phase 10 triage tier),
   18 (Phase 11 `rea-mcp` agent sets `REA_EXTRACT_DIR`) and 19 (Phase 12 debugger parts no live test ran) were added by their phases.
 - **What `master` contains (checked 2026-12-18, `docs/notes/master-phase9-merge-2026-12-18.md`):** PR #2 (Phase 9) was merged

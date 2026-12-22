@@ -1,0 +1,35 @@
+Before Phase 14: tests that expect bad input to be refused, listed from the tests of phase-13-provisional.
+$ python scripts/measure_schema.py --invalid-tests tests
+test_arg_coercion.py::test_repair_does_not_weaken_validation_or_tiers
+test_arg_coercion.py::test_the_advertised_example_matches_what_the_server_accepts
+test_phase1.py::test_bad_inputs_rejected
+test_phase1.py::test_budget_bounds_and_utf8_and_hex_address
+test_phase1.py::test_tier_cannot_be_smuggled_through_wrong_facade
+test_phase11_backend.py::test_a_cursor_on_a_writer_is_refused_by_the_schema
+test_phase11_reader.py::test_a_file_of_millions_of_newlines_is_refused_not_indexed
+test_phase11_reader.py::test_a_file_over_32_MiB_is_refused_clearly
+test_phase11_reader.py::test_an_unsupported_suffix_still_lists_what_is_supported
+test_phase11_reader.py::test_outline_of_a_file_over_2_MiB_says_so
+test_phase11_reader.py::test_symbol_read_over_2_MiB_says_use_a_line_range
+test_phase11_wasm.py::test_there_is_no_decompile_mode
+test_phase12_privileged.py::test_start_without_a_target_is_invalid_at_the_router
+test_phase12_privileged.py::test_write_memory_with_space_idb_is_refused_by_the_debugger_backend
+test_phase12_read.py::test_memory_past_the_end_of_the_address_space_is_refused_before_the_guest_is_asked
+test_phase12_read.py::test_rea_query_refuses_a_field_the_schema_does_not_know
+test_phase13_binaries.py::test_bad_binaries_are_refused_before_anything_runs
+test_phase13_knowledge_search.py::test_a_query_of_only_punctuation_is_refused_cleanly
+test_phase13_knowledge_search.py::test_search_operators_in_the_query_do_not_error_through_the_tool
+test_phase2.py::test_new_model_bounds
+test_phase2.py::test_script_eval_inputs_are_fetched_by_the_router_with_read_only_calls
+test_phase2.py::test_structural_edits_are_mutate_safe_grant_gated_and_bump_the_epoch
+test_phase3.py::test_evidence_argument_models_are_strict
+test_phase3.py::test_paths_must_resolve_under_allowed_roots_including_through_symlinks
+test_phase3.py::test_source_read_limits_and_errors
+test_phase3.py::test_unanalyzed_gaps_stay_visible_until_closed_with_evidence
+test_phase4.py::test_protocol_level_errors_and_input_discipline
+test_phase9_headless.py::test_refused_error_reaches_the_caller_with_its_category
+Count: 28 test functions
+
+$ python -m pytest -q <the tests above>
+................................................                         [100%]
+48 passed in 5.05s

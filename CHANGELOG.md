@@ -2,6 +2,15 @@
 
 All notable changes to rea-mcp. The version is declared once, in `pyproject.toml`.
 
+## Unreleased (Phase 14)
+
+### Added
+- `scripts/measure_schema.py` prints the characters and tokens of `tools/list`, per tool and in total, and with
+  `--invalid-tests tests` lists the tests that expect bad input to be refused. Before Phase 14: 50,955 characters,
+  16,985 tokens, 28 tests. The limit for Phase 14 is 3,000 tokens by `estimate_tokens` (about 9,000 characters).
+- `rea_bench report` prints tokens per solved task: the tokens of every scored run, failed ones included, divided by the
+  solved runs. It is `unknown` when nothing was solved or a run has no usage event. The dynamic tier is left out.
+
 ## Unreleased (Phase 13)
 
 ### Added

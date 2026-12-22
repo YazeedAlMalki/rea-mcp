@@ -391,3 +391,33 @@ def test_a_contaminated_dynamic_run_is_counted_on_its_own_and_cost_covers_every_
     assert s.cost_total_usd == pytest.approx((30 * 3 + 3) * 0.25)
     assert s.tokens_total == (30 * 3 + 3) * 20
     assert summarise(core, 30).dynamic_tasks == 0 and summarise(core, 30).dynamic_solved_per_run == ()
+
+
+# --------------------------------------------------------------------------- #
+# Tokens per solved task (Phase 14, OWED row 12)
+# --------------------------------------------------------------------------- #
+
+
+def test_tokens_per_solve_divides_the_tokens_of_every_run_by_the_solved_runs() -> None:
+    s = summarise(_grid([5, 9, 7]), 30)  # 90 runs of 20 tokens, 21 of them solved: failed runs cost tokens too
+    assert s.tokens_per_solve == pytest.approx(90 * 20 / 21)
+
+
+def test_tokens_per_solve_leaves_the_dynamic_tier_out() -> None:
+    core = _grid([5, 9, 7])
+    s = summarise(_with_dynamic(core, ("solved", "solved", "gave_up")), 30)
+    assert s.tokens_per_solve == summarise(core, 30).tokens_per_solve
+
+
+def test_tokens_per_solve_is_unknown_without_a_solve_or_with_a_run_of_unknown_usage() -> None:
+    assert summarise(_grid([0, 0, 0]), 30).tokens_per_solve is None
+    records = _grid([6, 6, 6])
+    records[-1] = _rec("task-29", 3, "gave_up", usage=None)  # its tokens were spent but not recorded
+    assert summarise(records, 30).tokens_per_solve is None
+
+
+def test_cli_report_prints_tokens_per_solved_task(tmp_path: Path) -> None:
+    out = _cli("report", str(_write(tmp_path / "ok", _grid([6, 6, 6]))))
+    assert "Tokens per solved task: 100\n" in out.stdout  # 90 x 20 / 18
+    none = _cli("report", str(_write(tmp_path / "none", _grid([0, 0, 0]))))
+    assert "Tokens per solved task: unknown" in none.stdout
