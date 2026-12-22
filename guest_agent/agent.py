@@ -74,7 +74,7 @@ _REGISTER_PAIR: Final = re.compile(r"\b([a-z][a-z0-9]*)=([0-9a-f`]+)\b")
 _FRAME: Final = re.compile(r"^\s*([0-9a-f]{2,4})\s+([0-9a-f]{8}`[0-9a-f]{8})\s+([0-9a-f]{8}`[0-9a-f]{8})\s+(.+?)\s*$")
 _MODULE: Final = re.compile(r"^\s*([0-9a-f]{8}`[0-9a-f]{8})\s+([0-9a-f]{8}`[0-9a-f]{8})\s+(\S+)")
 _EXITED: Final = re.compile(r"\bexited with code\b", re.IGNORECASE)
-_DUMP_ROW: Final = re.compile(r"^\s*[0-9a-f]{8}`[0-9a-f]{8}\s+((?:[0-9a-f]{2}[ -]){0,15}[0-9a-f]{2})(?:\s|$)")
+_DUMP_ROW: Final = re.compile(r"^\s*(?:\d+:\d+>\s*)*[0-9a-f]{8}`[0-9a-f]{8}\s+((?:[0-9a-f]{2}[ -]){0,15}[0-9a-f]{2})(?:\s|$)")
 
 JsonObject = dict[str, object]
 
@@ -125,7 +125,10 @@ def parse_modules(lines: Iterable[str]) -> list[JsonObject]:
 
 
 def parse_memory(lines: Iterable[str], size: int) -> str:
-    """The bytes of a ``db`` dump as one hex string; an unreadable range (``??``) or a short dump is an error."""
+    """The bytes of a ``db`` dump as one hex string; an unreadable range (``??``) or a short dump is an error.
+
+    cdb reads its commands from a pipe without echoing them, so its prompt (``0:000> ``) stands in front of the first
+    row of the answer; the row pattern skips it."""
     digits: list[str] = []
     for line in lines:
         match = _DUMP_ROW.match(line)

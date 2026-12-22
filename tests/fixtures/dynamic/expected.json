@@ -1,0 +1,11 @@
+{
+  "task_id": "dynamic-01",
+  "binary": "bench/tasks/dynamic-01/dynamic-01.exe",
+  "sha256": "6c8ff786d13d3aa2dfb58367e2e91d783b2f678ffaf6bc228145e1fa6ffeeedc",
+  "preferred_image_base": "0x140000000",
+  "unseal_rva": 4224,
+  "check_rva": 4096,
+  "token_rva": 109328,
+  "token_length": 23,
+  "stdout": "license check: passed"
+}

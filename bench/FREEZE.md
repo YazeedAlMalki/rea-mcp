@@ -206,3 +206,27 @@ e505d84afe940e06b573821e8a78d8a92ceed033df7f2557bc151331da6409e0  sources/realap
 09988954aa52c44a676fc99b62aebd1f324534fff0218120f5f05b8e733f1b9a  sources/realapp-electron/tools/native_ref.py
 bae11c808364d97deb9aa3fa49947da41a8d2a8ded948471fde6c438a370a9e2  sources/realapp-electron/tools/pack_asar.py
 ```
+
+## Added after the freeze (Phase 12, 2026-12-22)
+
+One task was added. Nothing above was changed: the 182-file listing and its hash (`aa10399e…4096`) still hold, and
+`git diff --stat --diff-filter=MD bench-freeze -- bench/tasks bench/prompt_template.md bench/rea_bench/checker.py` is
+still empty (no frozen file was modified or deleted). The only path added there is `bench/tasks/dynamic-01`.
+
+- `dynamic-01` is the one task of the new `dynamic` tier (a value that exists only in memory at run time, found with
+  the debugger VM). It is reported alone and counts toward neither the spread rule nor the G7 median.
+- The check command above now lists 188 files, because it also finds the six below. To check the original 182, leave
+  these out (add `if 'dynamic-01' not in f.as_posix()` to the generator); it then prints `182` and the original hash.
+  With the six included it prints `188` and `ce281525ca3940b2b7e05f9e6185ff8541ca1e1c034252e4723140e1dccd942b`.
+- Public file: `bench/tasks/dynamic-01/dynamic-01.exe`, SHA-256
+  `6c8ff786d13d3aa2dfb58367e2e91d783b2f678ffaf6bc228145e1fa6ffeeedc` (built twice, byte-identical; `rebuild --task
+  dynamic-01` passes). Its card is `bench/tasks/dynamic-01/task.toml`.
+
+```
+76168c9d87c94f0cc7b6ed0ba2a60eb127cf8c7ba2d1d0c18ac933895c995ad2  keys/dynamic-01.json
+62663186e184bd1e76d332b78809731bfb7c99a0177cb86e6f1697b9ef3ece2e  sources/dynamic-01/NOTES.md
+a5264aabde461480933b12386c47e14bc44a24d95e6ae65646ffbffc62f29b76  sources/dynamic-01/blob.h
+7ad8dc328bf19e30ef946ad95606aaf77146973a5e57e3950d72d2c801e6ebbe  sources/dynamic-01/build.ps1
+87bcba1f1bfc468ae96a1488250baf01939776d0461b5fa7c46aac1b3c5764a2  sources/dynamic-01/gen.py
+127c1682f5330e52da317aeb287c2f477f7d1773c69b4d2ff370f80fe23f6903  sources/dynamic-01/main.c
+```

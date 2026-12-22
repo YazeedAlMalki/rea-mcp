@@ -9,6 +9,7 @@ from rea_bench.models import RunRecord
 
 SPREAD_LOW = 0.20
 SPREAD_HIGH = 0.60
+DYNAMIC_TIER = "dynamic"  # Phase 12: needs the debugger VM, so it is reported alone and never counts toward the spread or the G7 median
 
 
 class IncompleteError(RuntimeError):
@@ -33,16 +34,27 @@ class Summary:
     incomplete: tuple[str, ...] = ()
     task_ids: tuple[str, ...] = ()
     unknown_cost_runs: int = 0
+    dynamic_tasks: int = 0  # tasks of the dynamic tier that have records; kept out of every number above
+    dynamic_solved_per_run: tuple[int, ...] = ()
+    dynamic_contaminated: int = 0
 
 
 def _count(records: list[RunRecord], n: int, verdict: str) -> int:
     return sum(1 for r in records if r.n == n and r.verdict == verdict)
 
 
-def summarise(records: list[RunRecord], tasks: int, *, runs: int = 3) -> Summary:
-    """Median solves, false claims and solve rate over the runs, overall and per tier."""
+def summarise(all_records: list[RunRecord], tasks: int, *, runs: int = 3) -> Summary:
+    """Median solves, false claims and solve rate over the runs, overall and per tier.
+
+    ``tasks`` is the number of scored tasks: every task outside the dynamic tier. The dynamic tier's records are
+    kept out of the medians, the spread, the per-tier rates and the completeness checks (a baseline made before
+    the tier existed stays comparable); they are counted on their own in the ``dynamic_*`` fields. Tokens and
+    cost cover every record, because that money was spent.
+    """
     if runs < 1:
         raise ValueError("runs must be at least 1")
+    records = [r for r in all_records if r.tier != DYNAMIC_TIER]
+    dynamic = [r for r in all_records if r.tier == DYNAMIC_TIER]
     numbers = range(1, runs + 1)
     solved = tuple(_count(records, n, "solved") for n in numbers)
     false_claims = tuple(_count(records, n, "false_claim") for n in numbers)
@@ -81,7 +93,7 @@ def summarise(records: list[RunRecord], tasks: int, *, runs: int = 3) -> Summary
     if short:
         incomplete.append(f"{short} task(s) lack a record for some of the {runs} runs")
 
-    used = [r.usage for r in records if r.usage is not None]
+    used = [r.usage for r in all_records if r.usage is not None]
     tokens = sum(
         u.input_tokens + u.output_tokens + u.cache_creation_input_tokens + u.cache_read_input_tokens for u in used
     )
@@ -99,7 +111,10 @@ def summarise(records: list[RunRecord], tasks: int, *, runs: int = 3) -> Summary
         cost_total_usd=sum(u.cost_usd for u in used),
         incomplete=tuple(incomplete),
         task_ids=tuple(sorted(seen)),
-        unknown_cost_runs=sum(1 for r in records if r.usage is None),
+        unknown_cost_runs=sum(1 for r in all_records if r.usage is None),
+        dynamic_tasks=len({r.task_id for r in dynamic}),
+        dynamic_solved_per_run=tuple(_count(dynamic, n, "solved") for n in numbers) if dynamic else (),
+        dynamic_contaminated=sum(1 for r in dynamic if r.verdict == "contaminated"),
     )
 
 

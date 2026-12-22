@@ -1,0 +1,51 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\yazz9\workspace\rea-mcp-phase-10\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\yazz9\workspace\rea-mcp-phase-12
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 7 items / 6 deselected / 1 selected
+
+tests/test_phase12_runtime.py::test_the_runtime_value_is_recovered_through_the_tools FAILED [100%]
+
+================================== FAILURES ===================================
+____________ test_the_runtime_value_is_recovered_through_the_tools ____________
+
+stopped_at_the_check = (Live(app=<rea_mcp.server.ReaApp object at 0x000001ABCDCE7FE0>, backend=<rea_mcp.adapters.debugger.DebuggerBackend obj...678ffaf6bc228145e1fa6ffeeedc', hosts=['10.0.2.2', '10.101.12.111', '169.254.83.107', '192.168.56.1']), 140697689391104)
+
+    @pytest.mark.vm
+    def test_the_runtime_value_is_recovered_through_the_tools(stopped_at_the_check: tuple[Live, int]) -> None:
+        live, base = stopped_at_the_check
+        answer = _answer()
+        check = base + int(EXPECTED["check_rva"])
+        added = live.call(capability="debugger_control", action="add_breakpoint", address=check)
+        assert added.status == "ok", added.error
+        reached = live.call(capability="debugger_control", action="continue")
+        assert reached.status == "ok", reached.error
+        state = json.loads(reached.fragments[0].text)
+        assert state["state"] == "stopped" and int(state["pc"], 16) == check, state  # stopped in the check routine
+    
+        # the token, read where the unsealing routine left it
+        size = int(EXPECTED["token_length"]) + 1
+>       held = _memory(_query(live, "debug_memory", address=base + int(EXPECTED["token_rva"]), size=size), size)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_phase12_runtime.py:235: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+live = Live(app=<rea_mcp.server.ReaApp object at 0x000001ABCDCE7FE0>, backend=<rea_mcp.adapters.debugger.DebuggerBackend obje...b58367e2e91d783b2f678ffaf6bc228145e1fa6ffeeedc', hosts=['10.0.2.2', '10.101.12.111', '169.254.83.107', '192.168.56.1'])
+capability = 'debug_memory', args = {'address': 140697689500432, 'size': 24}
+
+    def _query(live: Live, capability: str, **args: JsonValue) -> ToolResponse:
+        raw = json.dumps({"args": {"capability": capability, **args}})
+        outcome = live.runner.run(live.app.router.call("rea_query", "runtime", raw))
+        assert isinstance(outcome, ToolResponse)
+>       assert outcome.status == "ok", outcome.error
+E       AssertionError: ErrorInfo(category=<ErrorCategory.BACKEND_ERROR: 'backend_error'>, message='memory failed in the guest; it said (untrusted): "the memory at that address could not be read (got 8 of 24 bytes)"', retryable=False)
+E       assert 'error' == 'ok'
+E         
+E         - ok
+E         + error
+
+tests\test_phase12_runtime.py:167: AssertionError
+================= 1 failed, 6 deselected in 76.95s (0:01:16) ==================

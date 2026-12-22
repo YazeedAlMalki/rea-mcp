@@ -36,6 +36,16 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   action checks the VM first and refuses on any problem; `exit` always powers the VM off. `write_memory` and
   `debugger_control` are no longer "planned" in the capability table: they are off until a VM is set (and, being
   privileged, until the operator allow-lists them).
+- Benchmark: a new `dynamic` tier with one task, `dynamic-01` (the answer, a token the program opens in memory and
+  never prints, exists only at run time; found with `debugger_control` and `debug_memory` in the VM). It is added
+  beside the 30 frozen tasks, none of which changed. `rea_bench report` shows it on its own line and leaves it out of
+  the median, the spread rule and the "holds" comparison, so a 30-task baseline still compares with a 31-task run.
+  The `rea-mcp` bench agent gives the debugger (allow-list `debugger_control,write_memory`, the VM name, an audit log
+  in the run's temp folder) to this task only; every other task's server settings are unchanged. `RunFolders` now
+  carries the task id for that.
+- Fix found by the live runtime-value test: cdb reads commands from a pipe without echoing them, so its prompt
+  (`0:000> `) stands in front of the first row of a `db` answer. The agent dropped that row, so a read of 24 bytes
+  failed with "got 8 of 24 bytes". The row pattern now skips the prompt (`tests/test_phase12_agent.py`).
 
 ## Unreleased (Phase 11)
 

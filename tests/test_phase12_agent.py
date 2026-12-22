@@ -117,6 +117,17 @@ def test_a_memory_dump_becomes_one_hex_string() -> None:
     assert parse_memory(dump, 16) == "4d5a90000300000004000000ffff0000"
 
 
+def test_a_dump_whose_first_row_carries_cdb_s_prompt_is_read_whole() -> None:
+    """Found in the live VM: cdb reads commands from a pipe without echoing them, so its prompt ends up in front of the
+    first row of the answer. That row was dropped, and a 24-byte read came back as the last 8 bytes."""
+    dump = [
+        "0:000> 00007ff6`e001ab10  67 61 6e 74 72 79 2d 65-6d 62 65 72 2d 34 34 37  gantry-ember-447",
+        "00007ff6`e001ab20  31 2d 70 72 69 73 6d 00                          1-prism.",
+    ]
+    assert parse_memory(dump, 24) == "67616e7472792d656d6265722d3434373" + "12d707269736d00"
+    assert parse_memory(["0:001>  00007ff6`e0001000  41 42 43 44  ABCD"], 4) == "41424344"  # another thread's prompt
+
+
 def test_memory_that_could_not_be_read_is_an_error() -> None:
     with pytest.raises(AgentError, match="could not be read"):
         parse_memory(["00007ff6`e0001000  ?? ?? ?? ?? ?? ?? ?? ??-?? ?? ?? ?? ?? ?? ?? ??  ????????????????"], 16)

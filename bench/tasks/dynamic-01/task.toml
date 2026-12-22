@@ -1,0 +1,11 @@
+id = "dynamic-01"
+tier = "dynamic"
+question = "When the program starts it opens a licence token in memory and passes it to its check routine; it prints only whether the check passed and never shows the token. What is the exact token text that the check routine receives?"
+files = ["dynamic-01.exe"]
+deterministic_build = true
+
+[fields]
+token = "the exact text of the token as the check routine receives it, with nothing added"
+
+[sha256]
+"dynamic-01.exe" = "6c8ff786d13d3aa2dfb58367e2e91d783b2f678ffaf6bc228145e1fa6ffeeedc"

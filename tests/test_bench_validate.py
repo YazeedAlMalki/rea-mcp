@@ -179,7 +179,8 @@ def test_complete_flag_checks_tier_counts(tmp_path: Path) -> None:
     _task(tmp_path, "one")
     assert validate_tree(tmp_path) == []
     problems = validate_tree(tmp_path, complete=True)
-    assert len(problems) == 4
+    assert len(problems) == 5  # four tiers short, plus the dynamic tier (Phase 12) that needs exactly one
+    assert "tree: expected 1 dynamic tasks, found 0" in problems
     assert all(p.startswith("tree:") for p in problems)
 
 

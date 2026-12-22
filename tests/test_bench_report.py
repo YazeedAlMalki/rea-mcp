@@ -343,3 +343,51 @@ def test_cli_report_fill_refuses_runs_of_another_agent(tmp_path: Path) -> None:
     _write_summary(base / "summary.json", _Summary(run_id="r", auth="api-key", records=records))
     out = _cli("report", str(base), "--fill", str(tmp_path / "redo"))
     assert out.returncode == 2 and "different agents" in out.stdout
+
+
+# --------------------------------------------------------------------------- #
+# Phase 12: the dynamic tier is reported alone
+# --------------------------------------------------------------------------- #
+
+
+def _with_dynamic(core: list[RunRecord], verdicts: tuple[VerdictKind, VerdictKind, VerdictKind]) -> list[RunRecord]:
+    return core + [_rec("dynamic-01", n, verdicts[n - 1], "dynamic") for n in (1, 2, 3)]
+
+
+def test_the_dynamic_tier_is_outside_the_spread_rule_and_the_g7_median() -> None:
+    core = _grid([9, 9, 9])  # 9 of 30 in every run: 30%, inside 20-60%
+    plain = summarise(core, 30)
+    cases: list[tuple[VerdictKind, VerdictKind, VerdictKind]] = [
+        ("solved", "solved", "solved"), ("gave_up", "gave_up", "gave_up"), ("false_claim", "solved", "contaminated"),
+    ]
+    for verdicts in cases:
+        s = summarise(_with_dynamic(core, verdicts), 30)
+        assert s.median_solved == plain.median_solved == 9
+        assert s.median_solve_rate == plain.median_solve_rate
+        assert s.solved_per_run == plain.solved_per_run
+        assert s.false_claims_per_run == plain.false_claims_per_run
+        assert s.contaminated == 0 and s.incomplete == ()
+        assert "dynamic" not in s.by_tier and s.by_tier == plain.by_tier
+        assert s.task_ids == plain.task_ids
+        assert spread_ok(s) == spread_ok(plain) == (True, [])
+        assert holds(plain, s) and holds(s, plain)  # a 30-task baseline still compares with a 31-task run
+    solved = summarise(_with_dynamic(core, ("solved", "solved", "gave_up")), 30)
+    assert solved.dynamic_tasks == 1 and solved.dynamic_solved_per_run == (1, 1, 0) and solved.dynamic_contaminated == 0
+
+
+def test_the_dynamic_tier_cannot_push_a_run_in_or_out_of_the_spread() -> None:
+    low = _grid([5, 5, 5])  # 16.7%: out of range
+    with_win = summarise(_with_dynamic(low, ("solved", "solved", "solved")), 30)
+    assert spread_ok(with_win)[0] is False
+    high = _grid([19, 19, 19])  # 63.3%: out of range
+    with_loss = summarise(_with_dynamic(high, ("gave_up", "gave_up", "gave_up")), 30)
+    assert spread_ok(with_loss)[0] is False
+
+
+def test_a_contaminated_dynamic_run_is_counted_on_its_own_and_cost_covers_every_run() -> None:
+    core = _grid([9, 9, 9])
+    s = summarise(_with_dynamic(core, ("contaminated", "solved", "solved")), 30)
+    assert s.dynamic_contaminated == 1 and s.contaminated == 0
+    assert s.cost_total_usd == pytest.approx((30 * 3 + 3) * 0.25)
+    assert s.tokens_total == (30 * 3 + 3) * 20
+    assert summarise(core, 30).dynamic_tasks == 0 and summarise(core, 30).dynamic_solved_per_run == ()

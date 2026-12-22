@@ -53,6 +53,7 @@ class RunFolders:
     config: Path  # CLAUDE_CONFIG_DIR for this run only
     settings: Path  # config/bench-settings.json, passed with --settings
     temp: Path  # TEMP and TMP for this run only, so nothing an earlier run left in a temp folder is visible
+    task_id: str = ""  # the task this run is for; only the rea-mcp agent's server settings read it
 
 
 def _comparable(path: Path) -> Path:
@@ -161,7 +162,7 @@ def prepare_run(
     except BaseException:
         clear_run(run_root)
         raise
-    return RunFolders(work=work, config=config, settings=settings, temp=temp)
+    return RunFolders(work=work, config=config, settings=settings, temp=temp, task_id=card.id)
 
 
 def _make_writable_and_retry(function: Callable[[str], object], name: str, error: BaseException) -> None:

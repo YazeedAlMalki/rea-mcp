@@ -15,7 +15,7 @@ from rea_bench.agents.shell import ClaudeShellAgent
 from rea_bench.build import rebuild
 from rea_bench.models import AuthMode, RunRecord, TaskCard
 from rea_bench.private import PrivateStore, StoreError, default_run_root
-from rea_bench.report import IncompleteError, Summary, fill_contaminated, holds, spread_ok, summarise
+from rea_bench.report import DYNAMIC_TIER, IncompleteError, Summary, fill_contaminated, holds, spread_ok, summarise
 from rea_bench.runner import (
     SummaryError, load_summary, load_summary_agent, load_summary_auth, load_summary_model, load_summary_tools,
     run_benchmark,
@@ -259,7 +259,8 @@ def _load_report(folder: Path, runs: int, fill: Path | None = None) -> Summary:
             f"Filled from {fill.name}; tools given to the base runs: {load_summary_tools(folder / 'summary.json') or 'none recorded'}; "
             f"to the re-runs: {load_summary_tools(fill / 'summary.json') or 'none recorded'}"
         )
-    return summarise(records, len(load_cards(_DEFAULT_ROOT)), runs=runs)
+    scored = sum(1 for card in load_cards(_DEFAULT_ROOT) if card.tier != DYNAMIC_TIER)
+    return summarise(records, scored, runs=runs)
 
 
 def _report(folder: Path, runs: int, fill: Path | None = None) -> int:
@@ -275,6 +276,9 @@ def _report(folder: Path, runs: int, fill: Path | None = None) -> int:
         print(f"  {tier}: {rate * 100:.1f}%")
     print(f"False claims per run: {', '.join(str(n) for n in s.false_claims_per_run)}")
     print(f"Contaminated runs: {s.contaminated}")
+    if s.dynamic_tasks:
+        solved = ", ".join(str(n) for n in s.dynamic_solved_per_run)
+        print(f"Dynamic tier (reported alone, outside the spread and the median): {s.dynamic_tasks} task(s), solved per run: {solved}")
     cost = f"Total tokens: {s.tokens_total}; cost: ${s.cost_total_usd:.2f}"
     if s.unknown_cost_runs:
         cost += f" (plus {s.unknown_cost_runs} run(s) with no usage event)"

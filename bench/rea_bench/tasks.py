@@ -49,7 +49,7 @@ def check_key_matches_card(card: TaskCard, key: AnswerKey) -> None:
             raise CardError(f"task {card.id}: a wrong example does not use exactly the card's fields")
 
 
-REQUIRED_COUNTS: dict[Tier, int] = {"crackme": 10, "crypto_id": 8, "real_app": 6, "packed": 6}
+REQUIRED_COUNTS: dict[Tier, int] = {"crackme": 10, "crypto_id": 8, "real_app": 6, "packed": 6, "dynamic": 1}
 
 _FORBIDDEN_TEXT: tuple[tuple[str, str], ...] = (
     ("yazz9", "a user name"),

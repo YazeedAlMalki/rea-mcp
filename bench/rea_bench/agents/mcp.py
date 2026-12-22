@@ -6,6 +6,7 @@ counts a run whose server did not start as contaminated. Built and tested with a
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,6 +15,8 @@ from urllib.parse import urlsplit
 from rea_bench.workdir import RunFolders
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+DEBUGGER_TASKS = frozenset({"dynamic-01"})  # the only tasks whose server may run a target, and only inside the sealed VM
+_DEFAULT_VM = "rea-vm"
 
 
 def _no_env(folders: RunFolders) -> dict[str, str]:
@@ -41,13 +44,33 @@ def _rea_env(folders: RunFolders) -> dict[str, str]:
     prompt, and edits touch only the sandbox's copy); privileged capabilities stay off. Managed-target jobs (Phase 11)
     are written to ``extracted`` inside the work folder, so the files they unpack are readable with ``source_read``.
     """
-    return {
+    env = {
         "REA_ALLOWED_ROOTS": str(folders.work),
         "REA_LEDGER_DIR": str(folders.temp / "rea-ledger"),
         "REA_GHIDRA_HEADLESS": "on",
         "REA_EXTRACT_DIR": str(folders.work / "extracted"),
         "REA_AUTO_GRANT_MUTATE": "1",
     }
+    return env | _debugger_env(folders)
+
+
+def _debugger_env(folders: RunFolders) -> dict[str, str]:
+    """Phase 12: the dynamic task, and no other, gets the debugger. Its two privileged capabilities are allow-listed
+    (nothing else privileged), the VM is the operator's (``REA_VM_NAME``, default ``rea-vm``; the snapshot too when
+    set), and the audit log stays in the run's temp folder. Every other task gets an empty dict, so its server
+    environment is exactly what it was before the dynamic tier existed."""
+    if folders.task_id not in DEBUGGER_TASKS:
+        return {}
+    env = {
+        "REA_PRIVILEGED_OVERRIDE": "enable-dangerous-ops",
+        "REA_PRIVILEGED_ALLOW": "debugger_control,write_memory",
+        "REA_VM_NAME": os.environ.get("REA_VM_NAME") or _DEFAULT_VM,
+        "REA_AUDIT_LOG": str(folders.temp / "rea-audit.log"),
+    }
+    snapshot = os.environ.get("REA_VM_SNAPSHOT")
+    if snapshot:
+        env["REA_VM_SNAPSHOT"] = snapshot
+    return env
 
 
 def rea_mcp_server(executable: Path) -> McpServer:

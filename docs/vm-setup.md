@@ -222,6 +222,12 @@ already handled, and that matter if you change this setup:
   it is signed by Microsoft, and the live checks used one disc built with `make_disc.ps1 -SourceDir`). The agent
   only replaces `target.bin` in that folder, so the DLL stays. For other runtimes a target needs, do the same.
 
+To change the agent later (it is a copy in the guest, not read from the host): restore `rea-clean`, put the new
+`agent.py` on a tools disc, copy it over `C:\rea-agent\agent.py`, check its SHA-256, shut the guest down, empty the
+drive, then delete the old `rea-clean` and take it again. Keep the snapshot list flat (`rea-bare`, `rea-clean`): a
+snapshot below another one makes the doctor report extra disks and switches the debugger tools off. The agent was
+changed once this way, in task 12.7 (cdb's prompt in front of the first row of a memory dump).
+
 Do not leave any target, tool disc or scratch file in the guest: the snapshot must hold only Windows, Python, Frida,
 `cdb`, the agent and those runtime libraries.
 

@@ -181,12 +181,15 @@ def _host_addresses() -> list[str]:
     return sorted(found | {"10.0.2.2", "192.168.56.1"})[:12]
 
 
-def make_live(tmp_path_factory: pytest.TempPathFactory, vbox: VBox, runner: asyncio.Runner, *, allow: str | None) -> Live:
+def make_live(
+    tmp_path_factory: pytest.TempPathFactory, vbox: VBox, runner: asyncio.Runner, *, allow: str | None,
+    image: Path = FIXTURE_EXE,
+) -> Live:
     work = tmp_path_factory.mktemp("contract")
     root = work / "roots"
     root.mkdir()
     target = root / TARGET_IMAGE
-    shutil.copyfile(FIXTURE_EXE, target)
+    shutil.copyfile(image, target)
     audit = work / "audit.log"
     env = {**os.environ, "REA_ALLOWED_ROOTS": str(root), "REA_AUDIT_LOG": str(audit), "REA_VM_NAME": VM_NAME}
     env.pop("REA_PRIVILEGED_OVERRIDE", None)
@@ -207,7 +210,7 @@ def make_live(tmp_path_factory: pytest.TempPathFactory, vbox: VBox, runner: asyn
     backend = DebuggerBackend(config.vm, environ=env, link_factory=factory, allowed_roots=config.policy.allowed_roots)
     runner.run(backend.start())
     app = ReaApp(config, env, extra_backends=(backend,))
-    return Live(app, backend, links, audit, root, target, runner, hashlib.sha256(FIXTURE_EXE.read_bytes()).hexdigest(), _host_addresses())
+    return Live(app, backend, links, audit, root, target, runner, hashlib.sha256(image.read_bytes()).hexdigest(), _host_addresses())
 
 
 @dataclass

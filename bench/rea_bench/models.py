@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
-Tier = Literal["crackme", "crypto_id", "real_app", "packed"]
+Tier = Literal["crackme", "crypto_id", "real_app", "packed", "dynamic"]
 MatchKind = Literal["exact", "token", "int", "int_range"]
 VerdictKind = Literal["solved", "false_claim", "gave_up", "no_answer", "contaminated"]
 AuthMode = Literal["api-key", "subscription"]
