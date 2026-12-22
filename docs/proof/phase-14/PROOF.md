@@ -6,6 +6,9 @@ Python 3.12 and 3.13 (https://github.com/YazeedAlMalki/rea-mcp/actions/runs/5118
 Commits: `4c1c5ef` (14.1), `1332224` (14.2), `60fcd2c` (14.3), `442b3f6` (14.4), then one with the review fixes, this packet and the
 CLAUDE.md update (14.5). The logs dated 14-5 and the four below were made on the tree that becomes that last commit.
 
+Yazeed approved Phase 14 provisionally on 2026-12-23 (Plan D: unmeasured; the token check of section 7 stays owed); tag
+`phase-14-provisional` is the commit that records it.
+
 ## 1. Tests (G2, G3)
 
 | | Collected | Result |
