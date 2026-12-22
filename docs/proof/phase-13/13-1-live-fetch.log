@@ -1,0 +1,29 @@
+# 13.1 live check, 2026-12-22T02:02:50Z: rea_mcp.bootstrap main --skip-podman --convert-txt into a temporary workspace (deleted afterwards)
+workspace   <scratch>\ws13  (targets/, knowledge/, ledger/ created private to you)
+  [ok  ] JoasASantos/REA-Prompts                          28 files
+  [ok  ] reacher-z/Awesome-REA                            66 files (0 txt converted, 1 boilerplate dropped)
+  [ok  ] morluto/awesome-reverse-engineering              7 files (0 txt converted, 1 boilerplate dropped)
+  [ok  ] bbylw/rea-cn                                     3 files
+  [ok  ] AIshihzong/awesome-reverse-engineer-anything     14 files
+  [ok  ] N0zoM1z0/touhou-reverse-engineering              10 files
+  [ok  ] sqwu/rea-gems                                    2 files
+  [ok  ] miles990/rea-case-rankings                       1 files
+  [ok  ] DiscoverBox/awesome-ai-reverse-engineering       2 files
+  [ok  ] kaixinbaba/awesome-rea                           8 files (0 txt converted, 1 boilerplate dropped)
+  [ok  ] zhuyansen/awesome-ai-reverse-engineering         3 files
+  [ok  ] songshikang0111/awesome-REA-cases                3888 files
+  [ok  ] heaven-hm/awesome-reverse-engineered-games       17 files
+  [ok  ] aicodeking/leanrea                               3 files
+  [ok  ] Fanqi89/dsh-rea                                  6 files
+txt sweep   knowledge/: 0 converted to Markdown, 0 dropped as boilerplate, 0 dropped as empty, 0 rejected, 0 failed
+txt         0 converted to Markdown, 3 dropped as boilerplate, 0 dropped as empty, 0 rejected, 0 failed
+corpus      audit OK: every file in knowledge/ is a .md file
+corpus      indexed OK: 4058 documents in 15 categories (0 files skipped)
+sandbox     podman step skipped (--skip-podman)
+host config <scratch>\ws13\mcp.host.json
+
+next: rea-mcp-doctor --host-config <scratch>\ws13\mcp.host.json
+then import <scratch>\ws13\mcp.host.json into your MCP host (it is the standard mcpServers format).
+
+compare with C:\Users\yazz9\workspace\rea-data\knowledge: 4058 files each, same names, 0 files with different contents
+recorded commits in the fresh bootstrap.json equal the 15 pins in bootstrap.py: yes

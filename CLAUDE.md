@@ -48,8 +48,10 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
 - Structural edits (`define_function`, `define_code`, `undefine`, stack edits) live in `rea_mutate`
   (MUTATE_SAFE tier), not privileged.
 - `script_eval` runs only in rootless Podman, never forwarded to IDA's `py_eval`.
-- Knowledge corpus is clean Markdown only — exactly 3,842 docs from the 15 reference repos, no `.git`, hidden
-  folders, symlinks, or non-text files.
+- Knowledge corpus is clean Markdown only — exactly 4,058 docs from the 15 reference repos, each pinned to one reviewed
+  commit sha in `bootstrap.py` (Yazeed, Phase 13: keep the 15 and pin them; the old 3,842 figure no longer matched what is
+  installed). No `.git`, hidden folders, symlinks, or non-text files. Moving a pin is a reviewed change, and the
+  count here is updated with it.
 - GhidraMCP 2.0 (JSON, `/functions`) vs 1.x (plain text, `/methods`) are told apart via `GET /health` — do not
   assume one dialect.
 - Plan D (Yazeed, 2026-12-16): Phases 9-15 are built before the benchmark is measured.

@@ -2,6 +2,19 @@
 
 All notable changes to rea-mcp. The version is declared once, in `pyproject.toml`.
 
+## Unreleased (Phase 13)
+
+### Changed
+- The 15 reference repositories are pinned: each `RepoSpec` in `bootstrap.py` carries a full 40-character commit sha
+  (the commits installed and audited on ym-dell on 2026-11-08), and a spec without one is refused. `rea-mcp-bootstrap`
+  no longer clones a branch head: it runs `git init`, fetches that one commit (`--depth 1`) and checks it out, then
+  refuses the repository unless `HEAD` is the pinned commit. A branch that moves upstream changes nothing that gets
+  installed; a commit that upstream no longer serves fails and installs nothing. Moving a pin is a reviewed edit.
+- Existing tests changed for it, in `tests/test_phase5.py`: the fake git now answers `init`, `fetch` and `checkout`
+  instead of `clone`; `test_clone_argv_is_hardened_and_env_has_no_secrets` became `test_git_environment_has_no_secrets`
+  (its argument checks moved to `test_the_fetch_commands_ask_for_the_pinned_commit_and_nothing_else`); the repository
+  list test compares slugs; the provenance check compares the recorded commits with the pins.
+
 ## Unreleased (Phase 12)
 
 ### Added

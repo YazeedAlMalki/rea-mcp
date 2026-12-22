@@ -71,7 +71,7 @@ rea-mcp-bootstrap --workspace ~/workspace/rea-data [--convert-txt] [--only REPO 
 ```
 
 1. Creates `targets/`, `knowledge/` and `ledger/` private to you (mode `0700`; on Windows an owner-only ACL).
-2. Shallow-clones the 15 reference repositories into `knowledge/`, skipping any that already exist. Clones run
+2. Fetches the 15 reference repositories into `knowledge/` at their pinned commits (one shallow fetch of that sha each; a repository is refused unless it checks out exactly the pin), skipping any that already exist. Clones run
    with hooks, symlinks, submodules, credentials and non-HTTPS protocols disabled, into a private staging folder
    that is moved into place only after cleaning. Cleaning removes `.git`, hidden folders, symlinks and every
    file that is not Markdown or text.
