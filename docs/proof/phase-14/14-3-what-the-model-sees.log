@@ -1,0 +1,36 @@
+What does Claude Code pass to the model when an MCP result has structuredContent? (plan 14.3, gap N22)
+Checked on ym-dell, 2026-12-22, Claude Code 2.1.346, with the benchmark's command line and a stand-in API on 127.0.0.1 that
+asks for fixed tool calls and records the requests. No real model, no real key, cost $0. Not a benchmark run.
+
+1. A probe server whose text and structured part differ
+
+   result                                     the model got
+   text only                                  the text
+   text + structuredContent                   only the structured part, as JSON
+   text + structuredContent + outputSchema    only the structured part, as JSON
+   error, text + structuredContent            only the text
+
+   So a structured part holding just status and meta would hide the fragments from the model. Decision: the structured
+   part is the whole result, the same JSON object as the text; only the published outputSchema is minimal.
+
+2. rea-mcp before (14.2, commit 1332224) and after (14.3): characters of the tool result the model got
+
+   call                                       before    after
+   rea_capabilities, one capability              472      472
+   rea_capabilities, all                       8,011    8,011
+   source_read, 3 lines                          473      473
+   get_bytes without size (error)                458      458
+   source_read, 80.5 KB answer                 2,359    2,359   (Claude Code saves it to a file and shows a preview)
+
+3. The tool definitions in the request: name, description and input_schema only. outputSchema and annotations are not sent
+   to the model (7,462 characters before and after). All four definitions were in the first request, as 14-1 expected.
+
+What this does not show: other MCP clients. One that passes both parts to its model would pay for the result twice.
+
+$ python scripts/measure_schema.py
+tool                 chars  tokens
+rea_query             3101    1034
+rea_mutate            2835     945
+rea_privileged        1790     597
+rea_capabilities       533     178
+tools/list            8274    2758

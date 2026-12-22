@@ -417,7 +417,7 @@ adding one means pinning another download.
 
 Every call is `{"args": {"capability": "...", ...}, "control": {...}}`, with optional top-level `database` and
 `backend`. `control` carries `receipt_id`, `known_hashes` and `token_budget`; results report `meta.next_cursor`,
-`meta.truncated` and `meta.result_complete`. Results are compact JSON text (no `structuredContent`). Prompts:
+`meta.truncated` and `meta.result_complete`. Results are compact JSON text, and `structuredContent` holds the same object, whole (Claude Code shows its model only that part). Prompts:
 `triage-binary`, `crypto-audit`, `protocol-reconstruction`, `vulnerability-surface-audit`, `evidence-review`,
 `first-five-minutes`.
 Resources: `rea://index`, `rea://prompts/{name}`, `rea://cases/{category}[/{path}]`, `rea://search/{query}`.

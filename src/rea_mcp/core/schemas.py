@@ -128,6 +128,20 @@ def tool_schema(tool: FacadeTool) -> dict[str, object]:
     return dict(_tool_schema(tool))
 
 
+def output_schema(tool: str) -> dict[str, object]:
+    """The output schema published for a tool: the parts every result has, not the whole response model."""
+    if tool == "rea_capabilities":
+        return {"type": "object", "properties": {"entries": {"type": "array"}}}  # absent in an error
+    return {
+        "type": "object",
+        "properties": {
+            "status": {"enum": ["ok", "not_modified", "error"]},
+            "meta": {"type": "object"},
+        },
+        "required": ["status"],
+    }
+
+
 def capabilities_schema() -> dict[str, object]:
     """The input schema of ``rea_capabilities``."""
     return {

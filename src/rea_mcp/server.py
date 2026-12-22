@@ -59,7 +59,7 @@ from rea_mcp.core.models import (
     ToolResponse,
 )
 from rea_mcp.core.router import CapabilityRouter, DisassemblerBackend, IsolatedScriptRunner, ToolName
-from rea_mcp.core.schemas import capabilities_schema, tool_schema
+from rea_mcp.core.schemas import capabilities_schema, output_schema, tool_schema
 from rea_mcp.core.security import (
     ALLOW_ENV,
     AUDIT_ENV,
@@ -376,19 +376,24 @@ def tool_definitions() -> tuple[types.Tool, ...]:
             name=name,
             description=_TOOL_TEXT[name],
             input_schema=schemas[name],
+            output_schema=output_schema(name),
             annotations=hints[name],
         )
         for name in TOOL_NAMES
     )
 
 
-def _text_result(text: str, *, error: bool) -> types.CallToolResult:
-    return types.CallToolResult(content=[types.TextContent(text=text)], is_error=error)
+def _result(text: str, *, error: bool) -> types.CallToolResult:
+    """``text`` is a JSON object, and the structured part is that same object, whole. A client may show its model only
+    the structured part (Claude Code does), so anything left out of it would be lost there."""
+    return types.CallToolResult(
+        content=[types.TextContent(text=text)], structured_content=json.loads(text), is_error=error
+    )
 
 
 def _error_result(message: str) -> types.CallToolResult:
     body = {"status": "error", "error": {"category": "invalid_request", "message": message, "retryable": False}}
-    return _text_result(json.dumps(body, separators=(",", ":")), error=True)
+    return _result(json.dumps(body, separators=(",", ":")), error=True)
 
 
 class ReaApp:
@@ -483,18 +488,18 @@ class ReaApp:
             outcome = await self.router.call(tool, self.session_id(), raw)
         except Exception as exc:  # last line of defense: report the class, never the message or any input
             print(f"rea-mcp: internal error in {name}: {type(exc).__name__}", file=sys.stderr)
-            return _text_result(
+            return _result(
                 '{"status":"error","error":{"category":"backend_error","message":"internal error","retryable":false}}',
                 error=True,
             )
         finally:
             _CONSENT.reset(token)
         if isinstance(outcome, CapabilityListing):
-            return _text_result(outcome.model_dump_json(exclude_none=True), error=False)
+            return _result(outcome.model_dump_json(exclude_none=True), error=False)
         assert isinstance(outcome, ToolResponse)
         if state.needs_input and outcome.error is not None and outcome.error.category is ErrorCategory.DENIED_CONSENT:
             return types.InputRequiredResult(input_requests={CONSENT_KEY: _consent_request()})
-        return _text_result(outcome.model_dump_json(exclude_defaults=True), error=outcome.status == "error")
+        return _result(outcome.model_dump_json(exclude_defaults=True), error=outcome.status == "error")
 
     async def _list_resources(
         self, ctx: ServerRequestContext[None, object], params: types.PaginatedRequestParams | None

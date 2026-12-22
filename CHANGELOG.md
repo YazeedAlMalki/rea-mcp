@@ -14,6 +14,10 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   (types, limits, defaults). Without it the listing is as before.
 - A call refused for its `args` brings the `args_schema` of the capability it named. A capability sent to the wrong tool is
   told the right one; an unknown one is pointed to `rea_capabilities`. No other text of the input is repeated.
+- Every tool result carries `structuredContent`: the same JSON object as its text, whole, errors included. Each tool
+  publishes a small `outputSchema` (`status` and `meta`; `entries` for `rea_capabilities`). Claude Code shows its model the
+  structured part instead of the text, so the result costs the model the same as before; a client that passes on both
+  would pay twice. The published tools are now 8,274 characters, 2,758 tokens.
 
 ### Changed
 - The published tool schemas carry the names of the capabilities and of their arguments, not every type and limit:
