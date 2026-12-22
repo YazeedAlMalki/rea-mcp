@@ -291,3 +291,10 @@ def test_capabilities_listing_reflects_policy(tmp_path: Path) -> None:
     entries = {e.capability: e for e in router.capabilities().entries}
     assert entries[Capability.DECOMPILE].enabled
     assert not entries[Capability.PATCH_BYTES].enabled and not entries[Capability.SCRIPT_EVAL].enabled
+
+
+def test_allow_list_without_the_override_flag_stays_refused(tmp_path: Path) -> None:
+    router, backend, _ = make({"REA_PRIVILEGED_ALLOW": "patch_bytes"}, tmp_path)
+    body = q({"capability": "patch_bytes", "address": 4096, "data": "90", "justification": "nop out check"})
+    assert cat(run(router, "rea_privileged", body)) is ErrorCategory.DENIED_OVERRIDE
+    assert backend.calls == []

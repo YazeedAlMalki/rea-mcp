@@ -46,7 +46,7 @@ checks below come from the cross-phase plan, as the plan says. Please check them
    was pointed at the Phase 10 venv's Python with `PYTHONPATH` set to this worktree's `src` and `REA_EXTRACT_DIR` set to
    `C:\Users\yazz9\workspace\rea-data\targets\extracted`. **At your word it was put back** to its original values
    (command `C:\Users\yazz9\workspace\rea-mcp\.venv\Scripts\python.exe`, no `PYTHONPATH`, no `REA_EXTRACT_DIR`) and checked
-   identical to the saved copy. The doctor logs in this folder were made before that, so they show the Phase 11 settings.
+   identical to the saved copy (Later note: that saved copy is no longer on disk, so this comparison cannot be re-checked; LAYER-B row 16.) The doctor logs in this folder were made before that, so they show the Phase 11 settings.
 8. The rest of the "Changes found while building" list is in the plan: writers have no cursor; a `note` frame and
    capped refusals; `from_environ` takes `allowed_roots`; `apk_info` uses `-s`; byte-based cache eviction; the
    2,000,000-line cap; `.gitattributes`; the `.asar.unpacked` rule; `max_seconds` sent as a whole number.
