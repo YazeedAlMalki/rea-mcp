@@ -28,11 +28,20 @@ from pathlib import Path
 from typing import Annotated, Final, Literal
 
 from blake3 import blake3
-from pydantic import ConfigDict, Field, TypeAdapter, ValidationError, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    TypeAdapter,
+    ValidationError,
+    model_serializer,
+    model_validator,
+)
 
 from rea_mcp.core.fsafe import open_nofollow
 from rea_mcp.core.models import (
     Address,
+    BinaryList,
     Blake3Hex,
     Capability,
     Claim,
@@ -43,6 +52,7 @@ from rea_mcp.core.models import (
     LedgerId,
     ReceiptId,
     ShortText,
+    SourceLocator,
     StrictModel,
     SymbolName,
 )
@@ -74,6 +84,16 @@ class FragmentProof(StrictModel):
     label: ShortText
     capability: Capability
     generation: _NonNegative
+    source: SourceLocator | None = None  # Phase 13: the file slice this text came from (absent for decompiler text)
+
+    @model_serializer(mode="wrap")
+    def _leave_out_what_is_not_there(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        """A proof written before Phase 13 has no ``source`` key; the journal hash is taken over this JSON, so the key
+        must stay absent when it is empty or every old journal would fail to verify."""
+        data: dict[str, object] = handler(self)
+        if self.source is None:
+            data.pop("source", None)
+        return data
 
 
 class ReceiptProof(StrictModel):
@@ -143,12 +163,20 @@ class FactRecorded(StrictModel):
     origin: Literal["analyst", "sarif"]
     claim: Claim
     proofs: Annotated[tuple[Proof, ...], Field(min_length=1, max_length=8)]
+    binaries: BinaryList = ()  # Phase 13; left out of the JSON when empty, as above
 
     @model_validator(mode="after")
     def _needs_verified_proof(self) -> FactRecorded:
         if not _has_verified(self.proofs):
             raise ValueError("a confirmed fact needs at least one verified proof (not just a range)")
         return self
+
+    @model_serializer(mode="wrap")
+    def _leave_out_what_is_not_there(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        data: dict[str, object] = handler(self)
+        if not self.binaries:
+            data.pop("binaries", None)
+        return data
 
 
 class HypothesisRecorded(StrictModel):
@@ -257,6 +285,7 @@ class FactView(StrictModel):
     claim: Claim
     proofs: tuple[Proof, ...]
     promoted_from: LedgerId | None = None
+    binaries: BinaryList = ()
 
 
 class HypothesisView(StrictModel):
@@ -396,13 +425,13 @@ class EpisodeLedger:
 
     def fact(
         self, claim: str, proofs: tuple[Proof, ...], *, origin: Literal["analyst", "sarif"] = "analyst",
-        slot: int = 0,
+        slot: int = 0, binaries: BinaryList = (),
     ) -> FactRecorded:
         """``slot`` distinguishes events staged in the same batch (they share ``len(lines)``)."""
         return FactRecorded(
             type="fact",
             id=new_id("i" if origin == "sarif" else "f", f"{self.episode}|{len(self._lines)}|{slot}|{claim}"),
-            origin=origin, claim=claim, proofs=proofs,
+            origin=origin, claim=claim, proofs=proofs, binaries=binaries,
         )
 
     def hypothesis(
@@ -536,7 +565,8 @@ class EpisodeLedger:
         s, event, seq = self._state, line.event, line.seq
         if isinstance(event, FactRecorded):
             s.facts[event.id] = FactView(
-                id=event.id, seq=seq, origin=event.origin, claim=event.claim, proofs=event.proofs
+                id=event.id, seq=seq, origin=event.origin, claim=event.claim, proofs=event.proofs,
+                binaries=event.binaries,
             )
         elif isinstance(event, HypothesisRecorded):
             s.hypotheses[event.id] = HypothesisView(

@@ -23,7 +23,7 @@ import re
 import secrets
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Coroutine, Sequence
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, Literal, Protocol, runtime_checkable
@@ -41,6 +41,7 @@ from rea_mcp.core.models import (
     LEDGER_READS,
     PAGED_ARGS,
     ScanHotspotsArgs,
+    SourceLocator,
     SourceOutlineArgs,
     SourceReadArgs,
     GetBytesArgs,
@@ -182,6 +183,7 @@ class SentFragment:
     label: str
     capability: Capability
     generation: int
+    source: SourceLocator | None = None  # the file slice the text came from, when it came from one
 
 
 @dataclass(frozen=True, slots=True)
@@ -762,15 +764,18 @@ class CapabilityRouter:
         backend_kind = p.backend.kind if p.backend is not None else None
 
         processed: list[tuple[str, str, str, int, tuple[str, ...]]] = []
+        sources: dict[str, SourceLocator] = {}
         for item in result.items:
             label, text, candidates = self._scrub_item(item)
             processed.append((label, text, content_hash(text), estimate_tokens(label + text), candidates))
+            if item.source is not None:
+                sources[processed[-1][2]] = item.source
 
         receipt = self._receipt_for(session, p, generation)
         expected = control.expected_hash
         if expected is not None and len(processed) == 1 and processed[0][2] == expected:
             self._remember(session, receipt, [expected])
-            self._record_sent(session, p, generation, [(expected, processed[0][0])])
+            self._record_sent(session, p, generation, [(expected, processed[0][0])], sources)
             return ToolResponse(
                 status="not_modified",
                 meta=self._meta(p, backend_kind, receipt, generation, budget, 0, False, (expected,), None, None),
@@ -821,7 +826,7 @@ class CapabilityRouter:
                     generation=generation, offset=next_offset, scope=p.scope
                 )
         self._remember(session, receipt, hashes)
-        self._record_sent(session, p, generation, delivered)
+        self._record_sent(session, p, generation, delivered, sources)
         omission = (
             OmissionSummary(omitted_fragments=omitted, omitted_tokens_estimate=omitted_tokens, reason="token_budget")
             if truncated
@@ -897,14 +902,15 @@ class CapabilityRouter:
 
     @staticmethod
     def _record_sent(
-        session: _Session, p: _Prepared, generation: int, delivered: Sequence[tuple[str, str]]
+        session: _Session, p: _Prepared, generation: int, delivered: Sequence[tuple[str, str]],
+        sources: Mapping[str, SourceLocator],
     ) -> None:
         """Remember what this session was shown, so fragment evidence can be verified later.
         Only plain reads count: not ledger views, not scanner candidates, not writes."""
         if p.tier is not SecurityTier.READ_ONLY or p.capability in _NOT_EVIDENCE:
             return
         for digest, label in delivered:
-            session.sent[digest] = SentFragment(digest, label, p.capability, generation)
+            session.sent[digest] = SentFragment(digest, label, p.capability, generation, sources.get(digest))
             session.sent.move_to_end(digest)
         while len(session.sent) > MAX_SENT_FRAGMENTS:
             session.sent.popitem(last=False)

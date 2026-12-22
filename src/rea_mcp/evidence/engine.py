@@ -47,6 +47,7 @@ from rea_mcp.core.models import (
     RecordHypothesisArgs,
     RefuteArgs,
     ScanHotspotsArgs,
+    SourceLocator,
     SourceOutlineArgs,
     SourceReadArgs,
     TreeTarget,
@@ -325,7 +326,12 @@ class EvidenceEngine:
             )
         text = src.slice_lines(first, last)
         label = f"{name[:120]}:L{first}-{last}@{src.content_hash[:12]}"
-        return BackendResult(items=(_item(label, _fit_budget(text)),), generation=self._source_gen.value)
+        item = _item(label, _fit_budget(text))
+        if isinstance(args.target, FileTarget):  # pseudocode has no file; its fragment carries no locator
+            item = item.model_copy(update={"source": SourceLocator(
+                path=src.label, file_hash=src.content_hash, start_line=first, end_line=last,
+            )})
+        return BackendResult(items=(item,), generation=self._source_gen.value)
 
     # ---- knowledge_search ---------------------------------------------------
 
@@ -492,7 +498,7 @@ class EvidenceEngine:
                 )
             return FragmentProof(
                 kind="fragment", hash=sent.digest, label=sent.label, capability=sent.capability,
-                generation=sent.generation,
+                generation=sent.generation, source=sent.source,
             )
         info = lookup.receipt(ref.receipt_id)
         if info is None:
@@ -527,7 +533,7 @@ class EvidenceEngine:
             if isinstance(args, RecordFactArgs):
                 ledger = await self._ledger(call.session_id, args.episode, create=True)
                 proofs = self._need_verified(self._proofs(args.evidence, call.lookup))
-                event = ledger.fact(args.claim, proofs)
+                event = ledger.fact(args.claim, proofs, binaries=args.binaries)
                 await self._commit(call, args.episode, ledger, [event])
                 return self._ack(f"recorded confirmed fact {event.id} ({_proof_words(proofs)})")
             if isinstance(args, RecordHypothesisArgs):
@@ -715,7 +721,9 @@ def _proof_words(proofs: Sequence[Proof]) -> str:
 def _entry_item(entry: Entry) -> BackendItem:
     if isinstance(entry, FactView):
         origin = entry.origin + (f" from {entry.promoted_from}" if entry.promoted_from else "")
-        return _item(entry.id, f"CONFIRMED FACT {entry.id} [{origin}] #{entry.seq}\nclaim: {entry.claim}\nproof: {_proof_words(entry.proofs)}")
+        names = ", ".join(f"{b.name} (sha256 {b.sha256[:12]})" for b in entry.binaries)
+        about = f"\nbinaries: {names}" if names else ""
+        return _item(entry.id, f"CONFIRMED FACT {entry.id} [{origin}] #{entry.seq}\nclaim: {entry.claim}{about}\nproof: {_proof_words(entry.proofs)}")
     if isinstance(entry, HypothesisView):
         lines = [f"HYPOTHESIS {entry.id} [{entry.status}] #{entry.seq} (unverified)", f"claim: {entry.claim}"]
         for i, req in enumerate(entry.requirements):

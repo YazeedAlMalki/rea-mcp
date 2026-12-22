@@ -183,6 +183,14 @@ The tiers above list every capability the protocol knows. This table is what `re
 supported setup: the sandbox (`REA_GHIDRA_HEADLESS=on`: headless Ghidra and triage, see "Headless Ghidra" and
 "Triage") and GhidraMCP 2.0, plus the built-in evidence engine. The sandbox alone, with the Ghidra GUI closed,
 enables the same set. A test (`tests/test_capability_table.py`) keeps it in step with the code.
+Facts about more than one binary: `ledger_record_fact` takes an optional `binaries` list (up to 8 entries, each a file
+`name` and the lower-case 64-character `sha256` of its bytes), so one fact can say that `app.exe` and `plugin.dll` agree.
+The list is the analyst's own label, like an address range: the server does not hold the files and does not check the
+hashes, and a fact still needs a verified fragment, receipt or import. A fragment proof from `source_read` of a file
+also keeps where its text came from (the path below the allowed root, the BLAKE3 of the whole file as read, and the
+lines), so a report can later tell whether that file has changed. Both are left out of the stored journal when empty, so
+a journal written by an earlier version still loads and verifies; an earlier version cannot load a journal that has them.
+
 Totals: **59 enabled, 3 disabled until allow-listed, 1 off by default, 1 off until rules are set, 5 off until an extract folder is set, 7 off until a VM is set.**
 The IDA Pro / IDA Free adapters are frozen (kept in the code, not tested or documented as working); nothing in
 this table needs them.

@@ -14,6 +14,15 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 - `rea_bench run --agent rea-mcp` takes `--knowledge-dir` (or `REA_KNOWLEDGE_DIR`): the server then gets that corpus and
   may read inside it. Without it the environment is as before. Never run yet (OWED).
 
+- Facts about more than one binary: `ledger_record_fact` takes an optional `binaries` list (`name`, 64-hex `sha256`; at
+  most 8, no repeats, no folder in the name). `ledger_list` and `ledger_get` show them. They are the analyst's label and
+  are not verified.
+- A fragment proof from `source_read` of a file now keeps a `source` locator: the path below the allowed root, the BLAKE3 of
+  the whole file as it was read and the lines shown (for the report in 13.5). Decompiler text has none.
+- Both new fields are left out of the stored JSON when empty, so the hash of every line written before Phase 13 is
+  unchanged: `tests/data/journal_pre_phase13.jsonl`, written by the Phase 12 code, loads, verifies to its recorded head
+  and can be appended to. A journal that uses the new fields cannot be loaded by an earlier version.
+
 ### Changed
 - Search ranking is SQLite FTS5 BM25 (`registry/search_index.py`, in memory, built at start; about 8 s for the 4,058-document
   corpus) instead of the hand-written term counter. No new dependency: FTS5 ships with Python's `sqlite3` and a test fails

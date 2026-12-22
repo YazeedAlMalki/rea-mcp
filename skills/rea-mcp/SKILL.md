@@ -53,7 +53,7 @@ Every call has the shape `{"args": {"capability": "...", ...}, "control": {...}}
 
 | Kind | Capability | Rule |
 |---|---|---|
-| ConfirmedFact | `ledger_record_fact` | Must cite a fragment hash or receipt id this server issued to you. Typed-from-memory hashes and bare address ranges are rejected. |
+| ConfirmedFact | `ledger_record_fact` | Must cite a fragment hash or receipt id this server issued to you. Typed-from-memory hashes and bare address ranges are rejected. When the fact is about more than one file (an EXE and the DLL it loads), add `binaries: [{name, sha256}]` (the SHA-256 of each file's bytes; your own label, not checked). |
 | Hypothesis | `ledger_record_hypothesis` | State the `required_evidence`. Settle with `ledger_promote` (new evidence) or `ledger_refute`. A hypothesis cannot promote itself. |
 | UnanalyzedGap | `ledger_declare_gap` | Anything you did not or could not examine. Close with `ledger_close_gap` plus evidence. |
 
