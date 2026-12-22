@@ -157,7 +157,7 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   Benchmark: new tier `dynamic` with one task, `dynamic-01` (reported alone, outside the spread rule and the G7 median). Owed: OWED rows 10 and 19.
   Measured on ym-dell: `pytest` 1575 passed, 0 failed, 57 skipped (1632 tests; 31 real-Ghidra and 14 real-VM/PowerShell tests run apart); `mypy --strict` clean (139 files).
   Note: PR #5 (review-only, base `phase-11`) was merged into `phase-11` on GitHub on 2026-12-21 (`f53f132`), so `origin/phase-11` carries Phase 12 up to task 12.3; `master` is untouched.
-- **Phase 13 (knowledge and evidence, branch `phase-13` from `phase-12-provisional`; built 2026-12-22 on ym-dell; waiting for Yazeed's check; unmeasured under Plan D; proof packet `docs/proof/phase-13/PROOF.md`):**
+- **Phase 13 (knowledge and evidence, branch `phase-13` from `phase-12-provisional`; built 2026-12-22 on ym-dell; approved by Yazeed 2026-12-22 (his Layer C check of the hand-made report passed), tag `phase-13-provisional`, PR #6 against `phase-12` stays open and unmerged; unmeasured under Plan D; proof packet `docs/proof/phase-13/PROOF.md`):**
   plan `docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md` section 6 (his Q7: keep the 15 repos and pin them; Q8: the 20 search queries expect built-in playbooks only). Built in the worktree
   `C:\Users\yazz9\workspace\rea-mcp-phase-13` (no `.venv`: use `..\rea-mcp-phase-10\.venv`, `PYTHONPATH=src`). The 15 corpus repos are pinned to reviewed commits in `bootstrap.py`;
   `knowledge_search` (read-only, SQLite FTS5 BM25) searches playbooks and reference Markdown (`REA_KNOWLEDGE_DIR`; the real index takes about 8 s to build); facts can name

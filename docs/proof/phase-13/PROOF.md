@@ -1,7 +1,8 @@
 # Phase 13 proof packet, Layer A (knowledge and evidence)
 
 Branch `phase-13`, from tag `phase-12-provisional`. Plan: `docs/plans/rea-mcp-phases-11-15-plan-2026-12-17.md` section 6.
-Machine: ym-dell (Windows 11 Home). Nothing from Phase 13 is pushed yet, so **CI (G1) has not run on it**; it runs on the first push.
+Machine: ym-dell (Windows 11 Home). **CI (G1) is green on `7ae1bb8`** (PR #6, all four jobs: Ubuntu and Windows, Python 3.12 and 3.13, two runs 50978839841 and 50978883755).
+Yazeed approved Phase 13 provisionally on 2026-12-22 (Plan D: unmeasured) after his Layer C check of the hand-made report; tag `phase-13-provisional` is the commit that records it.
 Commits: `412a874` (13.1), `f0d61cc` (13.2), `118928a` (13.3), `feb11dd` (13.4), `84385c9` (13.5), then one commit with the review fixes,
 this packet and the CLAUDE.md update (13.6). The logs here were made on the tree that becomes that last commit.
 
