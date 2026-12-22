@@ -4,7 +4,25 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 
 ## Unreleased (Phase 13)
 
+### Added
+- `knowledge_search` (`rea_query`, read-only, always on): `query` (1-200 characters) and `limit` (1-10, default 5) return
+  the best matching playbooks, built-in notes and corpus documents, one result per hit with its `rea://` address, kind,
+  hash, size and a snippet. Results are reference text, not evidence: a fact cannot cite one (like `scan_hotspots`).
+  Search words go through the same code as `rea://search/{query}`, so quotes, `AND`/`OR`/`NEAR`, `*` and `-` in the query
+  are plain words and never an error.
+- `rea-mcp-doctor` checks that `knowledge_search` answers (FTS5 present; `evidence-review` in the top 3 for a fixed query).
+- `rea_bench run --agent rea-mcp` takes `--knowledge-dir` (or `REA_KNOWLEDGE_DIR`): the server then gets that corpus and
+  may read inside it. Without it the environment is as before. Never run yet (OWED).
+
 ### Changed
+- Search ranking is SQLite FTS5 BM25 (`registry/search_index.py`, in memory, built at start; about 8 s for the 4,058-document
+  corpus) instead of the hand-written term counter. No new dependency: FTS5 ships with Python's `sqlite3` and a test fails
+  if it is missing. Titles count 5x a body word; a playbook's score is multiplied by `PLAYBOOK_BOOST` (1.5). Only a
+  playbook's own description and steps are indexed, not the operating rules all six share. A query is capped at 24 words
+  (was 8) and a document is no longer reduced to its 2,000 most common distinct words (all of its text is searched).
+- `PLAYBOOK_BOOST` was chosen with the 20 test queries in hand: plain BM25 puts 18 of 20 in the top 3 on the real corpus
+  (two playbooks at ranks 4 and 5); every factor from 1.35 to 3.0 gives 20 of 20 on the real corpus, the fixture corpus
+  and with no corpus, and 1.5 sits in that range. It is a tuned number, not a proven one.
 - The 15 reference repositories are pinned: each `RepoSpec` in `bootstrap.py` carries a full 40-character commit sha
   (the commits installed and audited on ym-dell on 2026-11-08), and a spec without one is refused. `rea-mcp-bootstrap`
   no longer clones a branch head: it runs `git init`, fetches that one commit (`--depth 1`) and checks it out, then

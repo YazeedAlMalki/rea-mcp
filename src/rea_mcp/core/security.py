@@ -93,6 +93,7 @@ TIER_OF: Final[Mapping[Capability, SecurityTier]] = {
     Capability.SCAN_HOTSPOTS: _READ,
     Capability.SOURCE_OUTLINE: _READ,
     Capability.SOURCE_READ: _READ,
+    Capability.KNOWLEDGE_SEARCH: _READ,
     Capability.OPEN_DATABASE: _MUT,
     Capability.CLOSE_DATABASE: _MUT,
     Capability.APP_EXTRACT: _MUT,

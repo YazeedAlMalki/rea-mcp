@@ -403,7 +403,11 @@ class ReaApp:
         self.config = config
         policy = config.policy
         redaction = RedactionPipeline.from_policy(policy, dict(env))
-        backends: list[DisassemblerBackend] = [EvidenceEngine(policy)]
+        try:
+            self.catalog = Catalog.build(config.knowledge_dir, policy.allowed_roots, redaction.scrub_transport)
+        except KnowledgeConfigError as exc:
+            raise ConfigError(str(exc)) from exc
+        backends: list[DisassemblerBackend] = [EvidenceEngine(policy, self.catalog)]
         try:
             if config.ida_pro_url is not None:
                 backends.append(IdaProBackend.connect_to(config.ida_pro_url))
@@ -433,10 +437,6 @@ class ReaApp:
             redaction=redaction,
             script_runner=runner,
         )
-        try:
-            self.catalog = Catalog.build(config.knowledge_dir, policy.allowed_roots, redaction.scrub_transport)
-        except KnowledgeConfigError as exc:
-            raise ConfigError(str(exc)) from exc
         self._process_session = config.session_id or f"mcp-{secrets.token_hex(12)}"
         self.server: Server[None] = self._build_server()
 

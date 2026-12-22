@@ -141,13 +141,21 @@ def _tools_dir(args: argparse.Namespace) -> Path | None:
     return Path(named) if named else None
 
 
+def _knowledge_dir(args: argparse.Namespace) -> Path | None:
+    """The corpus folder for the rea-mcp agent: --knowledge-dir, else the REA_KNOWLEDGE_DIR variable, else none."""
+    if args.knowledge_dir is not None:
+        return Path(str(args.knowledge_dir))
+    named = os.environ.get("REA_KNOWLEDGE_DIR")
+    return Path(named) if named else None
+
+
 def _server(args: argparse.Namespace) -> McpServer | None:
     """The agent's one MCP server from --agent, --server and --ghidra-url; raises ValueError when they do not fit."""
     if args.agent == "shell":
         return None
     if args.agent == "rea-mcp":
         default = Path(sys.executable).with_name("rea-mcp.exe" if sys.platform == "win32" else "rea-mcp")
-        return rea_mcp_server(Path(str(args.server)) if args.server else default)
+        return rea_mcp_server(Path(str(args.server)) if args.server else default, _knowledge_dir(args))
     if not args.server:
         raise ValueError("--agent ghidramcp needs --server, the path to GhidraMCP's bridge_mcp_ghidra.py")
     return ghidramcp_server(Path(sys.executable), Path(str(args.server)), str(args.ghidra_url))
@@ -346,6 +354,10 @@ def build_parser() -> argparse.ArgumentParser:
             sub.add_argument(
                 "--server", type=Path, default=None,
                 help="rea-mcp: its executable (default: rea-mcp beside this python); ghidramcp: bridge_mcp_ghidra.py",
+            )
+            sub.add_argument(
+                "--knowledge-dir", type=Path, default=None,
+                help="rea-mcp: the Markdown corpus for knowledge_search (default: REA_KNOWLEDGE_DIR if set, else built-ins only)",
             )
             sub.add_argument(
                 "--ghidra-url", default="http://127.0.0.1:8080/", help="ghidramcp: the GhidraMCP plugin (loopback only)",

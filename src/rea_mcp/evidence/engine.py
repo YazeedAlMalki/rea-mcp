@@ -36,6 +36,7 @@ from rea_mcp.core.models import (
     FragmentEvidence,
     ImportEvidence,
     ImportSarifArgs,
+    KnowledgeSearchArgs,
     LedgerGetArgs,
     LedgerListArgs,
     LedgerSummaryArgs,
@@ -89,6 +90,7 @@ from rea_mcp.evidence.leantoken_index import (
     read_capped,
     reader_language,
 )
+from rea_mcp.registry.catalog import Catalog, RegistryError
 from rea_mcp.evidence.scanner import (
     MAX_SARIF_BYTES,
     Hotspot,
@@ -139,8 +141,11 @@ def _item(label: str, text: str) -> BackendItem:
 class EvidenceEngine:
     """Implements ``DisassemblerBackend`` (kind ``evidence``)."""
 
-    def __init__(self, policy: SecurityPolicy, *, clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self, policy: SecurityPolicy, catalog: Catalog | None = None, *, clock: Callable[[], float] = time.time
+    ) -> None:
         self._policy = policy
+        self._catalog = catalog  # the knowledge catalog; without one ``knowledge_search`` is not offered
         self._clock = clock
         self._source_gen = GenerationCounter()
         self._ledger_gen = GenerationCounter()
@@ -158,6 +163,8 @@ class EvidenceEngine:
         return BackendKind.EVIDENCE
 
     def supports(self, capability: Capability) -> bool:
+        if capability is Capability.KNOWLEDGE_SEARCH:
+            return self._catalog is not None
         return capability in EVIDENCE_CAPABILITIES
 
     async def execute(self, call: BackendCall) -> BackendResult:
@@ -169,6 +176,8 @@ class EvidenceEngine:
                 return await self._read(call, args)
             if isinstance(args, ScanHotspotsArgs):
                 return await self._scan(call, args)
+            if isinstance(args, KnowledgeSearchArgs):
+                return self._knowledge_search(args)
             if isinstance(args, LedgerSummaryArgs):
                 return await self._ledger_summary(call, args)
             if isinstance(args, LedgerGetArgs):
@@ -317,6 +326,32 @@ class EvidenceEngine:
         text = src.slice_lines(first, last)
         label = f"{name[:120]}:L{first}-{last}@{src.content_hash[:12]}"
         return BackendResult(items=(_item(label, _fit_budget(text)),), generation=self._source_gen.value)
+
+    # ---- knowledge_search ---------------------------------------------------
+
+    def _knowledge_search(self, args: KnowledgeSearchArgs) -> BackendResult:
+        """One item per hit, best first. The text is reference material, not evidence about any binary."""
+        if self._catalog is None:
+            raise RefusedError(ErrorCategory.UNSUPPORTED_CAPABILITY, "knowledge_search is not available")
+        try:
+            results = self._catalog.search(args.query, args.limit)
+        except RegistryError as invalid:
+            raise RefusedError(ErrorCategory.INVALID_REQUEST, str(invalid)) from invalid
+        if not results.hits:
+            return BackendResult(
+                items=(BackendItem(label="knowledge:none", text=f"No matches for: {', '.join(results.words)}", channel="host"),),
+                generation=self._ledger_gen.value,
+            )
+        items = tuple(
+            BackendItem(
+                label=f"{hit.rank}. {hit.title}"[:256],
+                text=f"{hit.uri} [{hit.kind}] (blake3 {hit.digest[:12]}, ~{hit.tokens} tokens; "
+                     f"{results.total} match(es) in all)" + (f"\n{hit.snippet}" if hit.snippet else ""),
+                channel="host",
+            )
+            for hit in results.hits
+        )
+        return BackendResult(items=items, generation=self._ledger_gen.value)
 
     # ---- scan_hotspots ------------------------------------------------------
 

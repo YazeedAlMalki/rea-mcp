@@ -103,8 +103,8 @@ MAX_SCRIPT_INPUT_BYTES: Final = 1_048_576
 _BYTES_PER_TOKEN: Final = 3  # conservative for code/hex; no tokenizer dependency
 MAX_SENT_FRAGMENTS: Final = 8_192  # per session: the index that makes fragment evidence verifiable
 # Results that describe the ledger itself, or are only candidates for review, are never citable.
-_NOT_EVIDENCE: Final = LEDGER_READS | {Capability.SCAN_HOTSPOTS}
-_UNCITABLE_RECEIPT_KEYS: Final = frozenset({"ledger", "scan"})
+_NOT_EVIDENCE: Final = LEDGER_READS | {Capability.SCAN_HOTSPOTS, Capability.KNOWLEDGE_SEARCH}
+_UNCITABLE_RECEIPT_KEYS: Final = frozenset({"ledger", "scan", "knowledge"})
 
 
 def estimate_tokens(text: str) -> int:
@@ -355,6 +355,8 @@ def _epoch_label(capability: Capability) -> str:
     """Evidence capabilities get independent epochs so a ledger write never stales a source read."""
     if capability is Capability.SCAN_HOTSPOTS:
         return "scan"
+    if capability is Capability.KNOWLEDGE_SEARCH:
+        return "knowledge"
     if capability in {Capability.SOURCE_OUTLINE, Capability.SOURCE_READ}:
         return "source"
     return "ledger"

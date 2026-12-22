@@ -211,6 +211,8 @@ class Capability(StrEnum):
     SCAN_HOTSPOTS = "scan_hotspots"
     SOURCE_OUTLINE = "source_outline"
     SOURCE_READ = "source_read"
+    # READ_ONLY, knowledge (Phase 13): search the playbooks, built-in notes and the mounted corpus; not evidence
+    KNOWLEDGE_SEARCH = "knowledge_search"
     # MUTATE_SAFE (analysis state only: names, types, comments, item/function/stack-frame
     # boundaries; never program bytes. Per-session human grant; bumps the generation.)
     OPEN_DATABASE = "open_database"
@@ -412,6 +414,15 @@ class ScanHotspotsArgs(StrictModel):
     limit: PageLimit = DEFAULT_PAGE_LIMIT
 
 
+class KnowledgeSearchArgs(StrictModel):
+    """Full-text search (SQLite FTS5, BM25) over the six playbooks, the built-in notes and the corpus in ``REA_KNOWLEDGE_DIR``.
+    Plain words are searched; search operators, quotes and punctuation in ``query`` are not interpreted."""
+
+    capability: Literal["knowledge_search"]
+    query: Annotated[str, StringConstraints(min_length=1, max_length=200), AfterValidator(_require_utf8)]
+    limit: Annotated[int, Field(strict=True, ge=1, le=10)] = 5
+
+
 class LedgerListArgs(StrictModel):
     capability: Literal["ledger_list"]
     episode: EpisodeId = "main"
@@ -581,7 +592,7 @@ DEBUG_READ_ARGS: Final = (DebugRegistersArgs, DebugMemoryArgs, DebugStackArgs, D
 ReadArgs = Annotated[
     ListDatabasesArgs | AddressArgs | DecompileArgs | PagedListArgs | SearchArgs | FindBytesArgs
     | GetBytesArgs | CallgraphArgs | ReadStructArgs
-    | SourceOutlineArgs | SourceReadArgs | ScanHotspotsArgs
+    | SourceOutlineArgs | SourceReadArgs | ScanHotspotsArgs | KnowledgeSearchArgs
     | LedgerListArgs | LedgerGetArgs | LedgerSummaryArgs
     | SignatureMatchArgs | FileIdentifyArgs | PeElfInfoArgs | EntropyMapArgs | CapaScanArgs | FlossStringsArgs
     | YaraScanArgs | DotnetTypesArgs | ApkInfoArgs
@@ -929,7 +940,7 @@ PrivilegedArgs = Annotated[
 AnyArgs = (
     ListDatabasesArgs | AddressArgs | PagedListArgs | SearchArgs | FindBytesArgs
     | GetBytesArgs | CallgraphArgs | ReadStructArgs | DecompileArgs
-    | SourceOutlineArgs | SourceReadArgs | ScanHotspotsArgs
+    | SourceOutlineArgs | SourceReadArgs | ScanHotspotsArgs | KnowledgeSearchArgs
     | LedgerListArgs | LedgerGetArgs | LedgerSummaryArgs
     | SignatureMatchArgs | FileIdentifyArgs | PeElfInfoArgs | EntropyMapArgs | CapaScanArgs | FlossStringsArgs
     | YaraScanArgs | DotnetTypesArgs | ApkInfoArgs
@@ -951,7 +962,7 @@ PAGED_ARGS: Final = (
 )
 EVIDENCE_CAPABILITIES: Final[frozenset[Capability]] = frozenset({
     Capability.LEDGER_LIST, Capability.LEDGER_GET, Capability.LEDGER_SUMMARY,
-    Capability.SCAN_HOTSPOTS, Capability.SOURCE_OUTLINE, Capability.SOURCE_READ,
+    Capability.SCAN_HOTSPOTS, Capability.SOURCE_OUTLINE, Capability.SOURCE_READ, Capability.KNOWLEDGE_SEARCH,
     Capability.LEDGER_RECORD_FACT, Capability.LEDGER_RECORD_HYPOTHESIS, Capability.LEDGER_PROMOTE,
     Capability.LEDGER_REFUTE, Capability.LEDGER_DECLARE_GAP, Capability.LEDGER_CLOSE_GAP,
     Capability.IMPORT_SARIF,

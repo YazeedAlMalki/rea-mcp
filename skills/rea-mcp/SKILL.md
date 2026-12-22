@@ -12,7 +12,7 @@ The server exposes four tools and nothing else. Reach for them in this order.
 1. **`rea_capabilities`** first. It lists every capability, its tier, and whether it is enabled right
    now. Plan around that list; a disabled capability will be refused.
 2. **`rea_query`** for all reading: `decompile`, `disasm`, `xrefs_to`, `callees`, `list_*`, `find_regex`,
-   `find_bytes`, `get_bytes`, `source_read`, `scan_hotspots`, `ledger_*` views. With the sandbox on, file
+   `find_bytes`, `get_bytes`, `source_read`, `scan_hotspots`, `knowledge_search`, `ledger_*` views. With the sandbox on, file
    triage needs no database: `file_identify`, `pe_elf_info`, `entropy_map`, `capa_scan`, `floss_strings`,
    `yara_scan` take an `input_path`; on an unknown file start with the `first-five-minutes` playbook.
    Managed targets (.NET assemblies, APKs) are read the same way: `dotnet_types` and `apk_info` take an `input_path`.
@@ -62,6 +62,11 @@ gaps it reports yourself. `import_sarif` opens gaps automatically. Finish with `
 facts, hypotheses and gaps as three separate groups.
 
 ## Playbooks and reference material
+
+`knowledge_search` (`rea_query`; `query` in plain words, `limit` 1-10, default 5) finds the playbook, built-in note or
+corpus document that fits a question, ranked by relevance, with each hit's `rea://` address; then read the
+document at that address. Quotes and search operators in the query are treated as ordinary words. Its results are
+reference material, not evidence about the binary: a fact cannot cite one.
 
 Prompts (also readable at `rea://prompts/{name}`): `triage-binary`, `crypto-audit`,
 `protocol-reconstruction`, `vulnerability-surface-audit`, `evidence-review`, `first-five-minutes`.
