@@ -10,7 +10,9 @@ compatibility: Needs the rea-mcp MCP server (this plugin's mcp.json). Disassembl
 The server exposes four tools and nothing else. Reach for them in this order.
 
 1. **`rea_capabilities`** first. It lists every capability, its tier, and whether it is enabled right
-   now. Plan around that list; a disabled capability will be refused.
+   now. Plan around that list; a disabled capability will be refused. The tool descriptions name each
+   capability's arguments (`?` = optional); for types and limits call it with one name,
+   `{"capability": "source_read"}`. A call with wrong arguments comes back with that schema: correct it and resend.
 2. **`rea_query`** for all reading: `decompile`, `disasm`, `xrefs_to`, `callees`, `list_*`, `find_regex`,
    `find_bytes`, `get_bytes`, `source_read`, `scan_hotspots`, `knowledge_search`, `ledger_*` views. With the sandbox on, file
    triage needs no database: `file_identify`, `pe_elf_info`, `entropy_map`, `capa_scan`, `floss_strings`,

@@ -1,0 +1,10 @@
+After 14.2 (same script as 14-1-schema-before.log)
+$ python scripts/measure_schema.py
+tool                 chars  tokens
+rea_query             2958     986
+rea_mutate            2692     898
+rea_privileged        1647     549
+rea_capabilities       458     153
+tools/list            7770    2590
+
+Limit: 3,000 tokens. Before: 50,955 characters, 16,985 tokens.

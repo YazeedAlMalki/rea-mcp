@@ -76,7 +76,8 @@ OPERATING_RULES: Final = """\
 
 **The four tools.** You have exactly these, and nothing else reaches the disassembler:
 - `rea_capabilities`: call it first. It lists every capability, its tier, and whether it is enabled
-  right now. Never assume a capability exists; plan around what is enabled.
+  right now. Never assume a capability exists; plan around what is enabled. With
+  `{"capability": "<name>"}` it returns that one's full argument schema.
 - `rea_query`: read-only analysis (decompile, disasm, xrefs, listings, search, byte reads, file triage,
   source reads, hotspot scans, ledger views). This is where most of the work happens.
 - `rea_mutate`: ledger notes need no approval. Edits to the disassembler database (rename, comment,

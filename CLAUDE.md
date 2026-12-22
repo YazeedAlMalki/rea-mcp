@@ -170,6 +170,8 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   `tools/list` at most 3,000 tokens by `estimate_tokens` (about 9,000 characters). 14.1 built: before = 50,955 characters, 16,985 tokens, 28 input-refusal tests
   (`scripts/measure_schema.py`). Benchmark runs cannot defer the tool definitions (no ToolSearch under the bench's flags); ordinary Claude Code can
   (`docs/proof/phase-14/14-1-tool-loading.log`).
+  14.2 built: 7,770 characters, 2,590 tokens (`core/schemas.py`: capability and argument names up front; `rea_capabilities` with a `capability`, or a refused call,
+  gives the full `args_schema`). About 410 tokens are left under the limit for 14.3.
 - **OWED.md (`bench/OWED.md`, 2026-12-22): 19 owed, 0 settled.** Rows 1-16 are the original set, 17 (Phase 10 triage tier),
   18 (Phase 11 `rea-mcp` agent sets `REA_EXTRACT_DIR`) and 19 (Phase 12 debugger parts no live test ran) were added by their phases.
 - **What `master` contains (checked 2026-12-18, `docs/notes/master-phase9-merge-2026-12-18.md`):** PR #2 (Phase 9) was merged

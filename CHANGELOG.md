@@ -10,6 +10,15 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   16,985 tokens, 28 tests. The limit for Phase 14 is 3,000 tokens by `estimate_tokens` (about 9,000 characters).
 - `rea_bench report` prints tokens per solved task: the tokens of every scored run, failed ones included, divided by the
   solved runs. It is `unknown` when nothing was solved or a run has no usage event. The dynamic tier is left out.
+- `rea_capabilities` takes an optional `capability` and then returns that one's entry with its `tool` and `args_schema`
+  (types, limits, defaults). Without it the listing is as before.
+- A call refused for its `args` brings the `args_schema` of the capability it named. A capability sent to the wrong tool is
+  told the right one; an unknown one is pointed to `rea_capabilities`. No other text of the input is repeated.
+
+### Changed
+- The published tool schemas carry the names of the capabilities and of their arguments, not every type and limit:
+  7,770 characters, 2,590 tokens, from 50,955 and 16,985. The server checks every call with the same strict models as before.
+- The schema of an address now says what the server always took: a `0x` hex string or a number (it said number only).
 
 ## Unreleased (Phase 13)
 

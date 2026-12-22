@@ -3,8 +3,9 @@
 Surface (nothing else is exposed):
 
 * tools: ``rea_query``, ``rea_mutate``, ``rea_privileged``, ``rea_capabilities``. Input schemas are
-  generated from the strict Pydantic request models, and every call is parsed again by those models
-  inside the router, so the published schema and the enforced one cannot drift apart.
+  read from the strict Pydantic request models (``core/schemas.py``: names up front, the full schema of
+  one capability on demand), and every call is parsed again by those models inside the router, so the
+  published schema and the enforced one cannot drift apart.
 * resources / resource templates: the read-only ``rea://`` catalog.
 * prompts: the built-in playbooks.
 
@@ -55,12 +56,10 @@ from rea_mcp.core.models import (
     Capability,
     CapabilityListing,
     ErrorCategory,
-    MutateRequest,
-    PrivilegedRequest,
-    QueryRequest,
     ToolResponse,
 )
 from rea_mcp.core.router import CapabilityRouter, DisassemblerBackend, IsolatedScriptRunner, ToolName
+from rea_mcp.core.schemas import capabilities_schema, tool_schema
 from rea_mcp.core.security import (
     ALLOW_ENV,
     AUDIT_ENV,
@@ -116,7 +115,7 @@ TOOL_NAMES: Final[tuple[ToolName, ...]] = ("rea_query", "rea_mutate", "rea_privi
 
 INSTRUCTIONS: Final = (
     "Reverse-engineering facade over IDA Pro, IDA Free and Ghidra, plus a read-only source and evidence "
-    "engine. Four tools: rea_capabilities (call first), rea_query (read-only), rea_mutate (ledger notes; "
+    "engine. Four tools: rea_capabilities (call first; with a capability it returns the full argument schema), rea_query (read-only), rea_mutate (ledger notes; "
     "database edits need the user's per-session approval), rea_privileged (disabled by default). "
     "Pass control.receipt_id and control.known_hashes to avoid re-reading fragments you already hold, and "
     "record findings in the evidence ledger as ConfirmedFact, Hypothesis or UnanalyzedGap. Playbooks are "
@@ -141,7 +140,8 @@ _TOOL_TEXT: Final[Mapping[str, str]] = {
         "unless the operator enabled each capability; every attempt is audited. Use only when the user asked."
     ),
     "rea_capabilities": (
-        "List every capability with its tier and whether it is enabled in this session. Takes no arguments."
+        "List every capability with its tier and whether it is enabled in this session. With capability set, return "
+        "that one's tool and full argument schema (types, limits, defaults)."
     ),
 }
 
@@ -358,13 +358,12 @@ def _preset_answer(params: types.CallToolRequestParams) -> bool | None:
 
 
 def tool_definitions() -> tuple[types.Tool, ...]:
-    """The four tools, with input schemas generated from the strict request models."""
-    empty: dict[str, object] = {"type": "object", "properties": {}, "additionalProperties": False}
-    schemas: Mapping[str, Mapping[str, object]] = {
-        "rea_query": QueryRequest.model_json_schema(mode="validation"),
-        "rea_mutate": MutateRequest.model_json_schema(mode="validation"),
-        "rea_privileged": PrivilegedRequest.model_json_schema(mode="validation"),
-        "rea_capabilities": empty,
+    """The four tools, with small input schemas read from the strict request models (``core/schemas.py``)."""
+    schemas: Mapping[str, dict[str, object]] = {
+        "rea_query": tool_schema("rea_query"),
+        "rea_mutate": tool_schema("rea_mutate"),
+        "rea_privileged": tool_schema("rea_privileged"),
+        "rea_capabilities": capabilities_schema(),
     }
     hints: Mapping[str, types.ToolAnnotations] = {
         "rea_query": types.ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False),
@@ -376,7 +375,7 @@ def tool_definitions() -> tuple[types.Tool, ...]:
         types.Tool(
             name=name,
             description=_TOOL_TEXT[name],
-            input_schema=dict(schemas[name]),
+            input_schema=schemas[name],
             annotations=hints[name],
         )
         for name in TOOL_NAMES
@@ -467,8 +466,6 @@ class ReaApp:
         if name not in TOOL_NAMES:
             raise MCPError(types.INVALID_PARAMS, "unknown tool")
         arguments = params.arguments or {}
-        if name == "rea_capabilities" and arguments:
-            return _error_result("rea_capabilities takes no arguments")
         if name != "rea_capabilities":
             arguments = coerce_arguments(arguments)
         try:
@@ -493,7 +490,7 @@ class ReaApp:
         finally:
             _CONSENT.reset(token)
         if isinstance(outcome, CapabilityListing):
-            return _text_result(outcome.model_dump_json(), error=False)
+            return _text_result(outcome.model_dump_json(exclude_none=True), error=False)
         assert isinstance(outcome, ToolResponse)
         if state.needs_input and outcome.error is not None and outcome.error.category is ErrorCategory.DENIED_CONSENT:
             return types.InputRequiredResult(input_requests={CONSENT_KEY: _consent_request()})
