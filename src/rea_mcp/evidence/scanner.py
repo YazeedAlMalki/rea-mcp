@@ -751,7 +751,10 @@ def resolve_sarif_uri(uri: str, source_root: Path, roots: tuple[Path, ...]) -> P
         raise _Reject("path_traversal")
     candidate = Path(path_text)
     relative_form = not parts.scheme and not candidate.is_absolute()
-    resolved = (source_root / candidate if relative_form else candidate).resolve(strict=False)
+    try:
+        resolved = (source_root / candidate if relative_form else candidate).resolve(strict=False)
+    except (OSError, RuntimeError) as exc:  # a link that points to itself
+        raise _Reject("invalid_path") from exc
     if relative_form and not resolved.is_relative_to(source_root):
         raise _Reject("outside_roots")
     if not any(resolved.is_relative_to(root) for root in roots):
@@ -836,7 +839,11 @@ def _one_result(
         raise _Reject("no_location")
     path = resolve_sarif_uri(location.artifactLocation.uri, source_root, roots)
     line = location.region.startLine if location.region is not None and location.region.startLine else 1
-    if path.is_file():
+    try:
+        present = path.is_file()
+    except OSError:  # a name too long for the disk, or a folder this account may not read: like a file that is not there
+        present = False
+    if present:
         count = _line_count(path, line_counts)
         if count is not None and line > count:
             raise _Reject("region_outside_file")

@@ -96,6 +96,7 @@ The review is in `docs/security/AUDIT.md`, the design in `docs/security/THREAT-M
 ### Fixed
 - An address that is not a number or a string (`null`, `1.5`, a list) is refused with an explanation, not an internal error.
 - One malformed address in a SARIF file no longer loses the whole import; that result is rejected and counted.
+  Nor does a file name that is too long for the disk, a folder that may not be read, or a link that points to itself.
 - Very long numbers, deeply nested JSON and malformed addresses, URLs, limits and cursors give their normal error.
 - `script_eval` works when the user name, and so the folder for temporary files, has a space or letters outside English.
 - `rea-mcp-doctor --sandbox` crashed instead of running the live check.

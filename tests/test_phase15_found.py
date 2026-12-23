@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import os
 import sys
@@ -26,6 +27,7 @@ from rea_mcp.registry.catalog import Catalog, RegistryError
 from rea_mcp.server import ConfigError, build_app, load_config
 from rea_mcp.triage_worker import tools as triage_tools
 from rea_mcp.triage_worker.handler import WorkerError as TriageWorkerError
+from platform_support import dir_link
 from test_phase4 import env_for
 
 DEEP = "[" * 100_000
@@ -57,6 +59,42 @@ def test_one_malformed_address_in_a_sarif_file_does_not_lose_the_other_findings(
     batch = parse_sarif(json.dumps(log).encode(), source_root=root, roots=(root,), max_results=10)
     assert [f.path for f in batch.findings] == ["a.c"]
     assert dict(batch.rejected) == {"invalid_uri": 2}
+
+
+def _paths_kept(root: Path, *uris: str) -> list[str]:
+    results = [{"ruleId": "r", "locations": [{"physicalLocation": {"artifactLocation": {"uri": uri}}}]} for uri in uris]
+    log = {"version": "2.1.0", "runs": [{"results": results}]}
+    return [f.path for f in parse_sarif(json.dumps(log).encode(), source_root=root, roots=(root,), max_results=10).findings]
+
+
+def test_a_name_too_long_for_the_disk_in_a_sarif_file_does_not_lose_the_other_findings(tmp_path: Path) -> None:
+    (tmp_path / "a.c").write_text("int x;\n", encoding="utf-8")
+    assert "a.c" in _paths_kept(tmp_path.resolve(), "a" * 300, "a.c")  # Linux raises for more than 255
+
+
+@pytest.mark.parametrize("code", [errno.ENAMETOOLONG, errno.EACCES])
+def test_a_file_the_system_will_not_look_up_does_not_lose_the_other_findings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int,
+) -> None:
+    (tmp_path / "a.c").write_text("int x;\n", encoding="utf-8")
+    real = Path.is_file
+
+    def is_file(self: Path) -> bool:
+        if self.name == "odd.c":
+            raise OSError(code, os.strerror(code), str(self))
+        return real(self)
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+    assert _paths_kept(tmp_path.resolve(), "odd.c", "a.c") == ["odd.c", "a.c"]  # like a file that is not there
+
+
+def test_a_link_to_itself_in_the_source_folder_does_not_lose_the_other_findings(tmp_path: Path) -> None:
+    (tmp_path / "a.c").write_text("int x;\n", encoding="utf-8")
+    (tmp_path / "two").mkdir()
+    dir_link(tmp_path / "one", tmp_path / "two")
+    (tmp_path / "two").rmdir()
+    dir_link(tmp_path / "two", tmp_path / "one")
+    assert "a.c" in _paths_kept(tmp_path.resolve(), "one/x.c", "one", "a.c")
 
 
 @pytest.mark.parametrize("uri", ["//[", "rea://[", "rea://index]"])
