@@ -39,6 +39,7 @@ from urllib.parse import urlsplit
 
 from rea_mcp.core.cleanup import to_the_end
 from rea_mcp.core.models import BackendItem, BackendResult
+from rea_mcp.core.programs import find_program
 from rea_mcp.core.router import (
     RESERVED_SCRIPT_NAME,
     BackendError,
@@ -255,12 +256,12 @@ class PodmanScriptRunner:
         windows: bool = sys.platform == "win32",
     ) -> None:
         self._image = image
-        self._podman = podman_path or shutil.which("podman")
         self._limits = limits
         self._launcher: ProcessLauncher = launcher if launcher is not None else SubprocessLauncher()
         self._tmp_root = tmp_root
         source = os.environ if environ is None else environ
         self._env = forwarded_environment(source)  # never forward host secrets
+        self._podman = podman_path or find_program("podman", self._env.get("PATH"))
         self._geteuid = geteuid
         self._windows = windows
         self._machine_checked = False

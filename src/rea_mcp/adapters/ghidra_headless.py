@@ -34,7 +34,6 @@ import json
 import os
 import re
 import secrets
-import shutil
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -73,6 +72,7 @@ from rea_mcp.core.models import (
     SetCommentArgs,
 )
 from rea_mcp.core.paging import GenerationCounter, window
+from rea_mcp.core.programs import find_program
 from rea_mcp.core.progress import stage
 from rea_mcp.core.router import (
     BackendCall,
@@ -512,7 +512,7 @@ class GhidraHeadlessBackend:
     ) -> None:
         self._settings = settings
         self._env = forwarded_environment(os.environ if environ is None else environ)
-        self._podman = podman_path or shutil.which("podman", path=self._env.get("PATH"))
+        self._podman = podman_path or find_program("podman", self._env.get("PATH"))
         self._spawner: WorkerSpawner = spawner or PodmanWorkerSpawner(settings.limits.max_reply_bytes)
         self._launcher: ProcessLauncher = launcher or SubprocessLauncher()
         self._image_check = image_check or (lambda podman: ghidra_image.check_image(ghidra_image.inspect_image(podman)))

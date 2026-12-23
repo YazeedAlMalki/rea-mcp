@@ -29,7 +29,6 @@ import json
 import os
 import re
 import secrets
-import shutil
 import stat
 import subprocess
 import sys
@@ -51,6 +50,7 @@ from rea_mcp.core.fsafe import (
     rmtree_force,
     unlink_force,
 )
+from rea_mcp.core.programs import find_program
 from rea_mcp.core.security import (
     AUDIT_ENV,
     LEDGER_DIR_ENV,
@@ -495,7 +495,8 @@ def build_host_server(
     }
     if not installed:  # running from a source checkout: let the host find the package too
         env["PYTHONPATH"] = str(source_root)
-    return hostconfig.HostServer(command=python, args=("-m", "rea_mcp"), env=env)
+    # -P: without it Python also loads modules from the folder the client starts the server in (an unpacked target, say)
+    return hostconfig.HostServer(command=python, args=("-P", "-m", "rea_mcp"), env=env)
 
 
 # --------------------------------------------------------------------------- #
@@ -638,7 +639,7 @@ def main(
     argv: Sequence[str] | None = None,
     *,
     commands: CommandRunner | None = None,
-    which: Callable[[str], str | None] = shutil.which,
+    which: Callable[[str], str | None] = find_program,
     verifier: SandboxVerifier = live_sandbox_verifier,
     emit: Callable[[str], None] = print,
     environ: Mapping[str, str] | None = None,

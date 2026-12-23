@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import asyncio
 import re
-import shutil
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,6 +32,7 @@ from typing import Final, Protocol
 from rea_mcp.adapters.ghidra_headless import SettingsError
 from rea_mcp.adapters.podman_runner import ProcessLauncher, forwarded_environment
 from rea_mcp.core.cleanup import to_the_end
+from rea_mcp.core.programs import find_program
 from rea_mcp.core.router import SandboxUnavailableError
 
 __all__ = [
@@ -104,7 +104,7 @@ def find_vboxmanage(settings: VmSettings, env: Mapping[str, str]) -> Path | None
     """The configured path, else the one on PATH, else the installer's default folder on Windows."""
     if settings.vboxmanage is not None:
         return settings.vboxmanage if settings.vboxmanage.is_file() else None
-    found = shutil.which("VBoxManage", path=env.get("PATH"))
+    found = find_program("VBoxManage", env.get("PATH"))
     if found is not None:
         return Path(found)
     program_files = next((value for key, value in env.items() if key.lower() == "programfiles" and value), None)

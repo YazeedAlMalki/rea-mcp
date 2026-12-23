@@ -38,7 +38,7 @@ from pydantic import (
     model_validator,
 )
 
-from rea_mcp.core.fsafe import open_nofollow
+from rea_mcp.core.fsafe import last_line, locked_append
 from rea_mcp.core.models import (
     Address,
     BinaryList,
@@ -716,17 +716,33 @@ class Journal:
             )
         return EpisodeLedger.replay(episode, lines, header.genesis)
 
+    def _head_of(self, tail: bytes) -> str:
+        """The hash the next line must follow, from the file's last line (the header when no event is stored yet)."""
+        if not tail:
+            return self.header().genesis
+        try:
+            return _LINE.validate_json(tail).hash
+        except ValidationError:
+            pass
+        try:
+            return JournalHeader.model_validate_json(tail).genesis
+        except ValidationError as exc:
+            raise LedgerRejected(ErrorCategory.INVALID_STATE, "ledger journal is unreadable or corrupt") from exc
+
     def append(self, staged: Staged) -> None:
         payload = "".join(line.model_dump_json() + "\n" for line in staged).encode()
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            fd = open_nofollow(self._path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-            try:
-                if os.fstat(fd).st_size == 0:
+            with locked_append(self._path) as fd:
+                tail = last_line(fd)
+                if staged and self._head_of(tail) != staged[0].prev:  # appending now would break the chain for good
+                    raise LedgerRejected(
+                        ErrorCategory.INVALID_STATE,
+                        "another rea-mcp server changed this episode's journal; nothing was written, call again",
+                    )
+                if not tail:
                     payload = (self.header().model_dump_json() + "\n").encode() + payload
                 os.write(fd, payload)
                 os.fsync(fd)
-            finally:
-                os.close(fd)
         except OSError as exc:
             raise LedgerRejected(ErrorCategory.BACKEND_ERROR, "could not write the ledger journal") from exc

@@ -36,6 +36,7 @@ from typing import Final, Protocol
 
 from rea_mcp.adapters.podman_runner import ProcessLauncher, forwarded_environment
 from rea_mcp.core import fsafe
+from rea_mcp.core.programs import windows_powershell
 from rea_mcp.core.router import SandboxUnavailableError
 
 __all__ = [
@@ -135,7 +136,7 @@ class PowerShellDiscBuilder:
         *,
         allowed_roots: tuple[Path, ...],
         env: Mapping[str, str],
-        powershell: str = "powershell.exe",
+        powershell: str | None = None,
         helper: Path = HELPER_PATH,
         helper_sha256: str = HELPER_SHA256,
         max_target_bytes: int = DEFAULT_MAX_TARGET_BYTES,
@@ -144,7 +145,7 @@ class PowerShellDiscBuilder:
         self._launcher = launcher
         self._roots = allowed_roots
         self._env = forwarded_environment(env)
-        self._powershell = powershell
+        self._powershell = powershell or windows_powershell(env)
         self._helper = helper
         self._helper_sha256 = helper_sha256
         self._max_target_bytes = max_target_bytes

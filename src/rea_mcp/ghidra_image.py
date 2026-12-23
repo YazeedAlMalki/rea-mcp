@@ -35,7 +35,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import shutil
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
@@ -44,6 +43,8 @@ from pathlib import Path
 from typing import Final
 
 from pydantic import TypeAdapter, ValidationError
+
+from rea_mcp.core.programs import find_program
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,7 +238,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     build.add_argument("--inputs", type=Path, required=True, help="folder holding the pinned input files")
     sub.add_parser("check", help="check that the local image was built from the pinned inputs")
     args = parser.parse_args(argv)
-    podman = shutil.which("podman")
+    podman = find_program("podman")
     if podman is None:
         print("podman is not installed", file=sys.stderr)
         return 2

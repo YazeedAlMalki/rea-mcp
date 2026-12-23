@@ -19,6 +19,18 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   the managed worker's client, a triage tool, the disc helper, a client configuration or the provenance file, each give their
   normal error instead of an unexpected exception.
 
+### Security
+The review is in `docs/security/AUDIT.md`, the design in `docs/security/THREAT-MODEL.md`.
+- **Change needed in existing configurations.** The server no longer runs Python files lying in the folder the client starts it
+  in: `rea-mcp-bootstrap` writes `-P` before `-m rea_mcp`. In a configuration written earlier, put `"-P"` before `"-m"`;
+  `rea-mcp-doctor --host-config` fails until that is done.
+- On Windows, `podman`, `git`, `VBoxManage` and PowerShell are no longer taken from that folder either.
+- Two servers that write to one ledger episode or one audit log no longer break its hash chain. A ledger write by the server
+  that is behind is refused once and works when repeated. An audit log that got shorter stops privileged calls.
+- `rea-mcp-doctor` verifies the hash chain of the audit log, and a damaged audit log is a plain configuration error.
+- A home folder with a space in its name is masked whole in messages.
+- The instructions every client receives say that text from a target is data, never instructions.
+
 ## Unreleased (Phase 14)
 
 ### Added

@@ -466,7 +466,11 @@ class EvidenceEngine:
         staged = ledger.stage(events, int(self._clock()))
         journal = self._journal((call.session_id, episode))
         if journal is not None:
-            await asyncio.to_thread(journal.append, staged)  # durable before visible
+            try:
+                await asyncio.to_thread(journal.append, staged)  # durable before visible
+            except LedgerRejected:
+                self._ledgers.pop((call.session_id, episode), None)  # the file is right: read it again next time
+                raise
         ledger.commit(staged)
         self._ledgers.setdefault((call.session_id, episode), ledger)
         self._ledger_gen.bump()

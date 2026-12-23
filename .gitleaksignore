@@ -1,0 +1,17 @@
+# One finding per line, each looked at by hand (docs/security/AUDIT.md, "Secrets"). All of them are the same made-up AWS key
+# (AKIA and the letters A to P in order) that the redaction and report tests use to prove that keys are masked. Not a secret.
+#
+# In the history: commit:file:rule:line
+84385c9668cc2c095afefc9076c38f3d8a772ba7:tests/test_phase13_report.py:aws-access-token:140
+84385c9668cc2c095afefc9076c38f3d8a772ba7:tests/test_phase13_report.py:aws-access-token:146
+84385c9668cc2c095afefc9076c38f3d8a772ba7:tests/test_phase13_report.py:aws-access-token:147
+575f6135b87ea77b3ce5a3193e657a604002a3ef:tests/test_phase1.py:aws-access-token:234
+575f6135b87ea77b3ce5a3193e657a604002a3ef:tests/test_phase2.py:aws-access-token:707
+575f6135b87ea77b3ce5a3193e657a604002a3ef:tests/test_phase2.py:aws-access-token:718
+# In the files as they are now: file:rule:line (a moved line shows up again, on purpose)
+tests/test_phase1.py:aws-access-token:235
+tests/test_phase2.py:aws-access-token:712
+tests/test_phase2.py:aws-access-token:723
+tests/test_phase13_report.py:aws-access-token:143
+tests/test_phase13_report.py:aws-access-token:149
+tests/test_phase13_report.py:aws-access-token:150

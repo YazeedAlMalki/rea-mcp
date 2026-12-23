@@ -15,6 +15,7 @@ folder) with one entry: full control for the current user. :func:`is_private` ch
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import functools
 import os
@@ -22,6 +23,7 @@ import re
 import shutil
 import stat
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Protocol
 
@@ -33,6 +35,7 @@ _ACE = re.compile(r"\(([^;()]*);([^;()]*);([^;()]*);([^;()]*);([^;()]*);([^;()]*
 
 if sys.platform == "win32":
     import ctypes
+    import msvcrt
     from ctypes import wintypes
 
     _ADVAPI = ctypes.WinDLL("advapi32", use_last_error=True)
@@ -270,3 +273,60 @@ def open_nofollow(path: str | os.PathLike[str], flags: int, mode: int = 0o777) -
         os.close(fd)
         raise
     return fd
+
+
+# --------------------------------------------------------------------------- #
+# Files several server processes append to (the ledger journal, the audit log)
+# --------------------------------------------------------------------------- #
+
+if sys.platform == "win32":
+    _LOCK_AT = 0x7FFF_0000  # one byte far past the end: a Windows lock stops others from reading what it covers
+
+    def _lock(fd: int) -> None:
+        os.lseek(fd, _LOCK_AT, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_LOCK, 1)  # tries for about 10 s, then OSError
+
+    def _unlock(fd: int) -> None:
+        os.lseek(fd, _LOCK_AT, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _lock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+
+    def _unlock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def locked_append(path: Path) -> Iterator[int]:
+    """``path`` open for appending (created owner-only, never through a link) while no other server process appends."""
+    fd = open_nofollow(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
+    try:
+        _lock(fd)
+        try:
+            yield fd
+        finally:
+            _unlock(fd)
+    finally:
+        os.close(fd)
+
+
+def last_line(fd: int) -> bytes:
+    """The last line without its newline, ``b""`` for an empty file. A line cut off by a crash raises ``OSError``."""
+    size, window = os.fstat(fd).st_size, 65_536
+    while size:
+        start = max(0, size - window)
+        os.lseek(fd, start, os.SEEK_SET)
+        data = b""
+        while len(data) < size - start and (chunk := os.read(fd, size - start - len(data))):
+            data += chunk
+        if not data.endswith(b"\n"):
+            raise OSError(errno.EIO, "the last record is incomplete")
+        cut = data.rfind(b"\n", 0, -1)
+        if cut >= 0 or start == 0:
+            return data[cut + 1 : -1].rstrip(b"\r")
+        window *= 4
+    return b""

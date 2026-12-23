@@ -29,7 +29,6 @@ import json
 import math
 import os
 import secrets
-import shutil
 import sys
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -76,6 +75,7 @@ from rea_mcp.core.models import (
     MANAGED_WRITE_ARGS,
 )
 from rea_mcp.core.paging import window
+from rea_mcp.core.programs import find_program
 from rea_mcp.core.progress import stage
 from rea_mcp.core.router import BackendCall, BackendError, SandboxUnavailableError, UnsupportedOperationError
 
@@ -243,7 +243,7 @@ class ManagedBackend:
     ) -> None:
         self._settings = settings
         self._env = forwarded_environment(os.environ if environ is None else environ)
-        self._podman = podman_path or shutil.which("podman", path=self._env.get("PATH"))
+        self._podman = podman_path or find_program("podman", self._env.get("PATH"))
         self._spawner: WorkerSpawner = spawner or PodmanWorkerSpawner(
             settings.limits.max_reply_bytes, what="managed-target sandbox"
         )

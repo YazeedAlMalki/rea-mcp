@@ -24,7 +24,6 @@ import asyncio
 import os
 import re
 import secrets
-import shutil
 import sys
 import textwrap
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -66,8 +65,9 @@ from rea_mcp.core.models import (
     SecurityTier,
     ToolResponse,
 )
+from rea_mcp.core.programs import find_program, windows_powershell
 from rea_mcp.core.router import BackendCall, BackendError
-from rea_mcp.core.security import tier_of
+from rea_mcp.core.security import AUDIT_ENV, AuditLog, tier_of
 from rea_mcp.ghidra_image import IMAGE, PINNED_INPUTS, check_image, inspect_image
 from rea_mcp.sandbox_check import Check, verify_sandbox
 from rea_mcp.server import (
@@ -515,6 +515,31 @@ def endpoints_from(env: Mapping[str, str]) -> tuple[Endpoint, ...]:
     return tuple(found)
 
 
+def start_folder_check(server: hostconfig.HostServer) -> Check:
+    """``python -m rea_mcp`` puts the folder the client starts it in first on Python's search path, so a ``json.py`` lying
+    in an unpacked target would run as the user. ``-P`` (or ``PYTHONSAFEPATH``) turns that off."""
+    name = "host config: start folder"
+    before = server.args[: server.args.index("-m")] if "-m" in server.args else None
+    if before is None or {"-P", "-I"} & set(before) or server.env.get("PYTHONSAFEPATH"):
+        return Check(name, True, "the server loads no code from the folder the client starts it in")
+    return Check(name, False, 'the server would run Python files lying in the folder the client starts it in: put "-P" before "-m" in args')
+
+
+def audit_check(env: Mapping[str, str]) -> tuple[Check, ...]:
+    """The hash chain of the audit log, from its first record. Nothing to say when there is no log yet."""
+    path = Path(env.get(AUDIT_ENV) or os.devnull)
+    if not path.is_file():
+        return ()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        intact = AuditLog.verify_chain(lines)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        intact, lines = False, []
+    if intact:
+        return (Check("audit log", True, f"{len(lines)} record(s), the hash chain is intact"),)
+    return (Check("audit log", False, f"{path}: the hash chain is broken, so the log was changed or damaged; keep the file and start a new one"),)
+
+
 SandboxCheck = Callable[[], Awaitable[Sequence[Check]]]
 
 
@@ -527,7 +552,7 @@ HeadlessCheck = Callable[[Mapping[str, str]], Sequence[Check]]
 
 def live_headless(env: Mapping[str, str]) -> Sequence[Check]:
     """Whether the sandbox image is present and was built from the pinned inputs (its labels): Ghidra, JDK, triage tools."""
-    podman = shutil.which("podman", path=env.get("PATH"))
+    podman = find_program("podman", env.get("PATH"))
     if podman is None:
         return (Check("headless ghidra: image", False, "podman is not on PATH"),)
     problems = check_image(inspect_image(podman))
@@ -592,7 +617,7 @@ def live_vm(env: Mapping[str, str]) -> Sequence[Check]:
     runner = ProcessVBoxRunner(str(vboxmanage), launcher, env)
 
     async def run() -> Sequence[Check]:
-        powershell = shutil.which("powershell", path=env.get("PATH")) or "powershell.exe"
+        powershell = windows_powershell(env)
         hypervisor = await host_hypervisor_problem(launcher, powershell, env, windows=sys.platform == "win32")
         return await vm_checks(settings, runner, hypervisor=hypervisor)
 
@@ -657,6 +682,9 @@ async def run_checks(
 
     emit("Smoke test (read-only)")
     checks = list(await smoke_test(env))
+    checks += audit_check(env)
+    if args.host_config is not None:
+        checks.append(start_folder_check(hostconfig.load(args.host_config)))
     headless_on = HeadlessSettings.enabled(env)
     if headless_on:
         checks += await asyncio.to_thread(headless, env)  # podman image inspect blocks

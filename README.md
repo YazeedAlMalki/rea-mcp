@@ -119,6 +119,11 @@ sharing, USB or remote display fails the check and is named, as does any serial 
 pipe `\\.\pipe\rea-vm` (COM1, server mode). On Windows it also fails while the Windows hypervisor is on, because
 VirtualBox then froze the evaluation guest (see `docs/vm-setup.md`). Without `REA_VM_NAME`, `--vm` fails and says so.
 
+**The start folder is not trusted.** An MCP client starts the server in the folder you work in, which can be an unpacked
+target. `python -m rea_mcp` would run a `json.py` lying there, so `mcp.host.json` starts the server with `-P`. A
+configuration written before this version has to be changed once: put `"-P"` before `"-m"` in `args`, in `mcp.host.json` and
+in every client configuration it was copied to. With `--host-config` the doctor fails until the file has it.
+
 ### `rea-mcp-report`
 
 ```
@@ -181,12 +186,12 @@ rea-mcp-convert-txt PATH [PATH ...] [--delete-rejected]
 | `REA_VM_SNAPSHOT` | The snapshot restored before every session (default `rea-clean`). |
 | `REA_VBOXMANAGE` | Absolute path of `VBoxManage` if it is not on `PATH` or in the installer's default folder. |
 | `REA_YARA_RULES` | Absolute path of a folder of your own YARA rules (`.yar`, `.yara`); turns on `yara_scan`. None are shipped. A folder with more than 5,000 rule files or 50 MB of them is refused. |
-| `REA_LEDGER_DIR` | Persist ledgers here. Journals are bound to the workspace (BLAKE3 of the normalized roots). |
+| `REA_LEDGER_DIR` | Persist ledgers here. Journals are bound to the workspace (BLAKE3 of the normalized roots). Two servers may share the folder: a write by the one that is behind is refused once and works when repeated. |
 | `REA_SESSION_ID` | Stable session id (default `default` when `REA_LEDGER_DIR` is set, else random per process). |
 | `REA_LEDGER_ALLOW_WORKSPACE_MISMATCH=1` | Load a journal written for a different workspace. |
 | `REA_KNOWLEDGE_DIR` | Folder of Markdown repositories, inside `REA_ALLOWED_ROOTS`, mounted under `rea://cases/`. Only `.md` files are indexed. |
 | `REA_REDACT_ARTIFACTS=on` | Mask secrets found in the target (default: tag only). |
-| `REA_AUDIT_LOG` | Tamper-evident audit log path. |
+| `REA_AUDIT_LOG` | Tamper-evident audit log path. `rea-mcp-doctor` verifies its hash chain. A log that got shorter while the server runs stops privileged calls until a restart. |
 | `REA_PRIVILEGED_OVERRIDE=enable-dangerous-ops` | First of the switches that unlock the privileged tier (off by default; any other value keeps it off). |
 | `REA_PRIVILEGED_ALLOW` | Comma-separated privileged capabilities to enable (for example `patch_bytes,save_database`). Unknown or non-privileged names stop startup. |
 | `REA_PRIVILEGED_KEYFILE` | Optional kill switch: if set, the file must exist and be non-empty at every privileged call; delete it to revoke access. |
@@ -346,8 +351,8 @@ Easy; the AppImage supplies only libraries), `capa-v10.0.0-linux.zip`, `floss-v3
 
 ```powershell
 podman machine start
-python -m rea_mcp.ghidra_image build --inputs C:\path\to\sandbox-inputs
-python -m rea_mcp.ghidra_image check
+python -P -m rea_mcp.ghidra_image build --inputs C:\path\to\sandbox-inputs
+python -P -m rea_mcp.ghidra_image check
 ```
 
 `rea-mcp-doctor` checks the image's labels whenever `REA_GHIDRA_HEADLESS=on`. The contract tests against real

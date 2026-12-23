@@ -16,6 +16,7 @@ Nothing in this module touches the network or runs sample code.
 """
 
 import asyncio
+import errno
 import json
 import os
 import re
@@ -28,8 +29,9 @@ from typing import Final, Protocol
 from urllib.parse import urlsplit
 
 from blake3 import blake3
+from pydantic import BaseModel, ConfigDict, ValidationError
 
-from rea_mcp.core.fsafe import open_nofollow
+from rea_mcp.core.fsafe import last_line, locked_append
 from rea_mcp.core.models import (
     AnyArgs,
     Capability,
@@ -205,16 +207,20 @@ def _fingerprint(value: str) -> str:
 class HostRedactor:
     """Always-on scrubbing of the analyst's machine; never of the target binary's text."""
 
-    def __init__(self, host_secrets: frozenset[str], allowed_roots: tuple[Path, ...]) -> None:
+    def __init__(self, host_secrets: frozenset[str], allowed_roots: tuple[Path, ...], homes: tuple[str, ...] = ()) -> None:
         self._secrets = tuple(sorted(host_secrets, key=len, reverse=True))
         self._roots = tuple(str(r) for r in allowed_roots)
+        # the patterns below end a path at a space, so a home folder with a space in its name is also matched by its text
+        self._homes = tuple(
+            re.compile(re.escape(home.rstrip("/\\")) + r"(?![\w-])(?:[/\\][^\s:'\"<>|]*)?") for home in homes if " " in home
+        )
 
     @classmethod
     def from_environ(cls, env: Mapping[str, str], allowed_roots: tuple[Path, ...]) -> "HostRedactor":
         values = frozenset(
             v for k, v in env.items() if _SECRET_ENV_NAME.search(k) and len(v) >= _MIN_HOST_SECRET_LEN
         )
-        return cls(values, allowed_roots)
+        return cls(values, allowed_roots, tuple(env[k] for k in ("USERPROFILE", "HOME") if k in env))
 
     def scrub_env(self, text: str) -> str:
         for secret in self._secrets:  # host secrets never leave, not even fingerprinted
@@ -225,13 +231,15 @@ class HostRedactor:
         """Host-channel text: env secrets, auth/cookie header values, user paths outside roots."""
         text = self.scrub_env(text)
         text = _HEADER_LINE.sub(lambda m: m.group(1) + "[REDACTED:header]", text)
+        for home in self._homes:
+            text = home.sub(self._path_replacer, text)
         text = _USER_PATH_POSIX.sub(self._path_replacer, text)
         return _USER_PATH_WIN.sub(self._path_replacer, text)
 
     def _path_replacer(self, match: re.Match[str]) -> str:
-        path = match.group(0)
-        for root in self._roots:
-            if path == root or path.startswith((root + "/", root + "\\")):
+        path, rest = match.group(0), match.string[match.start():]
+        for root in self._roots:  # compared with the text, not the match: a root's name may hold a space, which ends a match
+            if path == root or rest.startswith((root + "/", root + "\\")):
                 return path
         return "[REDACTED:host_path]"
 
@@ -302,6 +310,15 @@ class RedactionPipeline:
 AuditValue = str | int
 
 
+class _AuditTail(BaseModel):
+    """What the next record needs of the last one."""
+
+    model_config = ConfigDict(strict=True, extra="ignore")
+
+    seq: int
+    hash: str
+
+
 class AuditLog:
     """Tamper-evident log: each record commits to the previous record's hash."""
 
@@ -313,6 +330,7 @@ class AuditLog:
         self._lock = threading.Lock()
         self._seq = 0
         self._prev = self.GENESIS
+        self._end = 0  # the file's size after the last record this server saw
         self.memory: list[dict[str, AuditValue]] = []
         if path is not None and path.exists():
             self._resume(path)
@@ -322,35 +340,50 @@ class AuditLog:
         return self._path is not None
 
     def _resume(self, path: Path) -> None:
-        lines = path.read_text(encoding="utf-8").splitlines()
-        if lines:
-            last = json.loads(lines[-1])
-            self._seq = int(last["seq"])
-            self._prev = str(last["hash"])
+        with path.open("rb") as handle:
+            self._follow(handle.fileno())
+
+    def _follow(self, fd: int) -> None:
+        """Continue after the file's last record: another server may have written it."""
+        end = os.fstat(fd).st_size
+        if end < self._end:
+            raise OSError(errno.EIO, "the audit log is shorter than when this server last wrote to it")
+        raw = last_line(fd)
+        if raw:
+            try:
+                last = _AuditTail.model_validate_json(raw)
+            except ValidationError:
+                raise OSError(errno.EIO, "the last record of the audit log is damaged") from None
+            self._seq, self._prev = last.seq, last.hash
+        self._end = end
 
     def append(self, fields: Mapping[str, AuditValue]) -> None:
         """Write one record; raises OSError on any failure (callers fail closed)."""
         with self._lock:
-            record: dict[str, AuditValue] = {
-                "seq": self._seq + 1,
-                "ts_ms": int(self._clock() * 1000),
-                "prev": self._prev,
-                **fields,
-            }
-            canonical = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
-            record["hash"] = blake3((self._prev + canonical).encode("utf-8")).hexdigest()
-            line = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n"
-            if self._path is not None:
+            if self._path is None:
+                record, _ = self._next(fields)
+            else:
                 self._path.parent.mkdir(parents=True, exist_ok=True)
-                fd = open_nofollow(self._path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-                try:
-                    os.write(fd, line.encode("ascii"))
+                with locked_append(self._path) as fd:
+                    self._follow(fd)
+                    record, line = self._next(fields)
+                    os.write(fd, line)
                     os.fsync(fd)
-                finally:
-                    os.close(fd)
+                    self._end = os.fstat(fd).st_size
             self.memory.append(record)
             self._seq += 1
             self._prev = str(record["hash"])
+
+    def _next(self, fields: Mapping[str, AuditValue]) -> tuple[dict[str, AuditValue], bytes]:
+        record: dict[str, AuditValue] = {
+            "seq": self._seq + 1,
+            "ts_ms": int(self._clock() * 1000),
+            "prev": self._prev,
+            **fields,
+        }
+        canonical = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        record["hash"] = blake3((self._prev + canonical).encode("utf-8")).hexdigest()
+        return record, (json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode("ascii")
 
     @staticmethod
     def verify_chain(lines: list[str]) -> bool:

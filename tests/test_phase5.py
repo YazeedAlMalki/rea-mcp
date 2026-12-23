@@ -427,7 +427,7 @@ def test_host_config_has_exact_absolute_paths_and_round_trips(tmp_path: Path) ->
     raw = json.loads(path.read_text())
     server = raw["mcpServers"]["rea"]
     root = ws.resolve()
-    assert server["args"] == ["-m", "rea_mcp"] and Path(server["command"]).is_absolute()
+    assert server["args"] == ["-P", "-m", "rea_mcp"] and Path(server["command"]).is_absolute()
     env = server["env"]
     assert env["REA_ALLOWED_ROOTS"] == os.pathsep.join([str(root / "targets"), str(root / "knowledge")])
     assert env["REA_KNOWLEDGE_DIR"] == str(root / "knowledge")
