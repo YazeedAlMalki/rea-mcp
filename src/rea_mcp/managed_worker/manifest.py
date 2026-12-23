@@ -29,10 +29,16 @@ def _clean(text: str | None, limit: int = 300) -> str:
 def parse_manifest(raw: bytes, yml: bytes) -> list[dict[str, object]]:
     if not raw.strip() or len(raw) > MAX_MANIFEST_BYTES:
         raise ManifestError("the decoded manifest is empty or larger than 4 MiB")
-    if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+    try:  # Apktool writes UTF-8. Bytes would let the file pick an encoding that hides its entities from the next check.
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ManifestError("the manifest is not UTF-8 text") from exc
+    if "\x00" in text:  # never valid XML, and how UTF-16 markup looks here: the parser would detect and read it
+        raise ManifestError("the manifest is not UTF-8 text")
+    if "<!DOCTYPE" in text or "<!ENTITY" in text:
         raise ManifestError("the manifest declares entities; it is not read")
     try:
-        root = ElementTree.fromstring(raw)
+        root = ElementTree.fromstring(text)
     except ElementTree.ParseError as exc:
         raise ManifestError(f"the manifest is not valid XML: {_clean(str(exc), 120)}") from exc
     application = root.find("application")

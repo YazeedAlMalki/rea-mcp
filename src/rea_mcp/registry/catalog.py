@@ -575,7 +575,10 @@ class Catalog:
     def _parse(uri: str) -> tuple[str, str, _Params]:
         if len(uri) > 2_048 or any(ord(c) < 0x20 or ord(c) == 0x7F for c in uri):
             raise RegistryError("invalid", "malformed uri")
-        parts = urlsplit(uri)
+        try:
+            parts = urlsplit(uri)
+        except ValueError as exc:
+            raise RegistryError("invalid", "malformed uri") from exc
         kind = parts.netloc
         if parts.scheme != SCHEME or parts.fragment or kind not in {"index", "prompts", "cases", "search"}:
             raise RegistryError("not_found", "unknown resource")

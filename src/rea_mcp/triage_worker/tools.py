@@ -53,7 +53,7 @@ def _run_json(argv: Sequence[str], env: dict[str, str]) -> object:
         raise WorkerError(f"{name} failed: {reason}"[:400])
     try:
         parsed: object = json.loads(done.stdout)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise WorkerError(f"{name} did not print JSON") from exc
     return parsed
 

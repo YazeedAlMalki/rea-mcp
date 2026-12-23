@@ -292,7 +292,7 @@ class CursorCodec:
 
     def decode(self, token: str) -> tuple[int, int, str]:
         parts = token.split(".")
-        if len(parts) != 4:
+        if len(parts) != 4 or not token.isascii():
             raise CursorError("malformed cursor")
         generation_s, offset_s, scope, mac = parts
         body = f"{generation_s}.{offset_s}.{scope}"

@@ -286,7 +286,7 @@ def _single_json_line(output: bytes) -> object:
         raise DiscError(f"the helper must answer with exactly one line; it gave {len(lines)}")
     try:
         parsed: object = json.loads(lines[0])
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):
         raise DiscError("the helper's answer is not JSON") from None
     return parsed
 

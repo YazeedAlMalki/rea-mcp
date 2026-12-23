@@ -171,7 +171,7 @@ def _positive(env: Mapping[str, str], name: str, default: int, ceiling: int) -> 
     raw = env.get(name, "").strip()
     if not raw:
         return default
-    if not raw.isdigit() or not 0 < int(raw) <= ceiling:
+    if not (raw.isascii() and raw.isdigit() and len(raw) < 20) or not 0 < int(raw) <= ceiling:
         raise SettingsError(f"{name}: use a whole number from 1 to {ceiling}")
     return int(raw)
 

@@ -34,7 +34,7 @@ def _load_object(path: Path, what: str) -> dict[str, object]:
         loaded: object = json.loads(path.read_text(encoding="utf-8-sig"))
     except OSError as exc:
         raise RegisterError(f"{what} {path}: cannot read ({exc.strerror})") from exc
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise RegisterError(f"{what} {path}: not valid JSON ({exc})") from exc
     if not isinstance(loaded, dict):
         raise RegisterError(f"{what} {path}: expected a JSON object")

@@ -85,6 +85,10 @@ def safe_write(root: Path, relative: str, data: bytes, names: NameIndex | None =
         fd = fsafe.open_nofollow(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError as exc:
         raise UnsafePathError(f"{leaf!r} was sent twice") from exc
+    except PermissionError as exc:  # how Windows answers when the name is a folder's
+        if target.is_dir():
+            raise UnsafePathError(f"{leaf!r} is a folder, not a file") from exc
+        raise
     if names is not None:
         names[here][_fold(leaf)] = leaf
     with os.fdopen(fd, "wb") as handle:

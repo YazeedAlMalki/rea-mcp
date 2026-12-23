@@ -423,7 +423,8 @@ def _scan_js_integers(col: _Collector, masked: bytes) -> None:
         if match.group(2):  # BigInt literal
             continue
         text = match.group(1).replace(b"_", b"").decode()
-        value = int(text, 16) if text[:2].lower() == "0x" else int(text)
+        # 20 digits already pass 2**53; Python refuses to convert thousands of them. "0x_" has no digits at all.
+        value = int("0" + text[2:], 16) if text[:2].lower() == "0x" else int(text.lstrip("0")[:20] or "0")
         if value > MAX_SAFE_INTEGER:
             col.add(
                 "js.unsafe_integer", "medium", match.start(),
@@ -733,7 +734,10 @@ def resolve_sarif_uri(uri: str, source_root: Path, roots: tuple[Path, ...]) -> P
     """
     if not uri or len(uri) > 2_048 or any(ord(ch) < 32 or ord(ch) == 127 for ch in uri):
         raise _Reject("invalid_uri")
-    parts = urlsplit(uri)
+    try:
+        parts = urlsplit(uri)
+    except ValueError as exc:
+        raise _Reject("invalid_uri") from exc
     if parts.scheme and parts.scheme.lower() != "file":
         raise _Reject("external_uri")
     if parts.scheme and parts.netloc not in {"", "localhost"}:

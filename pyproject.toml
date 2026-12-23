@@ -7,7 +7,7 @@ dependencies = ["pydantic>=2.7", "blake3>=1.0", "mcp>=2.3,<3", "httpx>=0.27"]
 license = "Apache-2.0"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "mypy>=1.10"]
+dev = ["pytest>=8", "mypy>=1.10", "hypothesis>=6.177"]
 
 [project.scripts]
 rea-mcp = "rea_mcp.__main__:main"
@@ -38,6 +38,7 @@ markers = [
     "bench_private: tests that need the private benchmark store (REA_BENCH_PRIVATE); skipped when it is unset",
     "vm: tests that need real Windows PowerShell or VirtualBox; run on ym-dell with REA_VM_CONTRACT=1 (pytest -m vm)",
     "ghidra: contract tests against the real sandbox image and Ghidra; run with REA_GHIDRA_CONTRACT=1 (then a skip is a failure)",
+    "fuzz: random and hostile input for the router, the models and every parser; scripts/fuzz.py repeats them for a set time",
 ]
 addopts = "-m 'not frozen_ida'"
 

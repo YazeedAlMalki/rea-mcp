@@ -178,7 +178,10 @@ def machine_path(path: PurePath, *, windows: bool) -> str:
 
 def is_local_connection(uri: str) -> bool:
     """A podman connection that stays on this computer: the machine's named pipe, a unix socket or loopback SSH."""
-    parts = urlsplit(uri)
+    try:
+        parts = urlsplit(uri)
+    except ValueError:
+        return False
     if parts.scheme in {"npipe", "unix"}:
         return parts.hostname in {None, "", "."}
     return parts.scheme == "ssh" and parts.hostname in _LOCAL_HOSTS

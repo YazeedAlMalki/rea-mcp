@@ -2,6 +2,23 @@
 
 All notable changes to rea-mcp. The version is declared once, in `pyproject.toml`.
 
+## Unreleased (Phase 15)
+
+### Added
+- Fuzz tests for the router, the models and every parser of client, sandbox, VM and source text, and `scripts/fuzz.py`,
+  which repeats them with new inputs for a set time (a CI job runs it for five minutes).
+
+### Fixed
+- An address that is not a number or a string (`null`, `1.5`, a list) is refused with an explanation. Before, the request
+  ended in an internal error.
+- An Android manifest written in UTF-16 could declare entities unseen by the check that refuses them. The manifest must now
+  be UTF-8, which is what Apktool writes.
+- One malformed address in a SARIF file no longer loses the whole import; that result is rejected and counted.
+- A decimal number of more than 4,300 digits, or `0x_`, in a JavaScript file no longer stops the source scan.
+- A malformed resource address, backend URL, Podman connection, batch limit or cursor, and JSON nested thousands deep from
+  the managed worker's client, a triage tool, the disc helper, a client configuration or the provenance file, each give their
+  normal error instead of an unexpected exception.
+
 ## Unreleased (Phase 14)
 
 ### Added

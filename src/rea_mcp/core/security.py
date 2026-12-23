@@ -626,7 +626,11 @@ FORBIDDEN_OVERRIDE_HEADERS: Final = frozenset(
 
 def assert_loopback_url(url: str) -> str:
     """Backends are local bridges; refuse anything else (and embedded credentials)."""
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+        _ = parts.port  # read here because a port that is not one raises only when it is read
+    except ValueError:
+        raise SecurityDenied(ErrorCategory.BACKEND_UNAVAILABLE, "backend URL is malformed") from None
     if parts.scheme not in {"http", "https"}:
         raise SecurityDenied(ErrorCategory.BACKEND_UNAVAILABLE, "backend URL must be http(s)")
     if parts.username is not None or parts.password is not None:

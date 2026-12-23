@@ -76,6 +76,8 @@ def _parse_address(value: int | str) -> int:
         if value > MAX_SAFE_INTEGER:
             raise ValueError("numeric address exceeds 2**53-1; pass it as a 0x hex string")
         return value
+    if not isinstance(value, str):  # runs before the type check: a client can send null, a list or 1.5 here
+        raise ValueError("address must be a number or a 0x hex string")
     text = value.strip().lower()
     if not text.startswith("0x") or not 3 <= len(text) <= 18:
         raise ValueError("address string must look like 0x1a2b (1-16 hex digits)")

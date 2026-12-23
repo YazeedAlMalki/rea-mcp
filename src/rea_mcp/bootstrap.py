@@ -381,7 +381,7 @@ def write_provenance(layout: Layout, outcomes: Sequence[RepoOutcome], now: datet
             loaded = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 previous = {k: v for k, v in loaded.items() if isinstance(k, str)}
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             previous = {}
     for outcome in outcomes:
         if outcome.status == "cloned":

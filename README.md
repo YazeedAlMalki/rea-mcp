@@ -461,8 +461,12 @@ pip install --no-deps -e .
 ```
 
 Regenerate the lock after changing dependencies in `pyproject.toml`:
-`uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 --generate-hashes -o requirements-dev.lock`.
+`uv pip compile pyproject.toml requirements-build.in --extra dev --universal --python-version 3.12 --generate-hashes -o requirements-dev.lock`.
 
 CI (`.github/workflows/ci.yml`) runs `pytest` and `mypy` on Ubuntu and Windows with Python 3.12 and 3.13 on
 every push and pull request. Actions are pinned by commit SHA and the workflow token is read-only. The version
 lives in `pyproject.toml` only (the server reads it from the installed package). Changes are in `CHANGELOG.md`.
+
+`tests/test_phase15_fuzz.py` feeds random and hostile input to the router, the models and every parser. `pytest` runs it
+with the same 50 inputs per test each time; `python scripts/fuzz.py --seconds 300` (its own CI job) tries new ones and
+prints the command that repeats a failure.

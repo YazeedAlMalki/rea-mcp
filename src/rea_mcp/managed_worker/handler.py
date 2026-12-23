@@ -397,12 +397,12 @@ class Handler:
 def _parse(line: bytes) -> tuple[int, str, Mapping[str, object]]:
     try:
         request = json.loads(line)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise WorkerError("the request is not JSON") from exc
     if not isinstance(request, dict):
         raise WorkerError("the request is not an object")
     request_id, op, args = request.get("id"), request.get("op"), request.get("args")
-    if not isinstance(request_id, int) or not isinstance(op, str) or not isinstance(args, dict):
+    if type(request_id) is not int or not isinstance(op, str) or not isinstance(args, dict):  # true is an int too
         raise WorkerError("the request needs an integer id, an op and arguments")
     return request_id, op, args
 
