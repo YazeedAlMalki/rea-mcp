@@ -50,7 +50,7 @@ flowchart LR
 | B2 server to container | `sandbox_locks` (`adapters/ghidra_headless.py:252`), strict replies (`:465`), `core/extract.py:58` |
 | B3 server to VM | The seal (`adapters/vm.py:188`), snapshot restore (`:312`), strict replies (`adapters/vm_protocol.py:117`) |
 | B4 downloaded inputs | Pinned hashes (`ghidra_image.py:164`, `adapters/vm_inputs.py`), pinned commits (`bootstrap.py`) |
-| B5 release pipeline | Not built yet; CI has a read-only token and pinned actions |
+| B5 release pipeline | `release.yml`: signed tag, `check_release.py`, read-only token, pinned actions; an identity only in the publish job |
 | B6 server to bridge | Loopback only (`core/security.py:660`), no redirects or proxies, size cap (`adapters/base.py:124`) |
 
 ## Actors
@@ -70,7 +70,7 @@ Letters: S spoofing, T tampering, R repudiation, I information disclosure, D den
 |---|---|---|---|---|---|---|
 | 1 | E: files in the start folder run as the user | High, now Low | `-P`; one program lookup (`core/programs.py:20`) | Configurations written earlier | Doctor check (built, `doctor.py:518`) | An installation where the doctor is never run |
 | 2 | E: text in a target talks the model into an action | Medium | Privileged tier off by default, consent for edits, both outside the model's control (`core/security.py:515`) | A user who approves without reading; other tools of the client | Instructions call target text data (built); show the exact action when asking | Real; no server can remove it |
-| 3 | T: a changed release or workflow reaches other users | Medium | Pinned actions, locked hashes | No release pipeline yet | Trusted publishing, tested artifact is the published one, signed tag (15.5) | GitHub or PyPI itself |
+| 3 | T: a changed release or workflow reaches other users | Medium | Pinned actions, locked hashes, signed tag, no stored token, the tested wheel is the published one (15.5) | Who can push can also change the workflow and the signer list of the commit they tag | A required approval on the `pypi` environment, set when PyPI is set up (15.8) | GitHub or PyPI itself |
 | 4 | E: escape from the container | Medium | Rootless, no network, no capabilities, uid 65534, read-only | Shares a kernel (on Windows, that of the WSL machine) | Keep Podman and WSL up to date | A kernel bug |
 | 5 | E: escape from the VM while the target runs | Medium | No network, shares, clipboard or USB; snapshot restored for each start | VirtualBox bugs | Keep VirtualBox up to date; run only what needs running | An unknown VirtualBox bug |
 | 6 | T: a taken-over worker writes harmful files on the host | Low | Names checked, no links, size and count limits, a new owner-only folder for each job | The user opens an extracted file by hand | State in the guide that extracted files are hostile | Real |
@@ -85,7 +85,7 @@ Letters: S spoofing, T tampering, R repudiation, I information disclosure, D den
 
 1. **Start folder (1).** Built. Installed configurations have to be changed once.
 2. **Prompt injection (2).** Keep the privileged tier off unless it is needed. Never turn on `REA_AUTO_GRANT_MUTATE` for hostile targets.
-3. **Release pipeline (3).** Task 15.5, reviewed when written.
+3. **Release pipeline (3).** Built and reviewed in task 15.5. Tag rules and the `pypi` environment are left for 15.8.
 4. **Sandbox escapes (4, 5).** Updates of Podman, WSL and VirtualBox; the snapshot stays the only state the VM starts from.
 5. **Extracted files (6).** They sit in their own folder; read them with the tools and do not open them by double-click.
 
@@ -103,4 +103,4 @@ Letters: S spoofing, T tampering, R repudiation, I information disclosure, D den
 - The operator's settings and the folders on `PATH` are trusted.
 - The VM was built as `docs/vm-setup.md` says. It was not started for this review.
 
-→ Recommended next: `/securitymaxxing:harden` on the release workflow (threat 3) once task 15.5 has written it.
+→ Recommended next: protect the `v*` tags and the `pypi` environment (threat 3) before PyPI is connected.

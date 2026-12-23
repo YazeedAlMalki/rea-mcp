@@ -540,7 +540,20 @@ Regenerate the lock after changing dependencies in `pyproject.toml`:
 
 CI (`.github/workflows/ci.yml`) runs `pytest` and `mypy` on Ubuntu and Windows with Python 3.12 and 3.13 on
 every push and pull request. Actions are pinned by commit SHA and the workflow token is read-only. The version
-lives in `pyproject.toml` only (the server reads it from the installed package). Changes are in `CHANGELOG.md`.
+lives in `pyproject.toml` (the server reads it from the installed package) and in `plugin.json`. Changes are in `CHANGELOG.md`.
+
+### Releases
+
+A pushed tag `v*` starts `.github/workflows/release.yml`. It checks the signature of the tag and the rules in
+`scripts/check_release.py`, builds the wheel, tests that same wheel and keeps it with the run. A candidate (`v1.3.0rc1`) stops
+there. A release goes on to PyPI by trusted publishing, without a stored token, and only when `bench/OWED.md` lists nothing under
+"Owed". To check a tag yourself:
+
+```
+git -c gpg.ssh.allowedSignersFile=.github/allowed_signers tag -v v1.3.0rc1
+```
+
+The list of signers comes with the repository, so compare the key in it with one you got another way if that matters to you.
 
 `tests/test_phase15_fuzz.py` feeds random and hostile input to the router, the models and every parser. `pytest` runs it
 with the same 50 inputs per test each time; `python scripts/fuzz.py --seconds 300` (its own CI job) tries new ones and

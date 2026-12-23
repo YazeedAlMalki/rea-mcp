@@ -143,7 +143,9 @@ def test_no_clash_and_no_version_when_nothing_is_installed(monkeypatch: pytest.M
     monkeypatch.setattr(sys, "path", [str(tmp_path)])
     assert dist.name_clash() is None
     assert dist.version() == "0+unknown"
-    _distribution(tmp_path, dist.DIST_NAME, "9.9")
+    # another folder: Python remembers what a folder held until its time changes, and that can take 15 ms
+    _distribution(tmp_path / "site", dist.DIST_NAME, "9.9")
+    monkeypatch.setattr(sys, "path", [str(tmp_path / "site")])
     assert dist.name_clash() is None
     assert dist.version() == "9.9"
 

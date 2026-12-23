@@ -2,7 +2,7 @@
 
 **In short:** two serious problems were found and fixed: the server could run a program or a Python file lying in the
 folder it was started in. Five smaller ones were fixed too. No high finding is open; two low ones are listed below. No secret
-was ever committed. Existing installations need one change, described under finding 1.
+was ever committed. The release workflow was added and reviewed in task 15.5 (findings 10 to 12). Existing installations need one change, described under finding 1.
 
 Reviewed: `src`, `guest_agent`, `scripts`, `sandbox/ghidra/Containerfile` and `.github/workflows` on branch `phase-15`
 (from commit `b330547`). The reviewer is the assistant that wrote much of the code, not an independent party. The design is in
@@ -97,6 +97,29 @@ A local program. An MCP client starts it as the user and talks to it over standa
 - **Exposure:** the model can see the user's account name, for example in where a patched copy was saved.
 - **Why open:** masking it would also hide the paths the user needs. It needs a decision for each field, not a wider pattern.
 
+### 10. [LOW, fixed] Test code could have changed the wheel before it was published
+
+Added in task 15.5 with the review of `.github/workflows/release.yml`, `ci.yml` and `scripts/check_release.py`.
+
+- **Location:** `.github/workflows/release.yml`, job `build`, in the first draft (never pushed). **Confidence:** likely, from reading.
+- **Evidence:** the wheel lay in `dist/` while `pytest` and `mypy` ran, and was uploaded after them.
+- **Exploit path:** a test dependency that was taken over rewrites `dist/*.whl` during the tests; the publish job uploads it.
+  The hashes in `requirements-dev.lock` make that hard: the bad version would have to be locked first.
+- **Fix:** the wheel is uploaded before the tests, and an uploaded artifact cannot be changed. A failed test still stops the
+  publish job. **Residual risk:** the locked packages are installed before the wheel is built.
+
+### 11. [LOW, open] GitHub does not protect release tags or the `pypi` environment yet
+
+- **Location:** repository settings, read on 2026-12-23: no rulesets, no environments. **Confidence:** confirmed.
+- **Exposure:** the workflow and the signer list come from the tagged commit, so the signature stops a wrong tag and a mix-up, not
+  someone who took over an account that can push. Nothing can be published today: PyPI does not know this repository.
+- **Fix, before PyPI is connected (15.8):** create the environment `pypi` with a required approval and only `v*` tags, and a rule
+  that `v*` tags cannot be changed or deleted. If the first release ran without that, GitHub would create the environment open.
+
+### 12. [INFO, open] There is no private way to report a security problem
+
+The repository is public and has no `SECURITY.md`; private vulnerability reporting was not checked. Decide before the release.
+
 ## Secrets
 
 gitleaks 8.30.1 (SHA-256 checked) read the full history of all branches (161 commits; the 4 merges hold no change of their own) and the current files. It found one string, six times in
@@ -119,20 +142,22 @@ The 48 locked packages were looked up in OSV on 2026-12-23: none has a known vul
 - **VM:** the seal is checked before every privileged action, the snapshot restored for each start, the target's hash compared
   inside, the disc removed before the target runs; replies are strictly typed and capped.
 - **Parsers:** fuzzed in task 15.1. **Unsafe loading:** no `pickle`, `eval` or YAML.
-- **CI:** read-only token, actions pinned by commit, no secrets, no `pull_request_target`.
+- **CI and releases:** read-only token, actions pinned by commit, no secrets, no `pull_request_target`. Only the publish job can ask
+  for an identity, and it runs one script of ours, isolated. A tag name reaches commands only as a quoted variable. A tag that is
+  unsigned, signed by another key, moved or renamed stops the build; tests run that step with throw-away keys.
 
 ## Limits
 
 - Podman, WSL, VirtualBox, Ghidra, the JVM, cdb and Frida were taken as they are; an escape from one of them is outside this audit.
 - The VM was not started: the Windows hypervisor is on. The VM code was read, and its tests run against a stand-in.
 - The IDA adapters are frozen; only the client code they share with Ghidra was read.
-- The release pipeline does not exist yet (task 15.5). It must be reviewed when it does.
+- The release pipeline was read, and its signature step run locally. It has not run on GitHub yet: that needs the first tag.
 - By hand: look at the client configuration on each computer for finding 1.
 
 ## Do this first
 
 1. Put `"-P"` before `"-m"` in the configurations written before this version (finding 1).
-2. Decide on the image digest (finding 8), best together with the release work in 15.5.
-3. Review the release workflow when it is written.
+2. Protect the tags and the `pypi` environment before PyPI is connected (finding 11).
+3. Decide on the image digest (finding 8).
 
-→ Recommended next: update the installed configuration, then `/securitymaxxing:harden` on the release workflow in task 15.5.
+→ Recommended next: update the installed configuration; then `/securitymaxxing:ship-check` before the release.

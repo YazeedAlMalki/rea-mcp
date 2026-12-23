@@ -1,0 +1,85 @@
+# A pushed tag v* builds and tests the wheel. Only a tag that is no candidate goes on to PyPI, and scripts/check_release.py
+# refuses that while bench/OWED.md lists a check. No token is stored anywhere: PyPI trusts this workflow by its identity
+# (trusted publishing), and only the publish job may ask for one.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: check, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Check the signature
+        # the checkout can leave the tag as a plain name for the commit, without its signature: fetch the tag itself
+        run: |
+          git fetch --quiet --force --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          git -c gpg.ssh.allowedSignersFile=.github/allowed_signers verify-tag "$TAG"
+          if [ "$(git rev-parse "$TAG^{commit}")" != "$(git rev-parse HEAD)" ]; then
+            echo "$TAG now names another commit than the one checked out"
+            exit 1
+          fi
+          if [ "$(git for-each-ref --format='%(tag)' "refs/tags/$TAG")" != "$TAG" ]; then
+            echo "the signature is for another tag"
+            exit 1
+          fi
+      - name: Check the release rules
+        run: python -I scripts/check_release.py --tag "$TAG"
+      - name: Install locked dependencies (hash-checked)
+        run: python -m pip install --require-hashes -r requirements-dev.lock
+      - name: Build the wheel and install it
+        run: |
+          python -m pip wheel --no-deps --no-build-isolation --wheel-dir dist .
+          test -f "dist/rea_facade-${TAG#v}-py3-none-any.whl"
+          python -m pip install --no-deps dist/*.whl
+      # before the tests: nothing they load can change what is published, and a failed test still stops the publish job
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel
+          path: dist/*.whl
+          if-no-files-found: error
+      - name: pytest
+        run: python -m pytest -q -rs
+      - name: mypy
+        run: python -m mypy src tests scripts bench
+
+  publish:
+    name: publish to PyPI
+    if: ${{ !contains(github.ref_name, 'rc') }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    env:
+      TAG: ${{ github.ref_name }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Check the rules for publishing
+        run: python -I scripts/check_release.py --tag "$TAG" --publish
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
