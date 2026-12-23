@@ -50,7 +50,7 @@ from rea_mcp.core.router import (
 DEFAULT_IMAGE: Final = "docker.io/library/python:3.12-slim"
 _IMAGE_OK: Final = re.compile(r"^[a-z0-9][a-z0-9._/@:-]{0,200}$")
 _FILE_NAME_OK: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
-_PATH_OK: Final = re.compile(r"^[A-Za-z0-9_./-]+$")  # no ':' or ',' that would corrupt --volume
+_MOUNT_SOURCE: Final = re.compile(r"^/[^\x00-\x1f:,]{1,1024}$")  # no ':' or ',' that would corrupt --volume
 _ENV_ALLOWLIST: Final = (
     "PATH", "HOME", "XDG_RUNTIME_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME",
     "CONTAINERS_CONF", "CONTAINERS_STORAGE_CONF",
@@ -177,6 +177,14 @@ def machine_path(path: PurePath, *, windows: bool) -> str:
     return f"/mnt/{match.group(1).lower()}/" + match.group(2).replace("\\", "/")
 
 
+def mount_source(path: PurePath, windows: bool) -> str:
+    """``path`` as the first part of ``--volume``: any letters, but not the two characters that end that part."""
+    source = machine_path(path, windows=windows)
+    if not _MOUNT_SOURCE.fullmatch(source):
+        raise SandboxUnavailableError("a path to mount contains characters podman cannot take safely (':' or ',')")
+    return source
+
+
 def is_local_connection(uri: str) -> bool:
     """A podman connection that stays on this computer: the machine's named pipe, a unix socket or loopback SSH."""
     try:
@@ -218,9 +226,7 @@ def build_podman_argv(
 ) -> tuple[str, ...]:
     if not _IMAGE_OK.fullmatch(image):
         raise SandboxUnavailableError("invalid sandbox image reference")
-    source = machine_path(input_dir, windows=windows)
-    if not _PATH_OK.fullmatch(source):
-        raise SandboxUnavailableError("temporary directory path is not mountable safely")
+    source = mount_source(input_dir, windows)
     options = "ro" if windows else "ro,Z"  # a Windows drive mount cannot be SELinux-relabelled
     return (
         podman, "run", "--rm", f"--name={name}",
@@ -286,7 +292,7 @@ class PodmanScriptRunner:
         if sum(len(f.data) for f in files) > self._limits.max_input_bytes:
             raise BackendError("script inputs are too large")
 
-        workdir = Path(tempfile.mkdtemp(prefix="rea-sbx-", dir=self._tmp_root))
+        workdir = Path(tempfile.mkdtemp(prefix="rea-sbx-", dir=self._tmp_root)).resolve()  # no 8.3 name (FIRSTL~1): podman gets the real one
         name = f"rea-{secrets.token_hex(8)}"
         cancelled = False
         try:

@@ -48,7 +48,7 @@ def rea_entry(host_config: Path) -> object:
     return servers[SERVER_NAME]
 
 
-def _backup(path: Path) -> Path:
+def backup_file(path: Path) -> Path:
     candidate = path.with_name(path.name + ".bak")
     number = 0
     while candidate.exists():
@@ -58,8 +58,20 @@ def _backup(path: Path) -> Path:
     return candidate
 
 
-def register(host_config: Path, config: Path, *, replace: bool = False) -> str:
-    """Merge the entry into ``config`` (created if missing). Returns a one-line summary."""
+def entries_written_before(host_config: Path) -> list[object]:
+    """The entry in each backup of ``mcp.host.json``: a client that still has one of them has ours, not one made by hand."""
+    found: list[object] = []
+    for backup in sorted(host_config.parent.glob(f"{host_config.name}.bak*")):
+        try:
+            found.append(rea_entry(backup))
+        except RegisterError:
+            continue
+    return found
+
+
+def register(host_config: Path, config: Path, *, replace: bool = False, ours: Sequence[object] = ()) -> str:
+    """Merge the entry into ``config`` (created if missing). Returns a one-line summary. A different entry stays, unless it is
+    one of ``ours`` or ``replace`` is set."""
     entry = rea_entry(host_config)
     existing = config.exists()
     current = _load_object(config, "client config") if existing else {}
@@ -69,9 +81,9 @@ def register(host_config: Path, config: Path, *, replace: bool = False) -> str:
     servers = {str(k): v for k, v in servers_value.items()}
     if servers.get(SERVER_NAME) == entry:
         return f"{config}: already registered, nothing changed ({len(servers)} server(s))"
-    if SERVER_NAME in servers and not replace:
+    if SERVER_NAME in servers and not replace and servers[SERVER_NAME] not in ours:
         raise RegisterError(f"{config}: a different '{SERVER_NAME}' entry exists; use --replace to overwrite it")
-    backup = _backup(config) if existing else None
+    backup = backup_file(config) if existing else None
     merged = {**current, "mcpServers": {**servers, SERVER_NAME: entry}}
     config.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(dir=config.parent, prefix=".rea-register.")

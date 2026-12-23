@@ -7,6 +7,9 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 ### Added
 - Fuzz tests for the router, the models and every parser of client, sandbox, VM and source text, and `scripts/fuzz.py`,
   which repeats them with new inputs for a set time (a CI job runs it for five minutes).
+- `rea-mcp-setup`: one command from the installed package to a working server. It downloads the sixteen pinned inputs, builds the
+  sandbox image, prepares the workspace, checks it and adds the server to a client. It never needs administrator rights: what
+  does is printed. It can be stopped and run again, and it keeps settings made by hand.
 
 ### Fixed
 - An address that is not a number or a string (`null`, `1.5`, a list) is refused with an explanation. Before, the request
@@ -18,6 +21,8 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
 - A malformed resource address, backend URL, Podman connection, batch limit or cursor, and JSON nested thousands deep from
   the managed worker's client, a triage tool, the disc helper, a client configuration or the provenance file, each give their
   normal error instead of an unexpected exception.
+- `script_eval` works when the user name, and so the folder for temporary files, has a space or letters outside English.
+- `rea-mcp-bootstrap` no longer passes `CONTAINER_HOST` on to Podman, which could have sent the image pull to another computer.
 
 ### Changed
 - The package is now named `rea-facade`: `rea-mcp` on PyPI is another project. The module, the commands, the plugin and the

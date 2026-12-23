@@ -1413,6 +1413,7 @@ def test_readme_documents_every_env_var_tool_and_command() -> None:
     }
     assert scripts == {
         "rea-mcp", "rea-mcp-bootstrap", "rea-mcp-doctor", "rea-mcp-convert-txt", "rea-mcp-register", "rea-mcp-report",
+        "rea-mcp-setup",
     }
     skill = (ROOT / "skills" / "rea-mcp" / "SKILL.md").read_text(encoding="utf-8")
     for command in scripts:

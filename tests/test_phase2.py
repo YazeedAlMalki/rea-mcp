@@ -826,8 +826,8 @@ def test_windows_argv_mounts_the_folder_by_its_path_inside_the_podman_machine() 
     for flag in ISOLATION_FLAGS:
         assert flag in argv, flag
     assert "--volume=/mnt/c/Users/me/AppData/Local/Temp/rea-sbx-1/input:/input:ro" in argv  # read-only; no SELinux relabel
-    for unmountable in (r"\\fileserver\share\rea-sbx-1\input", r"C:\Users\Jane Doe\Temp\input", r"C:\a\b:rw"):
-        with pytest.raises(SandboxUnavailableError):  # a network share, a space, a colon
+    for unmountable in (r"\\fileserver\share\rea-sbx-1\input", r"C:\a\b:rw", r"C:\a,b\input"):
+        with pytest.raises(SandboxUnavailableError):  # a network share, a colon, a comma (a space is fine: no shell is involved)
             build_podman_argv(podman="podman.exe", image="python:3", name="n", input_dir=PureWindowsPath(unmountable),
                               limits=SandboxLimits(), timeout_s=5, windows=True)
 

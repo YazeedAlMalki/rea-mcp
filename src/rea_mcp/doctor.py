@@ -429,10 +429,10 @@ async def smoke_test(env: Mapping[str, str]) -> tuple[Check, ...]:
         count = app.catalog.document_count()
         async with Client(app.server) as client:
             hits = await client.read_resource("rea://search/reverse")
-            found = bool(hits.contents) and "1. " in getattr(hits.contents[0], "text", "")
+            answered = bool(hits.contents)  # not "found": notes of your own need not have that word
         skipped = len(app.catalog.skipped())
         checks.append(Check(
-            "corpus index", count > 0 and found,
+            "corpus index", count > 0 and answered,
             f"{count} documents in {len(app.catalog.local_categories())} categories, {skipped} skipped; search answers",
         ))
     return tuple(checks)

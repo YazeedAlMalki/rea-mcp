@@ -38,8 +38,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final, Protocol
 
+from pydantic import TypeAdapter, ValidationError
+
 from rea_mcp import dist, hostconfig
-from rea_mcp.adapters.podman_runner import DEFAULT_IMAGE, PodmanScriptRunner
+from rea_mcp.adapters.podman_runner import DEFAULT_IMAGE, PodmanScriptRunner, forwarded_environment
 from rea_mcp.core.fsafe import (
     is_link_stat,
     make_private,
@@ -59,6 +61,7 @@ from rea_mcp.core.security import (
 )
 from rea_mcp.registry.catalog import KNOWLEDGE_DIR_ENV, Catalog, KnowledgeConfigError
 from rea_mcp.registry.txt_converter import Outcome, Tally, convert_tree, process_file
+from rea_mcp.register import backup_file
 from rea_mcp.sandbox_check import Check, verify_sandbox
 
 KEEP_SUFFIXES: Final = frozenset({".md", ".markdown", ".txt"})  # converted to .md on the way in
@@ -72,13 +75,14 @@ DEFAULT_GHIDRA_URL: Final = "http://127.0.0.1:8080"
 IDA_PRO_URL_ENV: Final = "REA_IDA_PRO_URL"
 IDA_FREE_URL_ENV: Final = "REA_IDA_FREE_URL"
 GHIDRA_URL_ENV: Final = "REA_GHIDRA_URL"
+_PROXY_ENV: Final = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy")
 _PASSTHROUGH_ENV: Final = (
-    "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TMPDIR", "TEMP", "LANG", "LC_ALL",
-    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+    "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TMPDIR", "TEMP", "LANG", "LC_ALL", *_PROXY_ENV,
     "SSL_CERT_FILE", "SSL_CERT_DIR", "GIT_SSL_CAINFO", "REQUESTS_CA_BUNDLE",
 )  # deliberately no tokens, no SSH agent, no credential helpers
 
 
+_DOCUMENT: Final[TypeAdapter[dict[str, object]]] = TypeAdapter(dict[str, object])
 _COMMIT_SHA: Final = re.compile(r"[0-9a-f]{40}")
 
 
@@ -167,7 +171,7 @@ class SubprocessCommands:
         return CommandResult(done.returncode, done.stdout, done.stderr)
 
 
-def _first_line(text: str, limit: int = 200) -> str:
+def first_line(text: str, limit: int = 200) -> str:
     for line in text.splitlines():
         if line.strip():
             return line.strip()[:limit]
@@ -241,7 +245,7 @@ class Layout:
         return self.root / PROVENANCE_NAME  # outside knowledge/, which holds Markdown only
 
 
-def _private_dir(path: Path) -> None:
+def private_dir(path: Path) -> None:
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     info = path.lstat()
     if is_link_stat(info) or not stat.S_ISDIR(info.st_mode):
@@ -255,15 +259,20 @@ def _private_dir(path: Path) -> None:
         raise BootstrapError(f"{path}: cannot make it private ({exc.strerror})") from exc
 
 
-def create_layout(workspace: Path) -> Layout:
+def resolve_workspace(workspace: Path) -> Path:
     root = workspace.expanduser().resolve()
     if root == Path(root.anchor) or root == Path.home().resolve():
         raise BootstrapError("choose a dedicated directory (not the filesystem root or your home folder)")
     if root.exists() and not root.is_dir():
         raise BootstrapError(f"{root}: exists and is not a directory")
+    return root
+
+
+def create_layout(workspace: Path) -> Layout:
+    root = resolve_workspace(workspace)
     layout = Layout(root, root / "targets", root / "knowledge", root / "ledger")
     for directory in (layout.root, layout.targets, layout.knowledge, layout.ledger):
-        _private_dir(directory)
+        private_dir(directory)
     return layout
 
 
@@ -335,7 +344,7 @@ def acquire(
         for step in fetch_argvs(git, repo, staging):
             done = commands.run(step, env=env, timeout_s=CLONE_TIMEOUT_S)
             if done.returncode != 0:
-                return RepoOutcome(repo, directory, "failed", f"git {_step_name(step)} failed: {_first_line(done.stderr)}")
+                return RepoOutcome(repo, directory, "failed", f"git {_step_name(step)} failed: {first_line(done.stderr)}")
         head = commands.run((git, "-C", str(staging), "rev-parse", "HEAD"), env=env, timeout_s=PROBE_TIMEOUT_S)
         commit = head.stdout.strip() if head.returncode == 0 else ""
         if commit != repo.commit:
@@ -375,11 +384,13 @@ def migrate_legacy_provenance(layout: Layout) -> None:
 def write_provenance(layout: Layout, outcomes: Sequence[RepoOutcome], now: datetime) -> None:
     path = layout.provenance
     previous: dict[str, object] = {}
+    intact = False
     if path.exists():
         try:
             loaded = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 previous = {k: v for k, v in loaded.items() if isinstance(k, str)}
+                intact = True
         except (OSError, ValueError, RecursionError):
             previous = {}
     for outcome in outcomes:
@@ -389,6 +400,8 @@ def write_provenance(layout: Layout, outcomes: Sequence[RepoOutcome], now: datet
                 "txt_converted": outcome.tally.converted, "boilerplate_dropped": outcome.tally.boilerplate,
                 "fetched_at": now.isoformat(timespec="seconds"),
             }
+    if intact and not any(outcome.status == "cloned" for outcome in outcomes):
+        return  # nothing new to record
     _write_private(path, json.dumps(previous, indent=2, sort_keys=True) + "\n")
 
 
@@ -426,6 +439,11 @@ def _write_private(path: Path, text: str) -> None:
 # Podman
 # --------------------------------------------------------------------------- #
 
+def podman_environment(source: Mapping[str, str]) -> dict[str, str]:
+    """What podman needs, plus the proxy for a pull. Never ``CONTAINER_HOST``, which could send the work elsewhere."""
+    return {**forwarded_environment(source), **{key: source[key] for key in _PROXY_ENV if key in source}}
+
+
 SandboxVerifier = Callable[[str, str], Sequence[Check]]
 
 
@@ -450,9 +468,10 @@ def check_podman(
     podman = which("podman")
     if podman is None:
         return PodmanReport(False, True, ("podman not installed: script_eval stays unavailable (everything else works)",))
+    env = podman_environment(env)
     info = commands.run((podman, "info", "--format", "{{.Host.Security.Rootless}}"), env=env, timeout_s=PROBE_TIMEOUT_S)
     if info.returncode != 0:
-        return PodmanReport(True, False, (f"podman is installed but not usable: {_first_line(info.stderr)}",))
+        return PodmanReport(True, False, (f"podman is installed but not usable: {first_line(info.stderr)}",))
     if info.stdout.strip().lower() != "true":
         return PodmanReport(True, False, ("podman is not running rootless; rea-mcp refuses a rootful sandbox",))
     lines = ["rootless podman found"]
@@ -462,7 +481,7 @@ def check_podman(
     else:
         pulled = commands.run((podman, "pull", "--quiet", image), env=env, timeout_s=PULL_TIMEOUT_S)
         if pulled.returncode != 0:
-            return PodmanReport(True, False, (*lines, f"could not pull {image}: {_first_line(pulled.stderr)}"))
+            return PodmanReport(True, False, (*lines, f"could not pull {image}: {first_line(pulled.stderr)}"))
         lines.append(f"pulled {image}")
     checks = verifier(podman, image)
     lines += [f"{'ok  ' if c.ok else 'FAIL'} {c.name}: {c.detail}" for c in checks]
@@ -474,12 +493,12 @@ def check_podman(
 # --------------------------------------------------------------------------- #
 
 
-def _installed() -> bool:
+def installed() -> bool:
     return dist.version() != dist.UNKNOWN
 
 
 def build_host_server(
-    layout: Layout, urls: Mapping[str, str], python: str, *, installed: bool, source_root: Path
+    layout: Layout, urls: Mapping[str, str], python: str, *, installed: bool, source_root: Path, extra: Mapping[str, str] = {}
 ) -> hostconfig.HostServer:
     env = {
         ROOTS_ENV: os.pathsep.join([str(layout.targets), str(layout.knowledge)]),
@@ -487,11 +506,43 @@ def build_host_server(
         LEDGER_DIR_ENV: str(layout.ledger),
         AUDIT_ENV: str(layout.audit_log),
         **urls,
+        **extra,
     }
     if not installed:  # running from a source checkout: let the host find the package too
         env["PYTHONPATH"] = str(source_root)
     # -P: without it Python also loads modules from the folder the client starts the server in (an unpacked target, say)
     return hostconfig.HostServer(command=python, args=("-P", "-m", "rea_mcp"), env=env)
+
+
+def read_host_config(path: Path) -> dict[str, object] | None:
+    """The whole document, other servers included; ``None`` when there is no file yet."""
+    if not path.exists():
+        return None
+    try:
+        hostconfig.load(path)
+        return _DOCUMENT.validate_json(path.read_bytes())
+    except (hostconfig.HostConfigError, ValidationError, OSError) as exc:
+        raise BootstrapError(f"{exc}. Correct the file or move it away, then run this again") from exc
+
+
+def update_host_config(path: Path, server: hostconfig.HostServer, stale: Mapping[str, str]) -> str:
+    """Bring our entry up to date and keep the rest: other servers, and every setting that is already there (its value
+    wins, except a ``stale`` one that an earlier run wrote). Only the start command and ``PYTHONPATH`` are always ours.
+    The old file is backed up; no change, no write."""
+    document = read_host_config(path)
+    if document is None:
+        _write_private(path, hostconfig.render(server))
+        return "written"
+    old = hostconfig.load(path)
+    env = {**server.env, **{key: value for key, value in old.env.items() if key != "PYTHONPATH" and stale.get(key) != value}}
+    entry = {"command": server.command, "args": list(server.args), "env": env}
+    servers = _DOCUMENT.validate_python(document["mcpServers"])
+    if servers[hostconfig.SERVER_KEY] == entry:
+        return "already up to date"
+    saved = backup_file(path)
+    make_private(saved)
+    _write_private(path, json.dumps({**document, "mcpServers": {**servers, hostconfig.SERVER_KEY: entry}}, indent=2, ensure_ascii=False) + "\n")
+    return f"brought up to date, your settings are kept (the old file is {saved.name})"
 
 
 # --------------------------------------------------------------------------- #
@@ -551,7 +602,9 @@ def run_bootstrap(
     emit: Callable[[str], None],
     environ: Mapping[str, str],
     now: datetime,
+    extra: Mapping[str, str] | None = None,
 ) -> int:
+    """``extra`` comes from ``rea-mcp-setup``: settings to add, and the sign to keep what a host config already says."""
     repos = select_repositories(args.only)
     layout = create_layout(args.workspace)
     emit(f"workspace   {layout.root}  (targets/, knowledge/, ledger/ created private to you)")
@@ -594,11 +647,13 @@ def run_bootstrap(
     else:
         emit("corpus      audit OK: every file in knowledge/ is a .md file")
 
+    documents = 0
     try:
         catalog = Catalog.build(layout.knowledge, [layout.knowledge], lambda text: text)
         emit(f"corpus      indexed OK: {catalog.document_count()} documents in {len(catalog.local_categories())} categories"
              f" ({len(catalog.skipped())} files skipped)")
-        if catalog.document_count() == 0 and not args.skip_clone:
+        documents = catalog.document_count()
+        if documents == 0 and not args.skip_clone:
             emit("corpus      FAIL: nothing was indexed")
             failures += 1
     except KnowledgeConfigError as exc:
@@ -620,8 +675,15 @@ def run_bootstrap(
         if value
     }
     server = build_host_server(
-        layout, urls, sys.executable, installed=_installed(), source_root=Path(__file__).resolve().parent.parent
+        layout, urls, sys.executable, installed=installed(), source_root=Path(__file__).resolve().parent.parent,
+        extra=extra or {},
     )
+    if extra is not None:
+        # set up without the repositories: a library that is empty would only be reported as broken
+        stale = {KNOWLEDGE_DIR_ENV: str(layout.knowledge)} if documents == 0 else {}
+        server = server.model_copy(update={"env": {k: v for k, v in server.env.items() if k not in stale}})
+        emit(f"host config {layout.host_config}: {update_host_config(layout.host_config, server, stale)}")
+        return 1 if failures else 0
     _write_private(layout.host_config, hostconfig.render(server))
     emit(f"host config {layout.host_config}")
     emit("")
@@ -639,6 +701,7 @@ def main(
     emit: Callable[[str], None] = print,
     environ: Mapping[str, str] | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    extra: Mapping[str, str] | None = None,
 ) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -650,6 +713,7 @@ def main(
             emit=emit,
             environ=os.environ if environ is None else environ,
             now=now(),
+            extra=extra,
         )
     except BootstrapError as exc:
         print(f"rea-mcp-bootstrap: {exc}", file=sys.stderr)

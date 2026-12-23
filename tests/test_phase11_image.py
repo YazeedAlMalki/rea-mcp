@@ -55,7 +55,7 @@ def test_build_refuses_wrong_hash(name: str, tmp_path: Path) -> None:
     for pin in ghidra_image.PINNED_INPUTS:
         (tmp_path / pin.name).write_bytes(b"x" * min(pin.size, 8))
     pin = next(p for p in ghidra_image.PINNED_INPUTS if p.name == name)
-    fixed = PinnedInput(pin.name, pin.sha256, 8, pin.label)  # right size, wrong bytes: only the hash can catch it
+    fixed = PinnedInput(pin.name, pin.sha256, 8, pin.label, pin.url)  # right size, wrong bytes: only the hash can catch it
     with pytest.raises(InputError, match=name):
         build_argv(podman="podman", inputs=tmp_path, pins=(fixed,))
 

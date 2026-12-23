@@ -11,7 +11,52 @@ but they are not tested or documented as working. Ghidra (with GhidraMCP) is the
 
 ## Quick start
 
-From the extracted folder (needs `git`; Podman is optional):
+One command, `rea-mcp-setup`, does everything that needs no administrator: it downloads the pinned tools, builds the
+sandbox, prepares the workspace, checks the result and adds the server to your client.
+
+### Windows 11
+
+**Once, in PowerShell as administrator** (skip what you already have), then restart Windows:
+
+```powershell
+wsl --install --no-distribution
+```
+
+**Then, in a normal PowerShell:**
+
+```powershell
+winget install -e --id RedHat.Podman
+winget install -e --id Git.Git
+winget install -e --id astral-sh.uv
+```
+
+Open a new PowerShell, so that it finds them:
+
+```powershell
+podman machine init
+podman machine start
+uv tool install --python 3.12 .\rea_facade-<version>-py3-none-any.whl
+& "$(uv tool dir --bin)\rea-mcp-setup.exe" --workspace $HOME\workspace\rea-data --register claude-desktop
+```
+
+(`uv tool update-shell` puts the commands on your PATH, so that later `rea-mcp-doctor` and the others work by name.)
+
+It shows what it will do and asks once. The first run downloads 1.12 GB and needs 15 GB of free space. If something is
+missing it prints the exact steps and changes nothing. If it stops halfway, run the same command again: it goes on from
+there. When it is done, quit Claude Desktop completely and open it again.
+
+### Linux
+
+Install rootless Podman, git and uv with your package manager, then:
+
+```
+uv tool install --python 3.12 ./rea_facade-<version>-py3-none-any.whl
+"$(uv tool dir --bin)/rea-mcp-setup" --workspace ~/workspace/rea-data --register claude-code
+```
+
+### By hand
+
+The same in single steps, for a checkout, for Ghidra with the GhidraMCP bridge, or without Podman. On Linux:
 
 ```
 python3 -m venv .venv && . .venv/bin/activate && pip install -e . && rea-mcp-bootstrap --workspace ~/workspace/rea-data && rea-mcp-doctor --host-config ~/workspace/rea-data/mcp.host.json
@@ -20,9 +65,7 @@ python3 -m venv .venv && . .venv/bin/activate && pip install -e . && rea-mcp-boo
 Then import `~/workspace/rea-data/mcp.host.json` into your MCP host (it is the standard `mcpServers` format).
 Open Ghidra with GhidraMCP before running the doctor if you want it to exit 0 with a backend configured.
 
-### Windows 11 (native)
-
-Needs Python 3.12 or newer (3.11 is too old; `uv` installs 3.12 beside it without touching it) and Git for Windows.
+On Windows: needs Python 3.12 or newer (3.11 is too old; `uv` installs 3.12 beside it without touching it) and Git for Windows.
 In PowerShell, from the extracted folder:
 
 ```
@@ -58,11 +101,36 @@ Differences from Linux:
 | Command | What it does |
 |---|---|
 | `rea-mcp` | Starts the MCP server on stdio. This is what the host launches. |
+| `rea-mcp-setup --workspace DIR` | Everything in one go: sandbox image, workspace, check, client (see below). Safe to re-run. |
 | `rea-mcp-bootstrap --workspace DIR` | Prepares a workspace (see below). Safe to re-run. |
 | `rea-mcp-doctor [--host-config FILE]` | Read-only live diagnostics. |
 | `rea-mcp-convert-txt PATH...` | Converts `.txt` notes to Markdown, in place. |
 | `rea-mcp-register --host-config FILE --config FILE` | Adds the `rea` server to an MCP client's config (Claude Desktop, `.mcp.json`...) without touching its other servers. Backs the file up to `<file>.bak` first. |
 | `rea-mcp-report --episode E --out DIR` | Writes one ledger episode as `report.md` plus the cited slices in `evidence/`. Read-only on the ledger and the sources. |
+
+### `rea-mcp-setup`
+
+```
+rea-mcp-setup --workspace DIR [--register claude-desktop|claude-code|FILE] [--no-knowledge] [--dry-run] [--yes]
+```
+
+1. Checks the computer: WSL 2, the Windows hypervisor, a running rootless Podman on this computer, git, 15 GB of free space,
+   and the client. It never runs a step that needs administrator rights; it prints it.
+2. Shows the plan and asks once (`--yes` skips the question; `--dry-run` stops here).
+3. Downloads the sixteen inputs from their publishers into `DIR/sandbox-inputs`, over HTTPS only. A file gets its name only
+   after its size and SHA-256 match the pins in `src/rea_mcp/ghidra_image.py`. A wrong file that is already there is named, never
+   deleted. Then it pulls the two Python base images and builds the sandbox image. If the image is already built from the pinned
+   inputs, all of this is skipped, so the folder may be deleted afterwards.
+4. Runs the steps of `rea-mcp-bootstrap`, with headless Ghidra on, extracted files in `DIR/targets/extracted`, no bridge
+   addresses, and privileged tools off. In a `mcp.host.json` that already exists, your settings and other servers are kept
+   and the old file is backed up; only the start command is always brought up to date. `--no-knowledge` leaves out the
+   reference repositories.
+5. Runs `rea-mcp-doctor --sandbox`. Only a healthy result is added to the client.
+
+Claude Desktop is found in its normal place, in the Microsoft Store one and in `%LOCALAPPDATA%\Claude-Data`. An entry an
+earlier setup wrote is brought up to date; a different `rea` entry is left alone, and the command that replaces it is printed.
+
+Exit status: `0` done, `1` a step failed or you said no, `2` bad arguments, `3` something has to be installed or started first.
 
 ### `rea-mcp-bootstrap`
 

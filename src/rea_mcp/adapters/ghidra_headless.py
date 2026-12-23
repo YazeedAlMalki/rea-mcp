@@ -51,7 +51,7 @@ from rea_mcp.adapters.podman_runner import (
     SubprocessLauncher,
     check_podman_machine,
     forwarded_environment,
-    machine_path,
+    mount_source,
 )
 from rea_mcp.core.cleanup import to_the_end
 from rea_mcp.core.fsafe import open_nofollow
@@ -97,7 +97,6 @@ WORKER_START: Final = (
     "runpy.run_module('ghidra_worker', run_name='__main__', alter_sys=True)"
 )
 _SAFE_NAME: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.+()-]{0,127}$")
-_MOUNT_SOURCE: Final = re.compile(r"^/[^\x00-\x1f:,]{1,1024}$")
 _DB_ID: Final = re.compile(r"^(gh-[0-9a-f]{8})(?::(\d{1,3}))?$")  # program index < BATCH_FILES_CEILING
 _EXPORT_MAX_BYTES: Final = 512 << 20
 
@@ -284,13 +283,6 @@ async def sandbox_problems(
         except SandboxUnavailableError as exc:
             return [exc.message]
     return await asyncio.to_thread(image_check, podman)
-
-
-def mount_source(path: PurePath, windows: bool) -> str:
-    source = machine_path(path, windows=windows)
-    if not _MOUNT_SOURCE.fullmatch(source):
-        raise SandboxUnavailableError("a path to mount contains characters podman cannot take safely (':' or ',')")
-    return source
 
 
 def build_worker_argv(

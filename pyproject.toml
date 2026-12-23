@@ -18,6 +18,7 @@ dev = ["pytest>=8", "mypy>=1.10", "hypothesis>=6.177"]
 rea-mcp = "rea_mcp.__main__:main"
 rea-mcp-bootstrap = "rea_mcp.bootstrap:main"
 rea-mcp-doctor = "rea_mcp.doctor:main"
+rea-mcp-setup = "rea_mcp.setup_cli:main"
 rea-mcp-convert-txt = "rea_mcp.registry.txt_converter:main"
 rea-mcp-register = "rea_mcp.register:main"
 rea-mcp-report = "rea_mcp.report:main"

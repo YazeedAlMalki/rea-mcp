@@ -80,6 +80,9 @@ continue a truncated one.
 
 ## Operator setup (once)
 
+`rea-mcp-setup --workspace ~/workspace/rea-data --register claude-desktop` does all of the following in one go, with headless
+Ghidra in Podman; `--dry-run` shows the plan. In single steps:
+
 Run `rea-mcp-bootstrap --workspace ~/workspace/rea-data`: it creates the private `targets/`, `knowledge/` and
 `ledger/` folders, clones the reference repositories as Markdown, and writes `mcp.host.json` for the host. Then
 start Ghidra (headless in Podman, or the GhidraMCP bridge) and run `rea-mcp-doctor --host-config ~/workspace/rea-data/mcp.host.json` to see which

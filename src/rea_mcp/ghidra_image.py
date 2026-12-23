@@ -53,6 +53,7 @@ class PinnedInput:
     sha256: str
     size: int
     label: str  # the image label that records this input's SHA-256
+    url: str  # where its publisher offers it (rea-mcp-setup downloads it there; the pin decides, not the address)
 
 
 LABEL_GHIDRA: Final = "io.rea-mcp.ghidra.sha256"
@@ -60,77 +61,93 @@ LABEL_JDK: Final = "io.rea-mcp.jdk.sha256"
 LABEL_BASE: Final = "io.rea-mcp.base"
 
 GHIDRA_ZIP: Final = PinnedInput(
-    "ghidra_12.1.4.zip", "ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db", 569_649_598, LABEL_GHIDRA
+    "ghidra_12.1.4.zip", "ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db", 569_649_598, LABEL_GHIDRA,
+    "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.1.4_build/ghidra_12.1.4_PUBLIC_20260921.zip",
 )
 JDK_TARBALL: Final = PinnedInput(
     "OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz",
     "bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e",
     207_869_899,
     LABEL_JDK,
+    "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz",
 )
 DIE_PORTABLE: Final = PinnedInput(
     "die_3.21_portable_Ubuntu_20.04_amd64.tar.gz",
     "4d85614dd169c0d23f52084f86e05a503c30429df5fb5ec14de50f23808bc2d4",
     27_429_929,
     "io.rea-mcp.die.sha256",
+    "https://github.com/horsicq/DIE-engine/releases/download/3.21/die_3.21_portable_Ubuntu_20.04_amd64.tar.gz",
 )
 DIE_APPIMAGE: Final = PinnedInput(
     "Detect_It_Easy-4.0.0-x86_64.AppImage",
     "0191d4c5564dc6602130b9642e695abc0055c471a699d85b7bf03d3a63515a17",
     48_105_976,
     "io.rea-mcp.die-libs.sha256",
+    "https://github.com/horsicq/DIE-engine/releases/download/4.0.0/Detect_It_Easy-4.0.0-x86_64.AppImage",
 )
 CAPA_ZIP: Final = PinnedInput(
     "capa-v10.0.0-linux.zip", "96cb5115f495024a478b0e9f9f77f9027058155589235fbd4c50e7382055fcca", 47_594_454,
     "io.rea-mcp.capa.sha256",
+    "https://github.com/mandiant/capa/releases/download/v10.0.0/capa-v10.0.0-linux.zip",
 )
 FLOSS_ZIP: Final = PinnedInput(
     "floss-v3.2.0-linux.zip", "c449366960b688769b6510662cd6db6a3bf9edada4e8a8878056becd324df52c", 44_286_277,
     "io.rea-mcp.floss.sha256",
+    "https://github.com/mandiant/flare-floss/releases/download/v3.2.0/floss-v3.2.0-linux.zip",
 )
 LIEF_WHEEL: Final = PinnedInput(
     "lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl",
     "41ff868f5328fc8e5237a9e1f4718590e0ee9180c1422b3e4948b7116ba4517c",
     3_674_893,
     "io.rea-mcp.lief.sha256",
+    "https://files.pythonhosted.org/packages/cd/d7/6e8135da80a63d8ee413f169eda8c331817bf6f1496fc5647722b105aa19/lief-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl",
 )
 YARA_WHEEL: Final = PinnedInput(
     "yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
     "e5eae935b05a9f8dc71df55a79c38f52abd93f8840310fe4e0d75fbd78284f24",
     2_332_343,
     "io.rea-mcp.yara.sha256",
+    "https://files.pythonhosted.org/packages/52/06/104c4daa22e34a7edb49051798126c37f6280d4f1ea7e8888b043314e72d/yara_python-4.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
 )
 NODE_TARBALL: Final = PinnedInput(
     "node-v26.15.0-linux-x64.tar.xz", "8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6", 34_798_980,
     "io.rea-mcp.node.sha256",
+    "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.xz",
 )
 PRETTIER_TGZ: Final = PinnedInput(
     "prettier-3.10.3.tgz", "ffa3b7561988ecf005bf73684c2a04364470f11c8c12834224bc8915d797467c", 3_320_483,
     "io.rea-mcp.prettier.sha256",
+    "https://registry.npmjs.org/prettier/-/prettier-3.10.3.tgz",
 )
 DOTNET_RUNTIME: Final = PinnedInput(
     "dotnet-runtime-10.0.16-linux-x64.tar.gz", "44eba45968ab7c657bb4eed34de8833c0e682703ab86d0748bb837f0e349f123",
     36_689_690, "io.rea-mcp.dotnet-runtime.sha256",
+    "https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.16/dotnet-runtime-10.0.16-linux-x64.tar.gz",
 )
 ILSPY_NUPKG: Final = PinnedInput(
     "ilspycmd.any.11.3.0.10298.nupkg", "5c4ca58e1ce27bcf7fc1b3b73afdf97e40a7132647e59f5d8577c4d0605663c4", 3_538_058,
     "io.rea-mcp.ilspycmd.sha256",
+    "https://api.nuget.org/v3-flatcontainer/ilspycmd.any/11.3.0.10298/ilspycmd.any.11.3.0.10298.nupkg",
 )
 JADX_ZIP: Final = PinnedInput(
     "jadx-1.5.7.zip", "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3", 74_766_896,
     "io.rea-mcp.jadx.sha256",
+    "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip",
 )
 APKTOOL_JAR: Final = PinnedInput(
     "apktool_3.0.3.jar", "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423", 15_478_013,
     "io.rea-mcp.apktool.sha256",
+    "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar",
 )
 WABT_TGZ: Final = PinnedInput(
     "wabt-1.0.42-linux-x64.tar.gz", "84895407a6bbb80e918f33b16b2fb2206021c150b6bc9ff6f761263a745ab131", 4_761_911,
     "io.rea-mcp.wabt.sha256",
+    "https://github.com/WebAssembly/wabt/releases/download/1.0.42/wabt-1.0.42-linux-x64.tar.gz",
 )
 LIBATOMIC_DEB: Final = PinnedInput(
     "libatomic1_14.2.0-19_amd64.deb", "212b399aae2f7299203d261a57e49372e09565a9a5ea971905f94a3960366c05", 9_308,
     "io.rea-mcp.libatomic.sha256",
+    "https://deb.debian.org/debian/pool/main/g/gcc-14/libatomic1_14.2.0-19_amd64.deb",
 )
 PINNED_INPUTS: Final = (
     GHIDRA_ZIP, JDK_TARBALL, DIE_PORTABLE, DIE_APPIMAGE, CAPA_ZIP, FLOSS_ZIP, LIEF_WHEEL, YARA_WHEEL,

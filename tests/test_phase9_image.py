@@ -21,7 +21,7 @@ CONTAINERFILE = ROOT / "src" / "rea_mcp" / "sandbox" / "Containerfile"
 
 def pin_for(path: Path) -> PinnedInput:
     data = path.read_bytes()
-    return PinnedInput(path.name, hashlib.sha256(data).hexdigest(), len(data), f"io.test.{path.name}")
+    return PinnedInput(path.name, hashlib.sha256(data).hexdigest(), len(data), f"io.test.{path.name}", "https://example.org/x")
 
 
 def test_inputs_with_the_pinned_hashes_pass(tmp_path: Path) -> None:
@@ -41,7 +41,7 @@ def test_a_wrong_checksum_stops_the_build(tmp_path: Path) -> None:
 
 def test_a_missing_or_wrong_sized_input_stops_the_build(tmp_path: Path) -> None:
     (tmp_path / "a.zip").write_bytes(b"ghidra")
-    pins = (PinnedInput("a.zip", "0" * 64, 99, "io.test.a"), PinnedInput("missing.tar.gz", "0" * 64, 1, "io.test.m"))
+    pins = (PinnedInput("a.zip", "0" * 64, 99, "io.test.a", "https://example.org/a"), PinnedInput("missing.tar.gz", "0" * 64, 1, "io.test.m", "https://example.org/m"))
     problems = verify_inputs(tmp_path, pins)
     assert any("a.zip" in p and "size" in p for p in problems)
     assert any("missing.tar.gz" in p and "missing" in p for p in problems)
@@ -57,7 +57,7 @@ def test_the_real_pins_are_the_published_hashes() -> None:
 
 def test_the_build_is_refused_before_podman_runs_when_an_input_is_wrong(tmp_path: Path) -> None:
     with pytest.raises(ghidra_image.InputError):
-        build_argv(podman="podman", inputs=tmp_path, pins=(PinnedInput("x.zip", "0" * 64, 1, "io.test.x"),))
+        build_argv(podman="podman", inputs=tmp_path, pins=(PinnedInput("x.zip", "0" * 64, 1, "io.test.x", "https://example.org/x"),))
 
 
 def test_the_build_command_never_pulls_and_labels_the_pinned_hashes(tmp_path: Path) -> None:
