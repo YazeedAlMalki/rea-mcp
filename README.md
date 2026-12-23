@@ -14,6 +14,16 @@ but they are not tested or documented as working. Ghidra (with GhidraMCP) is the
 One command, `rea-mcp-setup`, does everything that needs no administrator: it downloads the pinned tools, builds the
 sandbox, prepares the workspace, checks the result and adds the server to your client.
 
+### Get the package
+
+rea-mcp is not on PyPI yet. GitHub builds the package for every release tag:
+
+1. Sign in to GitHub (it gives these files only to people who are signed in) and open the
+   [release runs](https://github.com/YazeedAlMalki/rea-mcp/actions/workflows/release.yml).
+2. Open the newest run with a green check mark. Its name in the list is followed by the version, for example `v1.3.0rc1`.
+3. Under **Artifacts**, at the bottom of the page, click **wheel**. It downloads `wheel.zip`; GitHub keeps it for 90 days.
+4. Extract it. Inside is one file, `rea_facade-<version>-py3-none-any.whl`. Do not rename it.
+
 ### Windows 11
 
 **Once, in PowerShell as administrator** (skip what you already have), then restart Windows:
@@ -30,7 +40,14 @@ winget install -e --id Git.Git
 winget install -e --id astral-sh.uv
 ```
 
-Open a new PowerShell, so that it finds them:
+Open a new PowerShell, so that it finds them. Go to the folder with the extracted package file first; if you used
+"Extract all" in Downloads, that is:
+
+```powershell
+cd $HOME\Downloads\wheel
+```
+
+Then, with the real file name in place of `rea_facade-<version>-py3-none-any.whl`:
 
 ```powershell
 podman machine init
@@ -47,7 +64,7 @@ there. When it is done, quit Claude Desktop completely and open it again.
 
 ### Linux
 
-Install rootless Podman, git and uv with your package manager, then:
+Install rootless Podman, git and uv with your package manager. Then, in the folder with the extracted package file:
 
 ```
 uv tool install --python 3.12 ./rea_facade-<version>-py3-none-any.whl

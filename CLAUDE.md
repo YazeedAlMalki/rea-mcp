@@ -15,9 +15,9 @@ this file is about where things stand and how to continue, not a restatement of 
   repos, Markdown-only), `ledger/`, `targets/` (extracted reverse-engineering targets, e.g. SelfCAD), and
   `mcp.host.json` / `bootstrap.json`.
 - Version: 1.2.1 (`pyproject.toml`). Current venv: `.venv/` (gitignored).
-- A second deployment is expected on a workstation named `yamal` (also native Windows 11) — not yet confirmed
-  set up as of 2026-11-11; treat `yamal` as a target to provision, not an assumption that it already has this
-  repo.
+- A second deployment is meant for a workstation named `yamal`. It runs **Ubuntu 26.04.1 LTS**, not Windows (checked by
+  Yazeed 2026-12-23; earlier notes were wrong). His account there already holds `~/workspace/rea-data`,
+  `~/workspace/rea-mcp` and two older tarballs (1.1.0), and no installed `rea-mcp` command: do not write into them.
 - Earlier handover with full session narrative: project doc `selfcad-re-handover-2026-11-09.md` (Claude Docs /
   claude.ai project "REA MCP project").
 
@@ -194,7 +194,7 @@ Windows native setup uses `uv` (see README "Windows 11 (native)" section) — Py
   rea-mcp is the reverse-engineering tool; modelsmith is the thing partly discovered *with* it.
 
 ## Known gaps / open questions
-- `yamal` deployment status is unconfirmed — don't assume rea-mcp is installed there until checked.
+- `yamal`: an older rea-mcp folder is there, not installed. What is in it, and whether it is still needed, is unknown.
 - SelfCAD reverse-engineering (via this tool) is parked, not abandoned: client-side AI pipeline and
   Image-to-3D internals were extracted (see `selfcad-re-handover-2026-11-09.md`), but response JSON schemas for
   several commands (voxel-model, point-cloud, revolve, bridge, follow-path, custom-shape) are only partly

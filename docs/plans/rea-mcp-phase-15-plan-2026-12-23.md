@@ -17,7 +17,7 @@
 | Q10 | Secrets scan | **gitleaks**: `gitleaks_8.30.1_windows_x64.zip`, 8,438,883 bytes, from the project's GitHub releases, SHA-256 `d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e` |
 | N29 | Package name | **`rea-facade`**. `rea-mcp` on PyPI belongs to another project (0.1.76). The project, the repo, the `rea_mcp` module and the `rea-mcp*` commands keep their names |
 | Q13 | Version | **1.3.0, if a test shows 1.2.1 setups and calls still work.** If it shows a real break: stop and ask about 2.0.0 |
-| Q11 | Clean machine | **`yamal`** |
+| Q11 | Clean machine | **`yamal`**, in a new, empty Linux account. It runs Ubuntu 26.04.1, not Windows as this plan assumed (Yazeed, 2026-12-23). A clean Windows computer is owed: `bench/OWED.md` row 20 |
 | Q12 | Answer keys | Not asked yet: only after the final run |
 
 **Approved by approving this plan:** `hypothesis` and its one dependency `sortedcontainers` (test only, hash-locked); three GitHub Actions pinned by commit in the release workflow: `pypa/gh-action-pypi-publish` v1.14.3 (`7245906f…`), `actions/upload-artifact` v7.0.2 (`cf430e03…`), `actions/download-artifact` v8.0.2 (`9000827c…`).
@@ -163,7 +163,7 @@
 
 **Files:** create `docs/proof/phase-15/clean-machine.md`; modify `README.md` for every place it was not enough.
 
-- [ ] **Step 1:** a short read-only check for Yazeed to run on `yamal`: Windows version, free disk, whether WSL2, Podman, Python, uv, Ghidra or rea-mcp are already there. If rea-mcp is there, it is written down that the machine is not fully clean.
+- [x] **Step 1** (2026-12-23: Ubuntu 26.04.1, 30 GB memory, 267 GB free; Podman, git and uv there; old rea-mcp files in his account, so not clean): a short read-only check for Yazeed to run on `yamal`: Windows version, free disk, whether WSL2, Podman, Python, uv, Ghidra or rea-mcp are already there. If rea-mcp is there, it is written down that the machine is not fully clean.
 - [ ] **Step 2:** Yazeed follows only the README, with the wheel built by the `v1.3.0rc1` workflow. Every question he has to ask is a README bug: fixed, and the step repeated.
 - [ ] **Step 3:** done when `rea-mcp-doctor --sandbox` says `HEALTHY` and `open_database` works on one harmless test file. Solving a benchmark task there is OWED row 14: a paid run that waits for his yes.
 
