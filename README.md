@@ -444,7 +444,9 @@ Resources: `rea://index`, `rea://prompts/{name}`, `rea://cases/{category}[/{path
 
 As a plugin (Claude Code, Cursor, any host that reads Agent Plugins 1.0.0): drop this directory in as a plugin.
 `mcp.json` launches it with `uvx --from ${PLUGIN_ROOT} rea-mcp`; `skills/rea-mcp/SKILL.md` teaches the model how
-to use it. As a plain MCP server: `pip install .`, then run `rea-mcp` (stdio), or use the host config that
+to use it. As a plain MCP server: `pip install .` (the package is named `rea-facade`, because `rea-mcp` on PyPI is
+another project; if a `rea-mcp` is installed already, run `pip uninstall rea-mcp` first), then run `rea-mcp` (stdio),
+or use the host config that
 `rea-mcp-bootstrap` writes.
 
 ## Benchmark

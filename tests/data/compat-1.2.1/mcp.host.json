@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "rea": {
+      "command": "@PYTHON@",
+      "args": [
+        "-m",
+        "rea_mcp"
+      ],
+      "env": {
+        "REA_ALLOWED_ROOTS": "@WORKSPACE@/targets@PATHSEP@@WORKSPACE@/knowledge",
+        "REA_KNOWLEDGE_DIR": "@WORKSPACE@/knowledge",
+        "REA_LEDGER_DIR": "@WORKSPACE@/ledger",
+        "REA_AUDIT_LOG": "@WORKSPACE@/audit.jsonl",
+        "REA_GHIDRA_URL": "http://127.0.0.1:8080",
+        "REA_IDA_PRO_URL": "http://127.0.0.1:13337"
+      }
+    }
+  }
+}

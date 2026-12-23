@@ -35,11 +35,10 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from importlib import metadata
 from pathlib import Path
 from typing import Final, Protocol
 
-from rea_mcp import hostconfig
+from rea_mcp import dist, hostconfig
 from rea_mcp.adapters.podman_runner import DEFAULT_IMAGE, PodmanScriptRunner
 from rea_mcp.core.fsafe import (
     is_link_stat,
@@ -476,11 +475,7 @@ def check_podman(
 
 
 def _installed() -> bool:
-    try:
-        metadata.version("rea-mcp")
-    except metadata.PackageNotFoundError:
-        return False
-    return True
+    return dist.version() != dist.UNKNOWN
 
 
 def build_host_server(

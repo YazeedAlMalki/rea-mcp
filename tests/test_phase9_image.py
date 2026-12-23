@@ -16,7 +16,7 @@ from rea_mcp.ghidra_image import ImageFacts, PinnedInput, build_argv, check_imag
 from rea_mcp.sandbox_check import Check
 
 ROOT = Path(__file__).resolve().parent.parent
-CONTAINERFILE = ROOT / "sandbox" / "ghidra" / "Containerfile"
+CONTAINERFILE = ROOT / "src" / "rea_mcp" / "sandbox" / "Containerfile"
 
 
 def pin_for(path: Path) -> PinnedInput:

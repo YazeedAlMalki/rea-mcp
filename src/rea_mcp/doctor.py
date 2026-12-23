@@ -68,6 +68,7 @@ from rea_mcp.core.models import (
 from rea_mcp.core.programs import find_program, windows_powershell
 from rea_mcp.core.router import BackendCall, BackendError
 from rea_mcp.core.security import AUDIT_ENV, AuditLog, tier_of
+from rea_mcp.dist import name_clash
 from rea_mcp.ghidra_image import IMAGE, PINNED_INPUTS, check_image, inspect_image
 from rea_mcp.sandbox_check import Check, verify_sandbox
 from rea_mcp.server import (
@@ -717,6 +718,9 @@ async def run_checks(
     for r in reports:
         for warning in r.warnings:
             emit(f"warning: {warning}")
+    clash = name_clash()
+    if clash is not None:
+        emit(f"warning: {clash}")
     if problems:
         emit("UNHEALTHY")
         for problem in problems:

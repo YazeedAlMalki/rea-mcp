@@ -10,7 +10,7 @@ from rea_mcp import ghidra_image
 from rea_mcp.ghidra_image import ImageFacts, InputError, PinnedInput, build_argv, check_image
 
 ROOT = Path(__file__).resolve().parent.parent
-CONTAINERFILE = ROOT / "sandbox" / "ghidra" / "Containerfile"
+CONTAINERFILE = ROOT / "src" / "rea_mcp" / "sandbox" / "Containerfile"
 
 # name: (size, SHA-256). Checked on 2026-12-17 against each maker's own hash:
 #   node: SHASUMS256.txt; wabt: the release's .sha256 file; jadx and apktool: the GitHub release digest;

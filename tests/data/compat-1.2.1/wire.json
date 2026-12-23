@@ -1,0 +1,1555 @@
+{
+ "source": "rea-mcp 1.2.1, commit 575f613",
+ "calls": [
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "list_databases"
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "disasm",
+     "address": "0x401000"
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "xrefs_to",
+     "address": "0x401000"
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "xrefs_from",
+     "address": "0x401000"
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "callees",
+     "address": "0x401000"
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "basic_blocks",
+     "address": "0x401000"
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "stack_frame",
+     "address": "0x401000"
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "function_info",
+     "address": "0x401000"
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "disasm",
+     "address": 4198400
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "decompile",
+     "address": "0x401000"
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "decompile",
+     "name": "main"
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "list_functions",
+     "filter": "main",
+     "limit": 20
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "list_globals",
+     "filter": "main",
+     "limit": 20
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "list_segments",
+     "filter": "main",
+     "limit": 20
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "list_imports",
+     "filter": "main",
+     "limit": 20
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "list_exports",
+     "filter": "main",
+     "limit": 20
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "list_strings",
+     "filter": "main",
+     "limit": 20
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "list_namespaces",
+     "filter": "main",
+     "limit": 20
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "search_functions",
+     "pattern": "mai",
+     "limit": 20
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "find_regex",
+     "pattern": "mai",
+     "limit": 20
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "find_bytes",
+     "pattern": "48 8b ?? 05",
+     "limit": 20
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "get_bytes",
+     "address": "0x401000",
+     "size": 16
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "callgraph",
+     "roots": [
+      "0x401000",
+      4198416
+     ],
+     "max_depth": 2
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "read_struct",
+     "name": "HDR",
+     "address": "0x401000"
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "source_outline",
+     "target": {
+      "kind": "file",
+      "path": "src/a.c"
+     },
+     "limit": 20
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "source_outline",
+     "target": {
+      "kind": "decompile",
+      "address": "0x401000"
+     }
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "source_read",
+     "target": {
+      "kind": "file",
+      "path": "src/a.c"
+     },
+     "symbol": "main",
+     "context_lines": 2
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "source_read",
+     "target": {
+      "kind": "file",
+      "path": "src/a.c"
+     },
+     "start_line": 1,
+     "end_line": 40
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "scan_hotspots",
+     "target": {
+      "kind": "tree",
+      "path": "src"
+     },
+     "min_severity": "medium",
+     "max_files": 50,
+     "limit": 20
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "ledger_list",
+     "episode": "main",
+     "view": "facts",
+     "status": "open",
+     "limit": 20
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "ledger_get",
+     "episode": "main",
+     "entry_id": "f-000000000000"
+    }
+   }
+  },
+  {
+   "tool": "rea_query",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "ledger_summary"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "open_database",
+     "input_path": "targets/a.exe",
+     "run_auto_analysis": true
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "close_database",
+     "save": false
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "rename_symbol",
+     "address": "0x401000",
+     "new_name": "parse_header"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "rename_variable",
+     "function_address": "0x401000",
+     "old_name": "v1",
+     "new_name": "size"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "set_comment",
+     "address": "0x401000",
+     "comment": "checks the size",
+     "kind": "decompiler"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "set_type",
+     "address": "0x401000",
+     "declaration": "int x"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "set_function_prototype",
+     "address": "0x401000",
+     "declaration": "int f(int)"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "set_variable_type",
+     "address": "0x401000",
+     "declaration": "int",
+     "variable_name": "v1"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "declare_type",
+     "declaration": "struct a { int b; };"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "add_bookmark",
+     "address": "0x401000",
+     "note": "look here"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "define_function",
+     "start": "0x401000",
+     "end": "0x401020"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "define_code",
+     "address": "0x401000"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "undefine",
+     "address": "0x401000",
+     "size": 4
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "declare_stack_var",
+     "function_address": "0x401000",
+     "frame_offset": -16,
+     "name": "buf",
+     "declaration": "char[16]"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "delete_stack_var",
+     "function_address": "0x401000",
+     "name": "buf"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "ledger_record_fact",
+     "episode": "main",
+     "claim": "main checks the length",
+     "evidence": [
+      {
+       "kind": "fragment",
+       "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+       "kind": "receipt",
+       "receipt_id": "rrrrrrrrrrrrrrrr"
+      },
+      {
+       "kind": "import",
+       "import_id": "0000000000000000",
+       "record_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+       "kind": "range",
+       "start": "0x401000",
+       "end": "0x401010",
+       "symbol": "main"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "ledger_record_hypothesis",
+     "episode": "main",
+     "claim": "the key is constant",
+     "required_evidence": [
+      {
+       "description": "the key bytes",
+       "suggested_capability": "get_bytes"
+      }
+     ],
+     "basis": [
+      {
+       "kind": "fragment",
+       "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "ledger_promote",
+     "episode": "main",
+     "hypothesis_id": "h-000000000000",
+     "satisfies": [
+      {
+       "requirement_index": 0,
+       "evidence": {
+        "kind": "receipt",
+        "receipt_id": "rrrrrrrrrrrrrrrr"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "ledger_refute",
+     "episode": "main",
+     "hypothesis_id": "h-000000000000",
+     "reason": "the key changes",
+     "evidence": [
+      {
+       "kind": "fragment",
+       "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "ledger_declare_gap",
+     "episode": "main",
+     "reason": "not_analyzed",
+     "scope": "the resource section",
+     "start": "0x401000",
+     "end": "0x402000"
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "ledger_close_gap",
+     "episode": "main",
+     "gap_id": "g-000000000000",
+     "note": "read it all",
+     "evidence": [
+      {
+       "kind": "fragment",
+       "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "tool": "rea_mutate",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "import_sarif",
+     "episode": "main",
+     "path": "out/scan.sarif",
+     "source_root": "src",
+     "max_results": 100
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "patch_bytes",
+     "address": "0x401000",
+     "data": "9090",
+     "justification": "needed for the patch test"
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "patch_asm",
+     "address": "0x401000",
+     "asm": "nop",
+     "justification": "needed for the patch test"
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "write_memory",
+     "address": "0x401000",
+     "data": "90",
+     "space": "process",
+     "justification": "needed for the patch test"
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "save_database",
+     "path": "out/a.i64",
+     "justification": "needed for the patch test"
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "script_eval",
+     "code": "print(1)",
+     "inputs": [
+      {
+       "kind": "bytes",
+       "name": "a.bin",
+       "address": "0x401000",
+       "size": 16
+      },
+      {
+       "kind": "text",
+       "name": "a.txt",
+       "source": "disasm",
+       "address": "0x401000"
+      }
+     ],
+     "language": "python",
+     "justification": "needed for the patch test"
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "debugger_control",
+     "action": "start",
+     "address": "0x401000",
+     "justification": "needed for the patch test"
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "debugger_control",
+     "action": "continue",
+     "address": "0x401000",
+     "justification": "needed for the patch test"
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "debugger_control",
+     "action": "run_to",
+     "address": "0x401000",
+     "justification": "needed for the patch test"
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "debugger_control",
+     "action": "step_into",
+     "address": "0x401000",
+     "justification": "needed for the patch test"
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "debugger_control",
+     "action": "step_over",
+     "address": "0x401000",
+     "justification": "needed for the patch test"
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "debugger_control",
+     "action": "exit",
+     "address": "0x401000",
+     "justification": "needed for the patch test"
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "debugger_control",
+     "action": "add_breakpoint",
+     "address": "0x401000",
+     "justification": "needed for the patch test"
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "debugger_control",
+     "action": "delete_breakpoint",
+     "address": "0x401000",
+     "justification": "needed for the patch test"
+    }
+   }
+  },
+  {
+   "tool": "rea_privileged",
+   "request": {
+    "database": "db1",
+    "backend": "ghidra",
+    "control": {
+     "token_budget": 4000,
+     "receipt_id": "rrrrrrrrrrrrrrrr",
+     "known_hashes": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "expected_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "args": {
+     "capability": "debugger_control",
+     "action": "toggle_breakpoint",
+     "address": "0x401000",
+     "justification": "needed for the patch test"
+    }
+   }
+  }
+ ],
+ "reply_fields": {
+  "ToolResponse": [
+   "error",
+   "fragments",
+   "known",
+   "meta",
+   "status"
+  ],
+  "ResponseMeta": [
+   "backend",
+   "capability",
+   "fragment_hashes",
+   "generation",
+   "next_cursor",
+   "omission",
+   "receipt_id",
+   "result_complete",
+   "token_budget",
+   "tokens_used",
+   "truncated"
+  ],
+  "Fragment": [
+   "hash",
+   "label",
+   "secret_candidates",
+   "text",
+   "tokens"
+  ],
+  "FragmentRef": [
+   "hash",
+   "label",
+   "tokens_saved"
+  ],
+  "OmissionSummary": [
+   "omitted_fragments",
+   "omitted_tokens_estimate",
+   "reason"
+  ],
+  "ErrorInfo": [
+   "category",
+   "message",
+   "retryable"
+  ],
+  "CapabilityEntry": [
+   "capability",
+   "enabled",
+   "reason",
+   "tier"
+  ],
+  "CapabilityListing": [
+   "entries"
+  ]
+ },
+ "error_categories": [
+  "audit_failure",
+  "backend_error",
+  "backend_unavailable",
+  "budget_too_small",
+  "capacity_exhausted",
+  "denied_consent",
+  "denied_override",
+  "denied_path",
+  "denied_tier",
+  "evidence_rejected",
+  "invalid_request",
+  "invalid_state",
+  "not_found",
+  "sandbox_unavailable",
+  "stale_cursor",
+  "stale_receipt",
+  "timeout",
+  "unknown_receipt",
+  "unsupported_capability"
+ ],
+ "settings": [
+  "REA_ALLOWED_ROOTS",
+  "REA_AUDIT_LOG",
+  "REA_AUTO_GRANT_MUTATE",
+  "REA_GHIDRA_URL",
+  "REA_IDA_FREE_URL",
+  "REA_IDA_PRO_URL",
+  "REA_KNOWLEDGE_DIR",
+  "REA_LEDGER_ALLOW_WORKSPACE_MISMATCH",
+  "REA_LEDGER_DIR",
+  "REA_PRIVILEGED_ALLOW",
+  "REA_PRIVILEGED_KEYFILE",
+  "REA_PRIVILEGED_OVERRIDE",
+  "REA_REDACT_ARTIFACTS",
+  "REA_SESSION_ID"
+ ]
+}

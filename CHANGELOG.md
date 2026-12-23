@@ -19,6 +19,16 @@ All notable changes to rea-mcp. The version is declared once, in `pyproject.toml
   the managed worker's client, a triage tool, the disc helper, a client configuration or the provenance file, each give their
   normal error instead of an unexpected exception.
 
+### Changed
+- The package is now named `rea-facade`: `rea-mcp` on PyPI is another project. The module, the commands, the plugin and the
+  server keep their names. If an earlier version is installed, run `pip uninstall rea-mcp` before installing this one;
+  `rea-mcp-doctor` warns when both are there.
+- The wheel carries the Containerfile and the licence, so `python -P -m rea_mcp.ghidra_image build` works without a checkout.
+  In the repository the file moved from `sandbox/ghidra/` to `src/rea_mcp/sandbox/`.
+- The descriptions no longer offer IDA, which is not supported. The frozen adapters and their settings stay.
+- Setups and calls of 1.2.1 are tested against this version (`tests/data/compat-1.2.1`). The only calls refused now are forms
+  of `debugger_control`, which no backend served in 1.2.1.
+
 ### Security
 The review is in `docs/security/AUDIT.md`, the design in `docs/security/THREAT-MODEL.md`.
 - **Change needed in existing configurations.** The server no longer runs Python files lying in the folder the client starts it

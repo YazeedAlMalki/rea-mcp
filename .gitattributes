@@ -1,2 +1,4 @@
 tests/fixtures/ledger/*.jsonl text eol=lf
 src/rea_mcp/vm_helper/*.ps1 text eol=lf
+src/rea_mcp/sandbox/Containerfile text eol=lf
+LICENSE text eol=lf

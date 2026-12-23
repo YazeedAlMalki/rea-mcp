@@ -29,7 +29,6 @@ import sys
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from importlib import metadata
 from pathlib import Path
 from typing import Final, Protocol, runtime_checkable
 
@@ -39,6 +38,7 @@ from mcp.server.session import ServerSession
 from mcp.server.stdio import stdio_server
 from mcp.shared.exceptions import MCPError
 
+from rea_mcp import dist
 from rea_mcp.adapters.debugger import DebuggerBackend
 from rea_mcp.adapters.ghidra import GhidraBackend
 from rea_mcp.adapters.ghidra_headless import SETTINGS_ENV as HEADLESS_ENV
@@ -86,15 +86,7 @@ from rea_mcp.registry.prompts import PLAYBOOKS, PROMPT_ARGUMENTS, PromptError, g
 SERVER_NAME: Final = "rea-mcp"
 
 
-def _package_version() -> str:
-    """The version in pyproject.toml, as installed; the one place it is written down."""
-    try:
-        return metadata.version(SERVER_NAME)
-    except metadata.PackageNotFoundError:  # a source tree on PYTHONPATH that was never installed
-        return "0+unknown"
-
-
-SERVER_VERSION: Final = _package_version()
+SERVER_VERSION: Final = dist.version()
 IDA_PRO_URL_ENV: Final = "REA_IDA_PRO_URL"
 IDA_FREE_URL_ENV: Final = "REA_IDA_FREE_URL"
 GHIDRA_URL_ENV: Final = "REA_GHIDRA_URL"
@@ -116,7 +108,7 @@ CLOSE_WAIT_S: Final = 30.0  # at shutdown, for cancelled calls to remove their c
 TOOL_NAMES: Final[tuple[ToolName, ...]] = ("rea_query", "rea_mutate", "rea_privileged", "rea_capabilities")
 
 INSTRUCTIONS: Final = (
-    "Reverse-engineering facade over IDA Pro, IDA Free and Ghidra, plus a read-only source and evidence "
+    "Reverse-engineering facade over Ghidra, plus a read-only source and evidence "
     "engine. Four tools: rea_capabilities (call first; with a capability it returns the full argument schema), rea_query (read-only), rea_mutate (ledger notes; "
     "database edits need the user's per-session approval), rea_privileged (disabled by default). "
     "Pass control.receipt_id and control.known_hashes to avoid re-reading fragments you already hold, and "

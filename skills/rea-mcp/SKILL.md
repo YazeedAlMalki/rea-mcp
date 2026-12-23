@@ -1,8 +1,8 @@
 ---
 name: rea-mcp
-description: Reverse-engineer binaries and source with the rea-mcp server (IDA Pro, IDA Free, Ghidra, source scanning) while keeping an evidence ledger that separates confirmed facts from hypotheses and unexamined gaps. Use for triage, crypto audits, protocol or file-format reconstruction, and vulnerability-surface mapping.
+description: Reverse-engineer binaries and source with the rea-mcp server (Ghidra, source scanning) while keeping an evidence ledger that separates confirmed facts from hypotheses and unexamined gaps. Use for triage, crypto audits, protocol or file-format reconstruction, and vulnerability-surface mapping.
 license: Apache-2.0
-compatibility: Needs the rea-mcp MCP server (this plugin's mcp.json). Disassembler features need a running ida-pro-mcp or GhidraMCP bridge on loopback.
+compatibility: Needs the rea-mcp MCP server (this plugin's mcp.json). Disassembler features need headless Ghidra in Podman or a running GhidraMCP bridge on loopback.
 ---
 
 # Reverse engineering with rea-mcp
@@ -82,7 +82,7 @@ continue a truncated one.
 
 Run `rea-mcp-bootstrap --workspace ~/workspace/rea-data`: it creates the private `targets/`, `knowledge/` and
 `ledger/` folders, clones the reference repositories as Markdown, and writes `mcp.host.json` for the host. Then
-open IDA or Ghidra and run `rea-mcp-doctor --host-config ~/workspace/rea-data/mcp.host.json` to see which
+start Ghidra (headless in Podman, or the GhidraMCP bridge) and run `rea-mcp-doctor --host-config ~/workspace/rea-data/mcp.host.json` to see which
 capabilities are live. `rea-mcp-convert-txt <path>` turns stray `.txt` notes into Markdown the registry can index.
 `rea-mcp-register --host-config <mcp.host.json> --config <client config>` adds the server to a client's config
 without touching its other servers (it backs the file up first). `rea-mcp-report --episode main --out <new folder>` turns a

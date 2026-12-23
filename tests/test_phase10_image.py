@@ -8,7 +8,7 @@ from pathlib import Path
 from rea_mcp import ghidra_image
 
 ROOT = Path(__file__).resolve().parent.parent
-CONTAINERFILE = ROOT / "sandbox" / "ghidra" / "Containerfile"
+CONTAINERFILE = ROOT / "src" / "rea_mcp" / "sandbox" / "Containerfile"
 
 PUBLISHED = {  # name: (size, SHA-256) as published by each tool's maker (GitHub release digests, PyPI)
     # diec 3.21 (the command-line tool) runs on the Qt and ICU libraries of the 4.0.0 AppImage (Debian 13 has no ICU 66).

@@ -24,10 +24,10 @@ The finished image carries one label per pinned input (its SHA-256) plus the bas
 ``rea-mcp-doctor`` compare them with the pins in this file and refuse an image that is missing or was built from
 anything else.
 
-Usage (from a checkout of this repository)::
+Usage::
 
-    python -m rea_mcp.ghidra_image build --inputs C:\\path\\to\\sandbox-inputs
-    python -m rea_mcp.ghidra_image check
+    python -P -m rea_mcp.ghidra_image build --inputs C:\\path\\to\\sandbox-inputs
+    python -P -m rea_mcp.ghidra_image check
 """
 
 from __future__ import annotations
@@ -140,7 +140,7 @@ BASE_IMAGE: Final = (
     "docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
 )
 IMAGE: Final = "localhost/rea-sandbox:1"
-CONTAINERFILE: Final = Path(__file__).resolve().parents[2] / "sandbox" / "ghidra" / "Containerfile"
+CONTAINERFILE: Final = Path(__file__).resolve().parent / "sandbox" / "Containerfile"
 _CHUNK: Final = 1 << 20
 _LABELS: Final[TypeAdapter[dict[str, str] | None]] = TypeAdapter(dict[str, str] | None)
 
@@ -202,7 +202,7 @@ class ImageFacts:
 def check_image(facts: ImageFacts) -> list[str]:
     """Problems with the local image: not built, or built from inputs other than the pinned ones."""
     if not facts.present:
-        return [f"image {IMAGE} is not built (run: python -m rea_mcp.ghidra_image build --inputs <folder>)"]
+        return [f"image {IMAGE} is not built (run: python -P -m rea_mcp.ghidra_image build --inputs <folder>)"]
     return [
         f"image label {key} is {facts.labels.get(key)!r}, expected {value!r}"
         for key, value in expected_labels().items()
@@ -247,7 +247,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps({"image": IMAGE, "ok": not problems, "problems": problems}, indent=2))
         return 0 if not problems else 1
     if not CONTAINERFILE.is_file():
-        print(f"{CONTAINERFILE} not found: build from a checkout of the rea-mcp repository", file=sys.stderr)
+        print(f"{CONTAINERFILE} not found: install rea-facade again", file=sys.stderr)
         return 2
     try:
         command = build_argv(podman=podman, inputs=args.inputs.resolve())
